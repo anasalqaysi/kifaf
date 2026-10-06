@@ -8,10 +8,12 @@ import {
 } from './inventory.js'
 
 import { playOrderChime, unlockAudio } from './audio.js'
+import { supabase, isSupabaseConfigured } from './supabase.js'
 export { playOrderChime, unlockAudio }
 
 /**
  * طبقة البيانات: تدعم إدارة المنتجات والمواد الخام ووصفات التحضير ونسب الاستهلاك
+ * مع ربط سحابي فوري ومباشر بـ Supabase (قاعدة بيانات PostgreSQL + Realtime)
  */
 
 const KEY = 'kifaf.db.v5'
@@ -103,7 +105,6 @@ const load = () => {
       let orders = parsed.orders || []
       let customers = parsed.customers && parsed.customers.length > 0 ? parsed.customers : s.customers
 
-      // إضافة النقاط فوراً لأي طلبات سابقة مكتملة الدفع ولم تكن أضيفت نقاطها
       orders = orders.map((o) => {
         if (!o.pointsCredited && o.customerId && o.status !== 'ملغي' && (o.pointsEarned || 0) > 0) {
           customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: c.points + o.pointsEarned } : c))
@@ -124,6 +125,102 @@ const load = () => {
     }
   } catch { /* ignore */ }
   return seed()
+}
+
+// دالات تحويل البيانات بين Supabase ونموذج التطبيق
+function mapDbOrder(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    no: row.order_number || (1000 + (typeof row.id === 'string' ? parseInt(row.id.replace(/\D/g, '').slice(-3) || '1', 10) : 1)),
+    customerId: row.customer_id || null,
+    name: row.customer_name || 'عميل كفاف',
+    phone: row.customer_phone || '',
+    type: row.order_type || 'pickup',
+    table: row.table_number || '',
+    items: Array.isArray(row.items) ? row.items : [],
+    subtotal: Number(row.subtotal) || 0,
+    discount: Number(row.discount) || 0,
+    pointsDiscount: Number(row.points_discount) || 0,
+    pointsUsed: Number(row.points_used) || 0,
+    deliveryFee: Number(row.delivery_fee) || 0,
+    coupon: row.coupon_code || null,
+    total: Number(row.total) || 0,
+    status: row.status || 'جديد',
+    pointsEarned: Number(row.points_earned) || 0,
+    pointsCredited: true,
+    paymentMethod: row.payment_method || 'apple_pay',
+    note: row.notes || '',
+    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+  }
+}
+
+function mapDbCustomer(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    name: row.name || 'عميل',
+    phone: row.phone || '',
+    pass: row.password_hash || '',
+    points: Number(row.points) || 0,
+    role: row.role || 'customer',
+    needsPasswordChange: Boolean(row.needs_password_change),
+    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+  }
+}
+
+function mapDbProduct(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    name: row.name,
+    desc: row.description || '',
+    price: Number(row.price) || 0,
+    cat: row.category || 'iced',
+    img: row.image || '',
+    stock: Number(row.stock) || 0,
+    minStock: Number(row.min_stock) || 0,
+    active: true,
+    recipe: Array.isArray(row.recipe) ? row.recipe : [],
+  }
+}
+
+function mapDbIngredient(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    name: row.name,
+    unit: row.unit,
+    stock: Number(row.stock) || 0,
+    minStock: Number(row.min_stock) || 0,
+    costPerUnit: Number(row.cost_per_unit) || 0,
+  }
+}
+
+function mapDbCoupon(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    code: row.code,
+    type: row.type || 'percent',
+    value: Number(row.value) || 0,
+    minOrder: Number(row.min_order) || 0,
+    active: row.active !== false,
+    uses: Number(row.uses) || 0,
+  }
+}
+
+function mapDbSettings(row) {
+  if (!row) return null
+  return {
+    name: row.name || 'كفاف',
+    whatsapp: row.whatsapp || '966500000000',
+    pointsPerRiyal: Number(row.points_per_riyal) || 1,
+    redeemPoints: Number(row.redeem_points) || 100,
+    redeemValue: Number(row.redeem_value) || 10,
+    address: 'الرياض',
+    hours: row.hours || 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
+  }
 }
 
 const Ctx = createContext(null)
@@ -152,7 +249,7 @@ export function StoreProvider({ children }) {
   const [cartOpen, setCartOpen] = useState(false)
   const [toast, setToast] = useState(null)
 
-  // عزل جلسة تسجيل الدخول لكل نافذة/متصفح على حدة (حتى لا يخرج أحدهما الآخر)
+  // عزل جلسة تسجيل الدخول لكل نافذة/متصفح على حدة
   const [sessionId, setSessionId] = useState(() => {
     try {
       return sessionStorage.getItem('kifaf.session') || null
@@ -161,23 +258,19 @@ export function StoreProvider({ children }) {
     }
   })
 
-  const isSyncingRef = useRef(false)
+  const notify = useCallback((msg) => {
+    setToast({ msg, id: uid() })
+    setTimeout(() => setToast(null), 2800)
+  }, [])
 
-  // 1. حفظ محلي وسيرفر مشترك عند أي تحديث لقاعدة البيانات
+  const patch = useCallback((fn) => setDb((d) => ({ ...d, ...fn(d) })), [])
+
+  // حفظ محلي فوري عند أي تغيير
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(db))
-
-    if (!isSyncingRef.current) {
-      const payload = JSON.stringify({ ...db, updatedAt: Date.now() })
-      fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-      }).catch(() => {})
-    }
   }, [db])
 
-  // 2. مزامنة فورية في نفس المتصفح عبر storage event
+  // مزامنة فورية في نفس المتصفح عبر storage event
   useEffect(() => {
     const handleStorage = (e) => {
       if (e.key === KEY && e.newValue) {
@@ -194,57 +287,159 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
-  // 3. مزامنة حية وسريعة من السيرفر المشترك بين الأجهزة المختلفة والمتصفحات (Chrome, Edge, الجوال)
+  // =========================================================================
+  // مزامنة حية وسحابية مع Supabase (Realtime WebSockets + Fast Poller)
+  // =========================================================================
+  const lastOrderCountRef = useRef(0)
+
   useEffect(() => {
-    const syncFromServer = async () => {
+    if (!isSupabaseConfigured) return
+
+    let isMounted = true
+
+    // 1. جلب البيانات الأولية من Supabase
+    const fetchFromSupabase = async () => {
       try {
-        const res = await fetch('/api/sync')
-        if (!res.ok) return
-        const serverData = await res.json()
-        if (serverData && !serverData.empty && serverData.orders) {
-          setDb((localDb) => {
-            const serverOrders = serverData.orders || []
-            const localOrders = localDb.orders || []
+        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes] = await Promise.all([
+          supabase.from('orders').select('*').order('created_at', { ascending: false }),
+          supabase.from('products').select('*'),
+          supabase.from('ingredients').select('*'),
+          supabase.from('customers').select('*'),
+          supabase.from('coupons').select('*'),
+          supabase.from('settings').select('*').limit(1),
+        ])
 
-            const hasOrdersDelta =
-              serverOrders.length !== localOrders.length ||
-              serverOrders.some((so) => {
-                const lo = localOrders.find((x) => x.id === so.id)
-                return !lo || lo.status !== so.status
-              })
+        if (!isMounted) return
 
-            if (hasOrdersDelta || (serverData.updatedAt && serverData.updatedAt > (localDb.updatedAt || 0))) {
-              isSyncingRef.current = true
-              setTimeout(() => { isSyncingRef.current = false }, 250)
+        setDb((prev) => {
+          const next = { ...prev }
 
-              return {
-                ...localDb,
-                ...serverData,
+          if (ordersRes.data && !ordersRes.error) {
+            next.orders = ordersRes.data.map(mapDbOrder)
+            lastOrderCountRef.current = next.orders.length
+          }
+          if (prodsRes.data && prodsRes.data.length > 0 && !prodsRes.error) {
+            next.products = prodsRes.data.map(mapDbProduct)
+          }
+          if (ingsRes.data && ingsRes.data.length > 0 && !ingsRes.error) {
+            next.ingredients = ingsRes.data.map(mapDbIngredient)
+          }
+          if (custsRes.data && custsRes.data.length > 0 && !custsRes.error) {
+            const dbCusts = custsRes.data.map(mapDbCustomer)
+            // دمج العملاء مع ضمان وجود حساب المدير دائماً
+            const merged = [...dbCusts]
+            prev.customers.forEach((pc) => {
+              if (!merged.some((m) => m.id === pc.id || m.phone === pc.phone)) {
+                merged.push(pc)
               }
-            }
-            return localDb
-          })
-        } else if (serverData && serverData.empty) {
-          fetch('/api/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...db, updatedAt: Date.now() }),
-          }).catch(() => {})
-        }
-      } catch {}
+            })
+            next.customers = merged
+          }
+          if (couponsRes.data && couponsRes.data.length > 0 && !couponsRes.error) {
+            next.coupons = couponsRes.data.map(mapDbCoupon)
+          }
+          if (settingsRes.data && settingsRes.data[0] && !settingsRes.error) {
+            next.settings = { ...prev.settings, ...mapDbSettings(settingsRes.data[0]) }
+          }
+
+          return next
+        })
+      } catch (err) {
+        console.error('Supabase initial fetch failed:', err)
+      }
     }
 
-    syncFromServer()
-    const timer = setInterval(syncFromServer, 1200)
-    return () => clearInterval(timer)
-  }, [])
+    fetchFromSupabase()
 
-  const notify = useCallback((msg) => {
-    setToast({ msg, id: uid() })
-    setTimeout(() => setToast(null), 2800)
-  }, [])
+    // 2. اشتراك البث اللحظي عبر قنوات Supabase Realtime
+    const channel = supabase
+      .channel('kifaf-live-stream')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'INSERT') {
+          const newOrder = mapDbOrder(payload.new)
+          setDb((prev) => {
+            if (prev.orders.some((x) => x.id === newOrder.id)) return prev
+            try { playOrderChime() } catch {}
+            notify(`🔔 طلب جديد #${newOrder.no} من ${newOrder.name}`)
+            lastOrderCountRef.current = prev.orders.length + 1
+            return { ...prev, orders: [newOrder, ...prev.orders] }
+          })
+        } else if (payload.eventType === 'UPDATE') {
+          const updated = mapDbOrder(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
+          }))
+        } else if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({
+            ...prev,
+            orders: prev.orders.filter((x) => x.id !== String(payload.old.id)),
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const c = mapDbCustomer(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            customers: prev.customers.some((x) => x.id === c.id)
+              ? prev.customers.map((x) => (x.id === c.id ? c : x))
+              : [...prev.customers, c],
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'UPDATE') {
+          const ing = mapDbIngredient(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            ingredients: prev.ingredients.map((x) => (x.id === ing.id ? ing : x)),
+          }))
+        }
+      })
+      .subscribe()
 
-  const patch = (fn) => setDb((d) => ({ ...d, ...fn(d) }))
+    // 3. فحص دوري خفيف وسريع كل 2.5 ثانية (Poller) لضمان التزامن حتى لو قطعت شبكة الجوال أو شاشة القفل
+    const pollInterval = setInterval(() => {
+      supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .then(({ data, error }) => {
+          if (!isMounted || error || !data) return
+          const serverOrders = data.map(mapDbOrder)
+
+          setDb((prev) => {
+            const hasDelta =
+              serverOrders.length !== prev.orders.length ||
+              serverOrders.some((so, idx) => {
+                const lo = prev.orders[idx]
+                return !lo || lo.id !== so.id || lo.status !== so.status
+              })
+
+            if (hasDelta) {
+              if (serverOrders.length > (lastOrderCountRef.current || prev.orders.length)) {
+                try { playOrderChime() } catch {}
+                notify(`🔔 وصل طلب جديد!`)
+              }
+              lastOrderCountRef.current = serverOrders.length
+              return { ...prev, orders: serverOrders }
+            }
+            return prev
+          })
+        })
+        .catch(() => {})
+    }, 2500)
+
+    return () => {
+      isMounted = false
+      clearInterval(pollInterval)
+      supabase.removeChannel(channel)
+    }
+  }, [notify])
 
   const user = db.customers.find((c) => c.id === sessionId) || null
   const isAdmin = user?.role === 'admin'
@@ -316,11 +511,36 @@ export function StoreProvider({ children }) {
     if (db.customers.some((c) => c.phone === cleanPhone)) return 'رقم الجوال مسجّل مسبقاً، يمكنك تسجيل الدخول به'
     if (!name || !name.trim()) return 'يرجى إدخال الاسم'
     if (!pass || String(pass).length < 4) return 'كلمة المرور يجب ألا تقل عن 4 خانات'
-    const c = { id: uid(), name: name.trim(), phone: cleanPhone, pass: String(pass), points: 20, role: 'customer', createdAt: Date.now(), needsPasswordChange: false }
+
+    const c = {
+      id: uid(),
+      name: name.trim(),
+      phone: cleanPhone,
+      pass: String(pass),
+      points: 20,
+      role: 'customer',
+      createdAt: Date.now(),
+      needsPasswordChange: false,
+    }
+
     patch((d) => ({ customers: [...d.customers, c] }))
     setSessionId(c.id)
     try { sessionStorage.setItem('kifaf.session', c.id) } catch {}
     notify('مرحباً بك! حصلت على 20 نقطة ترحيبية')
+
+    // حفظ العميل في Supabase
+    if (isSupabaseConfigured) {
+      supabase.from('customers').upsert({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        password_hash: c.pass,
+        points: c.points,
+        role: c.role,
+        needs_password_change: false,
+      }).catch(console.error)
+    }
+
     return null
   }
 
@@ -373,6 +593,14 @@ export function StoreProvider({ children }) {
         c.id === customerId ? { ...c, pass: String(newPass), needsPasswordChange: false } : c
       ),
     }))
+
+    if (isSupabaseConfigured) {
+      supabase.from('customers').update({
+        password_hash: String(newPass),
+        needs_password_change: false,
+      }).eq('id', customerId).catch(console.error)
+    }
+
     notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح ✓')
     return null
   }
@@ -382,9 +610,18 @@ export function StoreProvider({ children }) {
     const custIndex = db.customers.findIndex((x) => x.phone === cleanPhone)
     if (custIndex === -1) return 'رقم الجوال غير مسجل لدينا'
     if (!pass || String(pass).length < 4) return 'كلمة المرور يجب ألا تقل عن 4 خانات'
+
     patch((d) => ({
       customers: d.customers.map((c, i) => i === custIndex ? { ...c, pass: String(pass), needsPasswordChange: true } : c),
     }))
+
+    if (isSupabaseConfigured) {
+      supabase.from('customers').update({
+        password_hash: String(pass),
+        needs_password_change: true,
+      }).eq('phone', cleanPhone).catch(console.error)
+    }
+
     notify('تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول')
     return null
   }
@@ -418,10 +655,10 @@ export function StoreProvider({ children }) {
       createdAt: Date.now(),
     }
 
-    patch((d) => {
-      // خصم المواد الخام المستهلكة في الطلب بناءً على وصفة كل منتج
-      const updatedIngredients = deductOrderIngredients(d.ingredients || [], orderItems, d.products)
+    // خصم المواد الخام المستهلكة في الطلب بناءً على وصفة كل منتج
+    const updatedIngredients = deductOrderIngredients(db.ingredients || [], orderItems, db.products)
 
+    patch((d) => {
       return {
         orders: [order, ...d.orders],
         ingredients: updatedIngredients,
@@ -434,11 +671,68 @@ export function StoreProvider({ children }) {
       }
     })
     setCart([])
+
+    // المزامنة الفورية مع قاعدة بيانات Supabase
+    if (isSupabaseConfigured) {
+      // التأكد من تسجيل أو تحديث العميل في Supabase لحماية الربط وتجنب قيود foreign key
+      const syncCustomerAndOrder = async () => {
+        let validCustomerId = null
+        if (user?.id) {
+          try {
+            await supabase.from('customers').upsert({
+              id: user.id,
+              name: user.name || name,
+              phone: user.phone || phone,
+              password_hash: user.pass || '1234',
+              points: Math.max(0, (user.points || 0) - pointsUsed + order.pointsEarned),
+              role: user.role || 'customer',
+            })
+            validCustomerId = user.id
+          } catch (err) {
+            console.warn('Customer upsert skipped:', err)
+          }
+        }
+
+        const dbOrder = {
+          id: order.id,
+          order_number: order.no,
+          customer_id: validCustomerId,
+          customer_name: order.name,
+          customer_phone: order.phone,
+          order_type: order.type,
+          table_number: order.table || null,
+          items: order.items,
+          subtotal: order.subtotal,
+          discount: order.discount || 0,
+          points_discount: order.pointsDiscount || 0,
+          points_used: order.pointsUsed || 0,
+          delivery_fee: order.deliveryFee || 0,
+          total: order.total,
+          coupon_code: order.coupon || null,
+          payment_method: order.paymentMethod,
+          status: order.status,
+          points_earned: order.pointsEarned,
+          notes: order.note || null,
+        }
+
+        const { error: orderErr } = await supabase.from('orders').insert(dbOrder)
+        if (orderErr) {
+          console.error('Error saving order to Supabase:', orderErr)
+        }
+
+        // تحديث مخزون المواد الخام في Supabase
+        updatedIngredients.forEach((ing) => {
+          supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {})
+        })
+      }
+
+      syncCustomerAndOrder().catch(console.error)
+    }
+
     return order
   }
 
   // ---------- Batch Production / Kitchen Baking ----------
-  // تحضير دفعة كيك / حلا وإضافتها لمخزون المنتجات الجاهزة وخصم المواد الخام
   const produceProductBatch = (productId, qty) => {
     const quantity = Math.max(1, Number(qty) || 1)
     const p = db.products.find((x) => x.id === productId)
@@ -449,6 +743,9 @@ export function StoreProvider({ children }) {
       patch((d) => ({
         products: d.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x)),
       }))
+      if (isSupabaseConfigured) {
+        supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId).catch(console.error)
+      }
       notify(`تمت إضافة ${quantity} قطعة إلى مخزون ${p.name}`)
       return { success: true }
     }
@@ -461,17 +758,20 @@ export function StoreProvider({ children }) {
       }
     }
 
-    patch((d) => {
-      const newIngs = deductRecipeFromIngredients(d.ingredients, recipe, quantity)
-      const newProds = d.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x))
-      return { ingredients: newIngs, products: newProds }
-    })
+    const newIngs = deductRecipeFromIngredients(db.ingredients, recipe, quantity)
+    const newProds = db.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x))
+
+    patch(() => ({ ingredients: newIngs, products: newProds }))
+
+    if (isSupabaseConfigured) {
+      newIngs.forEach((ing) => supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {}))
+      supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId).catch(() => {})
+    }
 
     notify(`تم تحضير ${quantity} قطعة من ${p.name} وخصم المواد الخام من المخزون بنجاح`)
     return { success: true }
   }
 
-  // خصم مباشر للمكونات (مثلاً لاختبار الاستهلاك أو استهلاك بدون زيادة مخزون جاهز)
   const consumeIngredientsDirectly = (productId, qty) => {
     const quantity = Math.max(1, Number(qty) || 1)
     const p = db.products.find((x) => x.id === productId)
@@ -488,9 +788,12 @@ export function StoreProvider({ children }) {
       }
     }
 
-    patch((d) => ({
-      ingredients: deductRecipeFromIngredients(d.ingredients, recipe, quantity),
-    }))
+    const newIngs = deductRecipeFromIngredients(db.ingredients, recipe, quantity)
+    patch(() => ({ ingredients: newIngs }))
+
+    if (isSupabaseConfigured) {
+      newIngs.forEach((ing) => supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {}))
+    }
 
     notify(`تم خصم استهلاك ${quantity} قطعة من ${p.name} من مخزون المواد الخام`)
     return { success: true }
@@ -526,36 +829,112 @@ export function StoreProvider({ children }) {
     return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(t.join('\n'))}`
   }
 
-  const setOrderStatus = (id, status) => patch((d) => {
-    const o = d.orders.find((x) => x.id === id)
-    if (!o || o.status === status) return {}
-    let customers = d.customers
-    // إذا تم إلغاء الطلب: خصم النقاط التي كسبها عند الدفع
-    if (status === 'ملغي' && o.status !== 'ملغي' && o.customerId && (o.pointsEarned || 0) > 0) {
-      customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: Math.max(0, c.points - o.pointsEarned) } : c))
+  const setOrderStatus = (id, status) => {
+    patch((d) => {
+      const o = d.orders.find((x) => x.id === id)
+      if (!o || o.status === status) return {}
+      let customers = d.customers
+      if (status === 'ملغي' && o.status !== 'ملغي' && o.customerId && (o.pointsEarned || 0) > 0) {
+        customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: Math.max(0, c.points - o.pointsEarned) } : c))
+      }
+      if (o.status === 'ملغي' && status !== 'ملغي' && o.customerId && (o.pointsEarned || 0) > 0) {
+        customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: c.points + o.pointsEarned } : c))
+      }
+      return { orders: d.orders.map((x) => (x.id === id ? { ...x, status } : x)), customers }
+    })
+
+    if (isSupabaseConfigured) {
+      supabase.from('orders').update({ status }).eq('id', id).catch(console.error)
     }
-    // إذا تم التراجع عن الإلغاء: إعادة إضافة النقاط
-    if (o.status === 'ملغي' && status !== 'ملغي' && o.customerId && (o.pointsEarned || 0) > 0) {
-      customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: c.points + o.pointsEarned } : c))
-    }
-    return { orders: d.orders.map((x) => (x.id === id ? { ...x, status } : x)), customers }
-  })
+  }
 
   const addReservation = (r) => {
     const res = { ...r, id: uid(), status: 'بانتظار التأكيد', createdAt: Date.now() }
     patch((d) => ({ reservations: [res, ...d.reservations] }))
+    if (isSupabaseConfigured) {
+      supabase.from('reservations').insert({
+        id: res.id,
+        name: res.name,
+        phone: res.phone,
+        res_date: res.date,
+        res_time: res.time,
+        guests: res.guests || 2,
+        notes: res.notes || '',
+        status: res.status,
+      }).catch(console.error)
+    }
     return res
   }
 
   // ---------- Generic CRUD for admin ----------
   const crud = (key) => ({
-    save: (item) => patch((d) => ({
-      [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], { ...item, id: uid() }],
-    })),
-    remove: (id) => patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) })),
-    adjustStock: (id, delta) => patch((d) => ({
-      [key]: d[key].map((x) => (x.id === id ? { ...x, stock: Math.max(0, Math.round(((Number(x.stock) || 0) + delta) * 100) / 100) } : x)),
-    })),
+    save: (item) => {
+      patch((d) => ({
+        [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], { ...item, id: uid() }],
+      }))
+      if (isSupabaseConfigured) {
+        if (key === 'products') {
+          supabase.from('products').upsert({
+            id: item.id,
+            name: item.name,
+            description: item.desc || '',
+            price: item.price,
+            category: item.cat || 'iced',
+            image: item.img || '',
+            stock: item.stock || 0,
+            min_stock: item.minStock || 0,
+            recipe: item.recipe || [],
+          }).catch(console.error)
+        } else if (key === 'ingredients') {
+          supabase.from('ingredients').upsert({
+            id: item.id,
+            name: item.name,
+            unit: item.unit,
+            stock: item.stock || 0,
+            min_stock: item.minStock || 0,
+            cost_per_unit: item.costPerUnit || 0,
+          }).catch(console.error)
+        } else if (key === 'coupons') {
+          supabase.from('coupons').upsert({
+            id: item.id,
+            code: item.code,
+            type: item.type || 'percent',
+            value: item.value || 0,
+            min_order: item.minOrder || 0,
+            active: item.active !== false,
+            uses: item.uses || 0,
+          }).catch(console.error)
+        } else if (key === 'customers') {
+          supabase.from('customers').upsert({
+            id: item.id,
+            name: item.name,
+            phone: item.phone,
+            password_hash: item.pass,
+            points: item.points || 0,
+            role: item.role || 'customer',
+            needs_password_change: Boolean(item.needsPasswordChange),
+          }).catch(console.error)
+        }
+      }
+    },
+    remove: (id) => {
+      patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
+      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers'].includes(key)) {
+        supabase.from(key).delete().eq('id', id).catch(console.error)
+      }
+    },
+    adjustStock: (id, delta) => {
+      patch((d) => {
+        const item = d[key].find((x) => x.id === id)
+        const newStock = Math.max(0, Math.round(((Number(item?.stock) || 0) + delta) * 100) / 100)
+        if (isSupabaseConfigured && ['products', 'ingredients'].includes(key)) {
+          supabase.from(key).update({ stock: newStock }).eq('id', id).catch(console.error)
+        }
+        return {
+          [key]: d[key].map((x) => (x.id === id ? { ...x, stock: newStock } : x)),
+        }
+      })
+    },
   })
 
   const api = useMemo(() => ({
@@ -568,18 +947,26 @@ export function StoreProvider({ children }) {
     reservations: crud('reservations'),
   }), []) // eslint-disable-line
 
-  const saveSettings = (s) => patch((d) => ({ settings: { ...d.settings, ...s } }))
+  const saveSettings = (s) => {
+    patch((d) => ({ settings: { ...d.settings, ...s } }))
+    if (isSupabaseConfigured) {
+      supabase.from('settings').upsert({
+        id: 'default',
+        name: s.name,
+        whatsapp: s.whatsapp,
+        hours: s.hours,
+        points_per_riyal: s.pointsPerRiyal,
+        redeem_points: s.redeemPoints,
+        redeem_value: s.redeemValue,
+      }).catch(console.error)
+    }
+  }
 
   const resetAll = () => {
     localStorage.removeItem(KEY)
     localStorage.removeItem('kifaf.db.v3')
     const fresh = seed()
     setDb(fresh)
-    fetch('/api/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(fresh),
-    }).catch(() => {})
   }
 
   const value = {
