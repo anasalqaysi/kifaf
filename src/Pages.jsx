@@ -1,0 +1,871 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useStore, money, isValidSaudiPhone, formatSaudiPhone } from './store.jsx'
+import { I } from './icons.jsx'
+import {
+  getCustomerNotifSettings,
+  saveCustomerNotifSettings,
+  isNotificationSupported,
+  getNotificationPermission,
+  requestCustomerNotificationPermission,
+  sendCustomerNotification,
+} from './notifications.js'
+import { playCustomerChime } from './audio.js'
+import { signInWithGoogle, isSupabaseConfigured } from './supabase.js'
+
+
+export function ProductCard({ p }) {
+  const { addToCart, getProductAvailability } = useStore()
+  const avail = getProductAvailability ? getProductAvailability(p) : { available: (p.stock || 0) > 0, maxServings: p.stock || 0 }
+  const out = !avail.available
+  return (
+    <article className="kifaf-card">
+      <div className="kifaf-card-img-wrap">
+        <img src={p.img} alt={p.name} loading="lazy" />
+        {out && <span className="kifaf-out-badge">نفدت الكمية</span>}
+      </div>
+      <div className="kifaf-card-bottom">
+        <div className="kifaf-sparkles-wrap" aria-hidden="true">
+          {I.sparkles}
+        </div>
+        <button
+          className="kifaf-add-btn"
+          disabled={out}
+          onClick={() => addToCart(p)}
+          aria-label={out ? `نفدت كمية ${p.name}` : `إضافة ${p.name} للسلة`}
+        >
+          {!out && <span className="kifaf-add-symbol" aria-hidden="true">+</span>}
+          {out ? 'غير متوفر' : 'أضف للسلة'}
+          <span className="kifaf-card-price">{money(p.price)}</span>
+        </button>
+      </div>
+    </article>
+  )
+}
+
+export function Home() {
+  const { db } = useStore()
+  const items = (db.products || []).filter((p) => p.active !== false)
+
+  return (
+    <div className="kifaf-page-container">
+      <section className="kifaf-cards-grid">
+        {items.map((p) => (
+          <ProductCard key={p.id} p={p} />
+        ))}
+      </section>
+    </div>
+  )
+}
+
+/** المنيو هو الصفحة الرئيسية */
+export const Menu = Home
+
+export function Reserve() {
+  const { user, addReservation, reservationLink, notify } = useStore()
+  const [f, setF] = useState({ name: user?.name || '', phone: user?.phone || '', date: '', time: '', guests: 2, notes: '' })
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const submit = (e) => {
+    e.preventDefault()
+    const r = addReservation(f)
+    window.open(reservationLink(r), '_blank')
+    notify('تم تسجيل طلب الحجز — أكمل الإرسال عبر واتساب')
+  }
+  const today = new Date().toISOString().slice(0, 10)
+  return (
+    <div className="container" style={{ maxWidth: 720 }}>
+      <div className="page-head"><div className="eyebrow">حجز</div><h1>احجز طاولتك</h1><p>أرسل طلب الحجز وسيؤكده الفريق عبر واتساب.</p></div>
+      <form className="panel form" onSubmit={submit}>
+        <div className="two">
+          <div><label htmlFor="rn">الاسم</label><input id="rn" required value={f.name} onChange={set('name')} /></div>
+          <div><label htmlFor="rp">رقم الجوال</label><input id="rp" required inputMode="tel" value={f.phone} onChange={set('phone')} /></div>
+        </div>
+        <div className="two">
+          <div><label htmlFor="rd">التاريخ</label><input id="rd" type="date" min={today} required value={f.date} onChange={set('date')} /></div>
+          <div><label htmlFor="rt">الوقت</label><input id="rt" type="time" required value={f.time} onChange={set('time')} /></div>
+        </div>
+        <div><label htmlFor="rg">عدد الأشخاص</label><select id="rg" value={f.guests} onChange={set('guests')}>{[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n}>{n}</option>)}</select></div>
+        <div><label htmlFor="rm">ملاحظات</label><textarea id="rm" rows="3" value={f.notes} onChange={set('notes')} /></div>
+        <button className="btn btn-wa" type="submit">{I.wa} إرسال الحجز عبر واتساب</button>
+      </form>
+    </div>
+  )
+}
+
+/* ---------------- قسم تفضيلات وإعدادات الإشعارات للعميل ---------------- */
+export function CustomerNotificationPreferences() {
+  const { notify } = useStore()
+  const [settings, setSettings] = useState(getCustomerNotifSettings)
+  const [permission, setPermission] = useState(getNotificationPermission)
+
+  const handleToggleEnabled = async (val) => {
+    const updated = { ...settings, enabled: val }
+    setSettings(updated)
+    saveCustomerNotifSettings(updated)
+
+    if (val) {
+      if (isNotificationSupported() && permission === 'default') {
+        const p = await requestCustomerNotificationPermission()
+        setPermission(p)
+      }
+      sendCustomerNotification({
+        title: 'كفاف | تم تفعيل الإشعارات 🔔',
+        body: 'سنقوم بتنبيهك فوراً بصوت وإشعار عند تحديث وتجهيز طلباتك.',
+      })
+      notify('تم تفعيل إشعارات الطلب بنجاح 🔔')
+    } else {
+      notify('تم إلغاء تفعيل الإشعارات 🔕')
+    }
+  }
+
+  const handleToggleSound = (val) => {
+    const updated = { ...settings, sound: val }
+    setSettings(updated)
+    saveCustomerNotifSettings(updated)
+    if (val) {
+      playCustomerChime()
+      notify('تم تفعيل صوت التنبيه 🔊')
+    } else {
+      notify('تم كتم صوت التنبيه 🔇')
+    }
+  }
+
+  const handleTestNotification = async () => {
+    if (isNotificationSupported() && permission === 'default') {
+      const p = await requestCustomerNotificationPermission()
+      setPermission(p)
+    }
+    sendCustomerNotification({
+      title: 'كفاف | تجربة الإشعار ☕',
+      body: 'هذا نموذج لتنبيه جاهزية قهوتك، كل شيء يعمل بصورة ممتازة!',
+    })
+    notify('🔔 تم إرسال إشعار تجريبي بنجاح')
+  }
+
+  return (
+    <section className="account-notif-section" aria-labelledby="notif-title">
+      <div className="account-section-heading">
+        <div>
+          <h2 id="notif-title">إعدادات الإشعارات والتنبيهات 🔔</h2>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>
+            تحكّم في استلام تنبيهات جاهزية طلباتك على جهازك، مع إمكانية الإلغاء في أي وقت.
+          </p>
+        </div>
+      </div>
+
+      <div className="notif-cards-list">
+        <div className="notif-setting-row">
+          <div>
+            <strong>تنبيهات حالة الطلب</strong>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              إرسال إشعار فوري عند بدء التحضير وعندما تصبح قهوتك جاهزة للاستلام
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`switch ${settings.enabled ? 'on' : ''}`}
+            onClick={() => handleToggleEnabled(!settings.enabled)}
+            role="switch"
+            aria-checked={settings.enabled}
+          />
+        </div>
+
+        <div className="notif-setting-row">
+          <div>
+            <strong>صوت التنبيه</strong>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              تشغيل نغمة لطيفة ومريحة عند اكتمال تجهيز طلبك
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`switch ${settings.sound ? 'on' : ''}`}
+            onClick={() => handleToggleSound(!settings.sound)}
+            role="switch"
+            aria-checked={settings.sound}
+            disabled={!settings.enabled}
+          />
+        </div>
+
+        <div className="notif-status-bar">
+          <div className="notif-status-indicator">
+            <span
+              className="notif-status-dot"
+              style={{
+                background: !settings.enabled
+                  ? '#9ca3af'
+                  : permission === 'granted'
+                  ? '#25d366'
+                  : '#f59e0b',
+              }}
+            />
+            <span style={{ fontSize: 13 }}>
+              الحالة:{' '}
+              <b>
+                {!settings.enabled
+                  ? 'الإشعارات متوقفة بناءً على رغبتك'
+                  : permission === 'granted'
+                  ? 'مفعّلة وتعمل بنجاح في جهازك ✓'
+                  : permission === 'denied'
+                  ? 'محظورة من المتصفح (يمكنك السماح بها من قفل الأمان بجانب الرابط)'
+                  : 'جاهزة للعمل'}
+              </b>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={handleTestNotification}
+            disabled={!settings.enabled}
+          >
+            🔔 تجربة الإشعار
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function Account() {
+  const { db, user, signup, login, logout, updateCustomerPassword } = useStore()
+  const nav = useNavigate()
+  const [mode, setMode] = useState('login') // 'login' | 'signup' | 'forgot'
+  const [f, setF] = useState({ name: '', phone: '', pass: '' })
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  // حالة تحديث كلمة المرور من إعدادات الحساب
+  const [showPassModal, setShowPassModal] = useState(false)
+  const [passData, setPassData] = useState({ current: '', next: '', confirm: '' })
+  const [passErr, setPassErr] = useState('')
+  const [passSuccess, setPassSuccess] = useState('')
+  const [passLoading, setPassLoading] = useState(false)
+
+  const handleUpdatePassword = (e) => {
+    e.preventDefault()
+    setPassErr('')
+    setPassSuccess('')
+    if (!passData.current) {
+      setPassErr('يرجى إدخال كلمة المرور الحالية')
+      return
+    }
+    if (!passData.next || passData.next.length < 4) {
+      setPassErr('كلمة المرور الجديدة يجب ألا تقل عن 4 خانات')
+      return
+    }
+    if (passData.next !== passData.confirm) {
+      setPassErr('كلمتا المرور غير متطابقتين')
+      return
+    }
+    setPassLoading(true)
+    const errorMsg = updateCustomerPassword({
+      customerId: user.id,
+      currentPass: passData.current,
+      newPass: passData.next,
+      isForced: false,
+    })
+    setPassLoading(false)
+    if (errorMsg) {
+      setPassErr(errorMsg)
+    } else {
+      setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك ✓')
+      setPassData({ current: '', next: '', confirm: '' })
+      setTimeout(() => {
+        setShowPassModal(false)
+        setPassSuccess('')
+      }, 2200)
+    }
+  }
+
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  const cleanPhone = formatSaudiPhone(f.phone)
+  const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
+  const waForgotUrl = `https://wa.me/${cafeWa}?text=${encodeURIComponent(
+    `مرحباً مقهى كفاف ☕، نسيت كلمة المرور لحسابي وأرغب في استعادته وتعيين كلمة مرور جديدة.\nرقم جوالي المسجل هو: ${cleanPhone || '...'}`
+  )}`
+
+  const handleGoogleLogin = async () => {
+    setErr('')
+    setLoading(true)
+    const res = await signInWithGoogle()
+    setLoading(false)
+    if (res?.error) {
+      setErr(res.error)
+    }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    setErr('')
+    const clean = formatSaudiPhone(f.phone)
+    if (!isValidSaudiPhone(clean)) {
+      setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
+      return
+    }
+
+    if (mode === 'login') {
+      setLoading(true)
+      const r = login({ phone: clean, pass: f.pass })
+      setLoading(false)
+      if (r) setErr(r)
+      else nav('/')
+      return
+    }
+
+    if (mode === 'signup') {
+      if (!f.name || !f.name.trim()) {
+        setErr('يرجى إدخال الاسم')
+        return
+      }
+      if (!f.pass || String(f.pass).length < 4) {
+        setErr('كلمة المرور يجب ألا تقل عن 4 خانات')
+        return
+      }
+      setLoading(true)
+      const r = signup({ name: f.name.trim(), phone: clean, pass: f.pass })
+      setLoading(false)
+      if (r) setErr(r)
+      else nav('/')
+    }
+  }
+
+  if (!user) {
+    return (
+      <div className="container" style={{ maxWidth: 480 }}>
+        <div className="page-head">
+          <div className="eyebrow">حسابي</div>
+          <h1>
+            {mode === 'login'
+              ? 'تسجيل الدخول'
+              : (mode === 'signup' ? 'حساب جديد' : 'استعادة كلمة المرور')}
+          </h1>
+        </div>
+
+        {mode === 'forgot' ? (
+          <div className="panel form">
+            <div style={{ background: 'var(--bg-2)', padding: 16, borderRadius: 14, border: '1px solid var(--line)', textAlign: 'center' }}>
+              <div style={{ fontSize: 32, marginBottom: 8 }}>🔑</div>
+              <h3 style={{ fontSize: 16, marginBottom: 6 }}>نسيت كلمة المرور؟</h3>
+              <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: '0 0 16px' }}>
+                لا تقلق! نقاطك وحسابك في أمان تام. تواصل مع إدارة مقهى كفاف عبر واتساب لمساعدتك في إعادة تعيين كلمة المرور وتفعيل دخولك فوراً.
+              </p>
+
+              <div>
+                <label style={{ textAlign: 'right', display: 'block', fontSize: 12, marginBottom: 4 }}>رقم جوالك المسجل</label>
+                <div className="saudi-phone-input-wrap" style={{ marginBottom: 12 }}>
+                  <span className="saudi-flag-prefix">🇸🇦 +966</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    placeholder="05XXXXXXXX"
+                    value={f.phone}
+                    onChange={(e) => setF({ ...f, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                  />
+                </div>
+              </div>
+
+              <a
+                href={waForgotUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-whatsapp"
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                <span>💬 تواصل مع الإدارة عبر واتساب لاستعادة الحساب</span>
+              </a>
+            </div>
+
+            <div className="actions" style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => { setMode('login'); setErr('') }}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                العودة لتسجيل الدخول
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form className="panel form" onSubmit={handleSubmit}>
+            {/* زر الدخول بحساب Google عبر Supabase */}
+            <button
+              type="button"
+              className="btn-google-auth"
+              onClick={handleGoogleLogin}
+              disabled={loading}
+              style={{ marginBottom: 4 }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.94H1.27v3.13C3.33 21.46 7.37 24 12 24z"/>
+                <path fill="#FBBC05" d="M5.28 14.26c-.25-.72-.38-1.49-.38-2.26s.13-1.54.38-2.26V6.61H1.27C.46 8.23 0 10.06 0 12s.46 3.77 1.27 5.39l4.01-3.13z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.33 2.54 1.27 6.61l4.01 3.13c.95-2.84 3.6-4.99 6.72-4.99z"/>
+              </svg>
+              <span>{mode === 'signup' ? 'التسجيل السريع بحساب Google' : 'الدخول السريع بحساب Google'}</span>
+            </button>
+
+            <div className="auth-divider" style={{ margin: '8px 0 16px' }}>
+              <span>أو برقم الجوال وكلمة المرور</span>
+            </div>
+
+            {mode === 'signup' && (
+              <div>
+                <label htmlFor="an">الاسم الكامل</label>
+                <input id="an" required value={f.name} onChange={set('name')} placeholder="مثال: سارة أحمد" autoFocus />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="ap">رقم الجوال السعودي</label>
+              <div className="saudi-phone-input-wrap">
+                <span className="saudi-flag-prefix">🇸🇦 +966</span>
+                <input
+                  id="ap"
+                  required
+                  type="tel"
+                  inputMode="numeric"
+                  dir="ltr"
+                  placeholder="05XXXXXXXX"
+                  value={f.phone}
+                  onChange={(e) => setF({ ...f, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                />
+              </div>
+              <small style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
+                يجب أن يبدأ بـ 05 ومكون من 10 أرقام
+              </small>
+            </div>
+
+            <div>
+              <label htmlFor="aw">كلمة المرور</label>
+              <input
+                id="aw"
+                type="password"
+                required
+                value={f.pass}
+                onChange={set('pass')}
+                placeholder="••••••••"
+              />
+            </div>
+
+            {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+
+            <button className="btn btn-gold" type="submit" disabled={loading} style={{ justifyContent: 'center' }}>
+              {loading
+                ? 'جاري المعالجة...'
+                : (mode === 'login' ? 'دخول' : 'إنشاء الحساب (واكسب 20 نقطة) ✓')}
+            </button>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 4 }}>
+              {mode === 'login' ? (
+                <>
+                  <button
+                    type="button"
+                    style={{ color: 'var(--gold-2)', fontSize: 14 }}
+                    onClick={() => { setMode('signup'); setErr('') }}
+                  >
+                    ليس لديك حساب؟ سجّل الآن (واكسب 20 نقطة ترحيبية)
+                  </button>
+                  <button
+                    type="button"
+                    style={{ color: 'var(--muted)', fontSize: 13 }}
+                    onClick={() => { setMode('forgot'); setErr('') }}
+                  >
+                    نسيت كلمة المرور؟ تواصل مع الإدارة لمساعدتك
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  style={{ color: 'var(--gold-2)', fontSize: 14 }}
+                  onClick={() => { setMode('login'); setErr('') }}
+                >
+                  لديك حساب بالفعل؟ سجّل الدخول
+                </button>
+              )}
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: 12, marginTop: 12 }}>
+              تجربة: عميل 0551111111 / 1234 — مدير 0500000000 / admin123
+            </div>
+          </form>
+        )}
+      </div>
+    )
+  }
+
+  const mine = db.orders.filter((o) => o.customerId === user.id)
+  const s = db.settings
+  const progress = user.points % s.redeemPoints
+  return (
+    <div className="account-page">
+      <header className="account-heading">
+        <div><div className="eyebrow">حسابي</div><h1>أهلاً، {user.name}</h1></div>
+        <div className="account-tools">
+          {user.role === 'admin' && <Link to="/admin" className="account-tool">لوحة التحكم</Link>}
+          <button className="account-tool" onClick={() => { logout(); nav('/') }}>{I.out}<span>خروج</span></button>
+        </div>
+      </header>
+
+      <div className="account-overview">
+        <section className="account-rewards" aria-labelledby="rewards-title">
+          <div className="account-rewards-heading">
+            <div><h2 id="rewards-title">نقاطي</h2><p>رصيدك الحالي</p></div>
+            <div className="account-points"><strong>{user.points}</strong><span>نقطة</span></div>
+          </div>
+          <div className="account-progress-copy">باقي <strong>{s.redeemPoints - progress}</strong> نقطة للمكافأة التالية</div>
+          <div className="account-progress" role="progressbar" aria-label="التقدم للمكافأة التالية" aria-valuemin={0} aria-valuemax={s.redeemPoints} aria-valuenow={progress}>
+            <span style={{ width: `${(progress / s.redeemPoints) * 100}%` }} />
+          </div>
+          <div className="account-reward-value"><span>كل {s.redeemPoints} نقطة تمنحك</span><strong>{money(s.redeemValue)}</strong></div>
+          <Link to="/" className="account-order-now">اطلب الآن</Link>
+        </section>
+
+        {/* قسم تفضيلات وإلغاء الإشعارات للعميل */}
+        <CustomerNotificationPreferences />
+
+        {/* قسم أمان الحساب وتغيير كلمة المرور */}
+        <section className="account-orders" style={{ marginTop: 16 }}>
+          <div className="account-section-heading">
+            <div>
+              <h2 id="security-title">أمان الحساب وكلمة المرور 🔒</h2>
+              <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
+                رقم الجوال: <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => { setShowPassModal(!showPassModal); setPassErr(''); setPassSuccess('') }}
+            >
+              {showPassModal ? 'إلغاء' : '🔑 تعديل كلمة المرور'}
+            </button>
+          </div>
+
+          {showPassModal && (
+            <form onSubmit={handleUpdatePassword} className="form panel" style={{ marginTop: 12, padding: 16 }}>
+              <div>
+                <label>كلمة المرور الحالية</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={passData.current}
+                  onChange={(e) => setPassData({ ...passData, current: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label>كلمة المرور الجديدة</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={passData.next}
+                  onChange={(e) => setPassData({ ...passData, next: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label>تأكيد كلمة المرور الجديدة</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={passData.confirm}
+                  onChange={(e) => setPassData({ ...passData, confirm: e.target.value })}
+                />
+              </div>
+
+              {passErr && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{passErr}</div>}
+              {passSuccess && <div style={{ color: 'var(--green)', fontSize: 13, background: 'rgba(46, 204, 113, 0.1)', padding: '8px 12px', borderRadius: 8 }}>{passSuccess}</div>}
+
+              <button className="btn btn-gold" type="submit" disabled={passLoading} style={{ marginTop: 6, justifyContent: 'center' }}>
+                {passLoading ? 'جاري التحديث...' : 'حفظ كلمة المرور الجديدة ✓'}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className="account-orders" aria-labelledby="orders-title">
+          <div className="account-section-heading"><h2 id="orders-title">طلباتي</h2><span>{mine.length} طلب</span></div>
+          {mine.length === 0 ? <div className="empty">لا توجد طلبات بعد</div> : (
+            <ul className="account-order-list">
+              {mine.map((o) => (
+                <li className="account-order" key={o.id}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <h3>طلب <bdi>#{o.no}</bdi></h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className={`pill s-${o.status.split(' ')[0]}`}>{o.status}</span>
+                      <Link to={`/order/${o.id}`} className="btn btn-ghost btn-sm" style={{ padding: '4px 12px', fontSize: 12 }}>
+                        تتبع الطلب
+                      </Link>
+                    </div>
+                  </div>
+                  <dl className="account-order-details">
+                    <div><dt>الإجمالي</dt><dd>{money(o.total)}</dd></div>
+                    <div><dt>النقاط المكتسبة</dt><dd>+{o.pointsEarned} نقطة</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- صفحة تتبع الطلب المباشرة (Live Order Tracking) ---------------- */
+export function OrderTracking() {
+  const { id } = useParams()
+  const { db, notify } = useStore()
+  const [notifSettings, setNotifSettings] = useState(getCustomerNotifSettings)
+  const [permission, setPermission] = useState(getNotificationPermission)
+
+  const handleToggleTrackingNotifs = async () => {
+    const nextState = !notifSettings.enabled
+    const updated = { ...notifSettings, enabled: nextState }
+    setNotifSettings(updated)
+    saveCustomerNotifSettings(updated)
+
+    if (nextState) {
+      if (isNotificationSupported() && permission === 'default') {
+        const p = await requestCustomerNotificationPermission()
+        setPermission(p)
+      }
+      sendCustomerNotification({
+        title: 'كفاف | تم تفعيل الإشعارات 🔔',
+        body: `سنقوم بإشعارك فور تجهيز طلبك #${o?.no || ''} ☕`,
+      })
+      notify('تم تفعيل إشعارات الطلب بنجاح 🔔')
+    } else {
+      notify('تم إلغاء الإشعارات لهذا الطلب 🔕')
+    }
+  }
+
+  const o = db.orders.find((x) => x.id === id || String(x.no) === id)
+
+  if (!o) {
+    return (
+      <div className="container kifaf-page-container" style={{ padding: '60px 0', textAlign: 'center' }}>
+        <div className="panel" style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center' }}>
+          <h2>الطلب غير موجود</h2>
+          <p style={{ color: 'var(--muted)', margin: '14px 0 24px' }}>تأكد من رقم الطلب أو تصفح طلباتك السابقة من حسابك</p>
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+            <Link to="/account" className="btn btn-gold">الذهاب إلى حسابي</Link>
+            <Link to="/" className="btn btn-ghost">الصفحة الرئيسية</Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const isDelivery = o.type === 'delivery'
+  const isCancelled = o.status === 'ملغي'
+
+  const steps = [
+    { key: 'جديد', label: 'تم استلام الطلب', desc: 'استلمنا طلبك وبانتظار بدء التجهيز', icon: I.clock },
+    { key: 'قيد التحضير', label: 'جاري التحضير', desc: 'الباريستا يجهز مشروباتك وحلاك بعناية ☕', icon: I.cup },
+    {
+      key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
+      label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
+      desc: isDelivery ? 'كابتن التوصيل في طريقه إليك الآن 🛵' : 'طلبك جاهز ولذيذ، تفضل باستلامه من الفرع 🛍',
+      icon: isDelivery ? I.truck : I.sparkles,
+    },
+    { key: 'مكتمل', label: 'تم التسليم', desc: 'بالعافية عليك! تم إكمال الطلب بنجاح ✨', icon: I.check },
+  ]
+
+  let activeIdx = 0
+  if (o.status === 'قيد التحضير') activeIdx = 1
+  else if (o.status === 'جاهز للاستلام' || o.status === 'خرج للتوصيل' || o.status === 'جاهز') activeIdx = 2
+  else if (o.status === 'مكتمل') activeIdx = 3
+
+  const progressPercent = isCancelled ? 0 : Math.round((activeIdx / (steps.length - 1)) * 100)
+
+  const paymentLabels = {
+    apple_pay: ' Apple Pay',
+    card: '💳 بطاقة مدى / ائتمانية',
+    cash: '💵 الدفع عند الاستلام',
+  }
+
+  const typeLabels = {
+    pickup: 'استلام من الفرع',
+    delivery: 'توصيل للموقع',
+    dinein: 'داخل المقهى',
+  }
+
+  const waSupportText = encodeURIComponent(`مرحباً كفاف، استفسر بخصوص طلبي #${o.no}`)
+
+  return (
+    <div className="container kifaf-page-container order-track-page">
+      {/* رأس صفحة التتبع */}
+      <div className="order-track-header">
+        <div className="order-track-title-wrap">
+          <div className="eyebrow">متابعة مسار الطلب</div>
+          <h1>طلب رقم <bdi>#{o.no}</bdi></h1>
+          <p className="order-track-time">
+            تم الطلب في {new Date(o.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
+            {' • '}
+            {typeLabels[o.type] || o.type}
+          </p>
+        </div>
+        <div className="order-live-badge-wrap">
+          {!isCancelled ? (
+            <div className="live-pulse-badge">
+              <span className="live-dot" />
+              <span>متابعة حية ومباشرة</span>
+            </div>
+          ) : (
+            <span className="pill s-ملغي">تم إلغاء الطلب</span>
+          )}
+        </div>
+      </div>
+
+      {/* شريط تقدم مراحل الطلب المباشر */}
+      <div className="order-stepper-card">
+        {isCancelled ? (
+          <div className="order-cancelled-notice">
+            <span style={{ fontSize: 24 }}>⚠️</span>
+            <div>
+              <h3>تم إلغاء هذا الطلب</h3>
+              <p>إذا كان لديك أي استفسار يمكنك التواصل مع إدارة المقهى عبر الواتساب.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="order-stepper-inner">
+            <div className="stepper-track-bar">
+              <div className="stepper-track-fill" style={{ width: `${progressPercent}%` }} />
+            </div>
+
+            <div className="stepper-nodes">
+              {steps.map((s, idx) => {
+                const isPassed = idx < activeIdx
+                const isCurrent = idx === activeIdx
+                return (
+                  <div
+                    key={s.key}
+                    className={`stepper-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
+                  >
+                    <div className="stepper-node-circle">
+                      {isPassed ? I.check : s.icon}
+                    </div>
+                    <div className="stepper-node-label">{s.label}</div>
+                    <div className="stepper-node-desc">{s.desc}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* بطاقة التحكم في استلام الإشعارات والتنبيهات لهذا الطلب */}
+      {!isCancelled && o.status !== 'مكتمل' && (
+        <div className="order-notif-control-banner">
+          <div className="order-notif-control-content">
+            <span className="order-notif-bell-icon">
+              {notifSettings.enabled ? '🔔' : '🔕'}
+            </span>
+            <div>
+              <strong>
+                {notifSettings.enabled
+                  ? 'إشعارات الطلب مفعلة على جهازك'
+                  : 'تم إيقاف إشعارات هذا الطلب'}
+              </strong>
+              <p>
+                {notifSettings.enabled
+                  ? 'سنقوم بتنبيهك فوراً بنغمة لطيفة وإشعار على شاشتك عند تجهيز قهوتك ☕'
+                  : 'لن تستلم تنبيهات من المتصفح عند تجهيز الطلب، ويمكنك تفعيلها بأي لحظة.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${notifSettings.enabled ? 'btn-ghost' : 'btn-gold'}`}
+            onClick={handleToggleTrackingNotifs}
+          >
+            {notifSettings.enabled ? 'إلغاء الإشعارات 🔕' : 'تفعيل الإشعارات 🔔'}
+          </button>
+        </div>
+      )}
+
+      {/* تفاصيل الطلب والفاتورة */}
+      <div className="order-track-grid">
+        {/* قائمة الأصناف المطلوبة */}
+        <div className="panel order-items-panel">
+          <h3>أصناف الطلب ({o.items.reduce((acc, i) => acc + i.qty, 0)})</h3>
+          <div className="order-items-list">
+            {o.items.map((i, idx) => (
+              <div className="order-item-row" key={idx}>
+                {i.img && <img src={i.img} alt={i.name} className="order-item-thumb" />}
+                <div className="order-item-info">
+                  <strong>{i.name}</strong>
+                  <span className="order-item-qty">{i.qty} × {money(i.price)}</span>
+                </div>
+                <div className="order-item-sum">{money(i.price * i.qty)}</div>
+              </div>
+            ))}
+          </div>
+          {o.note && (
+            <div className="order-note-box">
+              <strong>ملاحظاتك للباريستا:</strong>
+              <p>{o.note}</p>
+            </div>
+          )}
+        </div>
+
+        {/* ملخص الدفع والنقاط */}
+        <div className="panel order-summary-panel">
+          <h3>ملخص الفاتورة</h3>
+          <div className="order-summary-rows">
+            <div className="sum"><span>المجموع الفرعي</span><span>{money(o.subtotal)}</span></div>
+            {o.discount > 0 && <div className="sum discount"><span>خصم الكوبون</span><span>-{money(o.discount)}</span></div>}
+            {o.pointsDiscount > 0 && <div className="sum discount"><span>خصم النقاط ({o.pointsUsed} نقطة)</span><span>-{money(o.pointsDiscount)}</span></div>}
+            {o.deliveryFee > 0 && <div className="sum"><span>رسوم التوصيل</span><span>{money(o.deliveryFee)}</span></div>}
+            <div className="sum total"><span>المبلغ المدفوع</span><span>{money(o.total)}</span></div>
+          </div>
+
+          <div className="order-meta-badges">
+            <div className="meta-badge">
+              <span className="meta-badge-title">طريقة الدفع:</span>
+              <strong>{paymentLabels[o.paymentMethod] || ' Apple Pay'}</strong>
+            </div>
+            <div className="meta-badge">
+              <span className="meta-badge-title">المستلم:</span>
+              <strong>{o.name} ({o.phone})</strong>
+            </div>
+          </div>
+
+          {/* بطاقة مكافأة النقاط */}
+          <div className="points-reward-card">
+            <div className="points-reward-icon">{I.sparkles}</div>
+            <div>
+              <strong>+ {o.pointsEarned} نقطة ولاء مكتسبة</strong>
+              <p>تمت إضافتها لرصيدك بنجاح فور إتمام الدفع ✨</p>
+            </div>
+          </div>
+
+          {/* أزرار الإجراءات السريعة */}
+          <div className="order-actions-row">
+            <a
+              href={`https://wa.me/${db.settings.whatsapp}?text=${waSupportText}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-wa btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+            >
+              {I.wa} مساعدة بشأن الطلب
+            </a>
+            <Link to="/account" className="btn btn-ghost btn-sm" style={{ flex: 1, justifyContent: 'center' }}>
+              طلباتي وحسابي
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

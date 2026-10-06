@@ -1,0 +1,907 @@
+import { useState, useEffect, useRef } from 'react'
+import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
+import { useStore, money, isValidSaudiPhone, formatSaudiPhone } from './store.jsx'
+import { I } from './icons.jsx'
+import { calculateOrderTotal, DELIVERY_FEE } from './pricing.js'
+import { getOrderStatusNotification, sendCustomerNotification } from './notifications.js'
+import { signInWithGoogle, isSupabaseConfigured } from './supabase.js'
+
+
+/* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
+function CheckoutAuthModal({ onClose, onSuccess }) {
+  const { db, signup, login } = useStore()
+  const [mode, setMode] = useState('signup') // 'signup' | 'login'
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [pass, setPass] = useState('')
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    setErr('')
+    const cleanPhone = formatSaudiPhone(phone)
+    if (!isValidSaudiPhone(cleanPhone)) {
+      setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
+      return
+    }
+    if (!pass || pass.length < 4) {
+      setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+      return
+    }
+    if (mode === 'signup' && !name.trim()) {
+      setErr('يرجى كتابة الاسم لتسجيل الطلب باسمك')
+      return
+    }
+
+    setLoading(true)
+    const errorMsg = mode === 'signup'
+      ? signup({ name, phone: cleanPhone, pass })
+      : login({ phone: cleanPhone, pass })
+
+    setLoading(false)
+    if (errorMsg) {
+      setErr(errorMsg)
+    } else {
+      onSuccess()
+    }
+  }
+
+  const handleGoogleAuth = async () => {
+    setErr('')
+    setLoading(true)
+    const res = await signInWithGoogle()
+    setLoading(false)
+    if (res?.error) {
+      setErr(res.error)
+    }
+  }
+
+  const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
+
+  return (
+    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="box checkout-auth-box" onClick={(e) => e.stopPropagation()}>
+        <div className="checkout-auth-header">
+          <div className="eyebrow">خطوة سريعة لتأكيد طلبك</div>
+          <h3>{mode === 'signup' ? 'إنشاء حساب لتتبع الطلب' : 'تسجيل الدخول'}</h3>
+          <p className="checkout-auth-sub">
+            سجّل دخولك لحفظ طلبك، تتبعه لحظياً عبر شريط التقدم، وكسب نقاط الولاء.
+          </p>
+        </div>
+
+        {/* زر الدخول باستخدام Google المعتمد في Supabase */}
+        <button
+          type="button"
+          className="btn-google-auth"
+          onClick={handleGoogleAuth}
+          disabled={loading}
+          style={{ marginBottom: 8 }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.94H1.27v3.13C3.33 21.46 7.37 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.26c-.25-.72-.38-1.49-.38-2.26s.13-1.54.38-2.26V6.61H1.27C.46 8.23 0 10.06 0 12s.46 3.77 1.27 5.39l4.01-3.13z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.33 2.54 1.27 6.61l4.01 3.13c.95-2.84 3.6-4.99 6.72-4.99z"/>
+          </svg>
+          <span>متابعة سريعة بحساب Google</span>
+        </button>
+
+        <div className="auth-divider" style={{ margin: '10px 0 14px' }}>
+          <span>أو برقم الجوال</span>
+        </div>
+
+        {mode === 'signup' && (
+          <div className="signup-perk-banner">
+            <span style={{ fontSize: 20 }}>🎁</span>
+            <div>
+              <strong>20 نقطة ترحيبية مجاناً!</strong>
+              <p>ستُضاف لحسابك فوراً لتستفيد منها في خصومات طلباتك القادمة.</p>
+            </div>
+          </div>
+        )}
+
+        <div className="sub-tabs" style={{ marginBottom: 18 }}>
+          <button
+            type="button"
+            className={`chip ${mode === 'signup' ? 'on' : ''}`}
+            onClick={() => { setMode('signup'); setErr('') }}
+          >
+            عميل جديد
+          </button>
+          <button
+            type="button"
+            className={`chip ${mode === 'login' ? 'on' : ''}`}
+            onClick={() => { setMode('login'); setErr('') }}
+          >
+            لدي حساب مسبقاً
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="form">
+          {mode === 'signup' && (
+            <div>
+              <label>الاسم الكامل</label>
+              <input
+                placeholder="مثال: محمد السعيد"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoFocus
+              />
+            </div>
+          )}
+
+          <div>
+            <label>رقم الجوال السعودي (للتواصل والتسليم)</label>
+            <div className="saudi-phone-input-wrap">
+              <span className="saudi-flag-prefix">🇸🇦 +966</span>
+              <input
+                type="tel"
+                inputMode="numeric"
+                dir="ltr"
+                placeholder="05XXXXXXXX"
+                value={phone}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^0-9]/g, '')
+                  setPhone(val)
+                }}
+              />
+            </div>
+            <small style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
+              يجب أن يبدأ بـ 05 ومكون من 10 أرقام
+            </small>
+          </div>
+
+          <div>
+            <label>كلمة المرور (لحفظ حسابك)</label>
+            <input
+              type="password"
+              placeholder="••••••••"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+            />
+          </div>
+
+          {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+
+          {mode === 'login' && (
+            <div style={{ textAlign: 'center', marginTop: -4 }}>
+              <a
+                href={`https://wa.me/${cafeWa}?text=${encodeURIComponent('مرحباً مقهى كفاف ☕، نسيت كلمة المرور لحسابي وأرغب في استعادته.')}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: 12.5, color: 'var(--muted)', textDecoration: 'underline' }}
+              >
+                نسيت كلمة المرور؟ تواصل مع الإدارة عبر واتساب لاستعادتها
+              </a>
+            </div>
+          )}
+
+          <div className="actions" style={{ marginTop: 12 }}>
+            <button className="btn btn-gold" type="submit" disabled={loading} style={{ width: '100%', justifyContent: 'center' }}>
+              {loading ? 'جاري التحقق...' : (mode === 'signup' ? 'تسجيل ومتابعة الدفع' : 'دخول ومتابعة الدفع')}
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
+              إلغاء
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- نافذة بوابة الدفع وتأكيد الطلب (Payment Gateway Modal) ---------------- */
+function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onClose }) {
+  const [method, setMethod] = useState('apple_pay') // 'apple_pay' | 'card' | 'cash'
+  const [phoneConfirm, setPhoneConfirm] = useState(customerPhone)
+  const [isEditingPhone, setIsEditingPhone] = useState(false)
+  const [cardNumber, setCardNumber] = useState('')
+  const [cardExpiry, setCardExpiry] = useState('')
+  const [cardCvv, setCardCvv] = useState('')
+  const [processing, setProcessing] = useState(false)
+  const [err, setErr] = useState('')
+
+  const handlePay = (e) => {
+    e.preventDefault()
+    setErr('')
+    const cleanPhone = formatSaudiPhone(phoneConfirm)
+    if (!isValidSaudiPhone(cleanPhone)) {
+      setErr('تأكد من صحة رقم الجوال (يجب أن يبدأ بـ 05 و10 أرقام)')
+      return
+    }
+    if (method === 'card') {
+      if (cardNumber.replace(/\s/g, '').length < 16) {
+        setErr('أدخل رقم بطاقة مدى أو البطاقة الائتمانية المكون من 16 رقماً')
+        return
+      }
+      if (!cardExpiry || !cardExpiry.includes('/')) {
+        setErr('أدخل تاريخ انتهاء البطاقة (شهر/سنة)')
+        return
+      }
+      if (cardCvv.length < 3) {
+        setErr('أدخل رمز الأمان CVV خلف البطاقة')
+        return
+      }
+    }
+
+    setProcessing(true)
+    setTimeout(() => {
+      onConfirm({ paymentMethod: method, confirmedPhone: cleanPhone })
+    }, 700)
+  }
+
+  return (
+    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="box payment-modal-box" onClick={(e) => e.stopPropagation()}>
+        <div className="payment-modal-header">
+          <div className="eyebrow">إتمام الطلب والدفع</div>
+          <h3>بوابة الدفع الإلكتروني</h3>
+        </div>
+
+        {/* مراجعة رقم التواصل للتسليم لمنع الأخطاء المطبعية */}
+        <div className="phone-review-card">
+          <div className="phone-review-icon">📱</div>
+          <div className="phone-review-details">
+            <span className="phone-review-label">
+              المستلم: <strong>{customerName}</strong> — رقم التواصل والتسليم:
+            </span>
+            {!isEditingPhone ? (
+              <div className="phone-review-number-row">
+                <strong dir="ltr">{phoneConfirm}</strong>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '2px 8px', fontSize: 11 }}
+                  onClick={() => setIsEditingPhone(true)}
+                >
+                  تعديل الرقم
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={phoneConfirm}
+                  onChange={(e) => setPhoneConfirm(e.target.value)}
+                  style={{ padding: '4px 8px', fontSize: 13 }}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="btn btn-gold btn-sm"
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => setIsEditingPhone(false)}
+                >
+                  حفظ
+                </button>
+              </div>
+            )}
+            <small style={{ color: 'var(--muted)', fontSize: 11 }}>
+              سيتواصل معك الباريستا / الكابتن عبر هذا الرقم عند جاهزية الطلب
+            </small>
+          </div>
+        </div>
+
+        {/* اختيار وسيلة الدفع */}
+        <div className="payment-methods-section">
+          <label style={{ fontWeight: 600, marginBottom: 10, color: 'var(--cream)' }}>اختر وسيلة الدفع:</label>
+
+          <div className="payment-options-grid">
+            {/* Apple Pay */}
+            <button
+              type="button"
+              className={`payment-option-card ${method === 'apple_pay' ? 'selected' : ''}`}
+              onClick={() => setMethod('apple_pay')}
+            >
+              <div className="payment-option-radio"><span /></div>
+              <div className="payment-apple-pill"> Pay</div>
+              <span className="payment-option-name">Apple Pay</span>
+            </button>
+
+            {/* Mada / Card */}
+            <button
+              type="button"
+              className={`payment-option-card ${method === 'card' ? 'selected' : ''}`}
+              onClick={() => setMethod('card')}
+            >
+              <div className="payment-option-radio"><span /></div>
+              <div className="payment-cards-icons">
+                <span className="mada-badge">مدى</span>
+                <span className="visa-badge">VISA</span>
+              </div>
+              <span className="payment-option-name">بطاقة بنكية / مدى</span>
+            </button>
+
+            {/* Cash on pickup/delivery */}
+            <button
+              type="button"
+              className={`payment-option-card ${method === 'cash' ? 'selected' : ''}`}
+              onClick={() => setMethod('cash')}
+            >
+              <div className="payment-option-radio"><span /></div>
+              <div className="cash-icon-wrap">💵</div>
+              <span className="payment-option-name">
+                {type === 'delivery' ? 'الدفع عند الاستلام' : 'الدفع عند الوصول للفرع'}
+              </span>
+            </button>
+          </div>
+
+          {/* نموذج إدخال البطاقة في حال اختيار البطاقة البنكية */}
+          {method === 'card' && (
+            <div className="card-form-embedded">
+              <div>
+                <label>رقم البطاقة (مدى / فيزا / ماستركارد)</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    maxLength={19}
+                    placeholder="0000 0000 0000 0000"
+                    value={cardNumber}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\s+/g, '').replace(/[^0-9]/gi, '')
+                      const matches = v.match(/\d{4,16}/g)
+                      const match = (matches && matches[0]) || ''
+                      const parts = []
+                      for (let i = 0, len = match.length; i < len; i += 4) {
+                        parts.push(match.substring(i, i + 4))
+                      }
+                      setCardNumber(parts.length ? parts.join(' ') : v)
+                    }}
+                  />
+                  <span style={{ position: 'absolute', left: 12, top: 11, opacity: .7 }}>{I.card}</span>
+                </div>
+              </div>
+              <div className="two" style={{ marginTop: 10 }}>
+                <div>
+                  <label>تاريخ الانتهاء</label>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    maxLength={5}
+                    placeholder="MM/YY"
+                    value={cardExpiry}
+                    onChange={(e) => {
+                      let v = e.target.value.replace(/[^0-9]/g, '')
+                      if (v.length > 2) v = v.substring(0, 2) + '/' + v.substring(2, 4)
+                      setCardExpiry(v)
+                    }}
+                  />
+                </div>
+                <div>
+                  <label>رمز الأمان (CVV)</label>
+                  <input
+                    type="password"
+                    dir="ltr"
+                    maxLength={4}
+                    placeholder="123"
+                    value={cardCvv}
+                    onChange={(e) => setCardCvv(e.target.value.replace(/[^0-9]/g, ''))}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8, marginTop: 12 }}>{err}</div>}
+
+        {/* إجمالي الدفع والزر النهائي */}
+        <div className="payment-checkout-footer">
+          <div className="payment-total-row">
+            <span>المبلغ الإجمالي للدفع:</span>
+            <strong>{money(total)}</strong>
+          </div>
+
+          <button
+            type="button"
+            className={`btn ${method === 'apple_pay' ? 'btn-apple-pay' : 'btn-gold'}`}
+            disabled={processing}
+            onClick={handlePay}
+            style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
+          >
+            {processing ? (
+              <span>جاري تأكيد الدفع والطلب...</span>
+            ) : method === 'apple_pay' ? (
+              <span>الدفع السريع عبر Pay</span>
+            ) : (
+              <span>تأكيد الدفع ({money(total)})</span>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CartDrawer() {
+  const s = useStore()
+  const nav = useNavigate()
+  const { db, user, cartLines, cartSubtotal, setQty, setCartOpen } = s
+  const name = user?.name || ''
+  const phone = user?.phone || ''
+  const [type, setType] = useState('pickup')
+  const [note, setNote] = useState('')
+  const [code, setCode] = useState('')
+  const [cp, setCp] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [usePts, setUsePts] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showPaymentModal, setShowPaymentModal] = useState(false)
+
+  const couponDiscount = cp?.discount || 0
+  const blocks = user ? Math.floor(user.points / db.settings.redeemPoints) : 0
+  const { pointsDiscount: ptsDisc, deliveryFee, total } = calculateOrderTotal({
+    subtotal: cartSubtotal, type, couponDiscount, points: user?.points || 0, usePoints: usePts,
+    redeemPoints: db.settings.redeemPoints, redeemValue: db.settings.redeemValue,
+  })
+
+  const checkCoupon = () => {
+    const r = s.applyCoupon(code, cartSubtotal)
+    if (r.error) { setCp(null); setMsg(r.error) } else { setCp(r); setMsg('') }
+  }
+
+  // عند الضغط على الانتقال للدفع: التحقق من تسجيل الدخول
+  const handleProceed = () => {
+    if (cartLines.length === 0) return
+    if (!user) {
+      setShowAuthModal(true)
+    } else {
+      setShowPaymentModal(true)
+    }
+  }
+
+  // تنفيذ الطلب بعد نجاح الدفع
+  const handleCompleteOrder = ({ paymentMethod, confirmedPhone }) => {
+    const currentName = user?.name || name || 'عميل كفاف'
+    const finalPhone = confirmedPhone || user?.phone || phone
+    const o = s.placeOrder({
+      name: currentName,
+      phone: finalPhone,
+      type,
+      note,
+      coupon: cp?.coupon,
+      couponDiscount,
+      usePoints: usePts,
+      paymentMethod,
+    })
+
+    try {
+      localStorage.setItem('kifaf.last_active_order_id', o.id)
+      sessionStorage.setItem('last_active_order_id', o.id)
+    } catch {}
+
+    setShowPaymentModal(false)
+    setCartOpen(false)
+    s.notify(`تم استلام وتأكيد طلبك #${o.no} بنجاح!`)
+    nav(`/order/${o.id}`)
+  }
+
+  return (
+    <>
+      <div className="overlay" onClick={() => setCartOpen(false)} />
+      <aside className="drawer" aria-label="سلة الطلب">
+        <header>
+          <h3>سلة الطلب</h3>
+          <button onClick={() => setCartOpen(false)} aria-label="إغلاق">{I.x}</button>
+        </header>
+
+        {cartLines.length === 0 ? (
+          <div className="body">
+            <div className="empty">سلتك فارغة ☕<br />ابدأ بإضافة مشروبك المفضل</div>
+          </div>
+        ) : (
+          <div style={{ display: 'contents' }}>
+            <div className="body">
+              {cartLines.map((l) => (
+                <div className="line" key={l.id}>
+                  <img src={l.p.img} alt="" />
+                  <div className="nm">
+                    {l.p.name}
+                    <div style={{ color: 'var(--gold-2)', fontSize: 13 }}>{money(l.p.price * l.qty)}</div>
+                  </div>
+                  <div className="qty">
+                    <button type="button" onClick={() => setQty(l.id, l.qty - 1)}>−</button>
+                    <span style={{ minWidth: 18, textAlign: 'center' }}>{l.qty}</span>
+                    <button type="button" onClick={() => l.qty < l.p.stock && setQty(l.id, l.qty + 1)}>+</button>
+                  </div>
+                </div>
+              ))}
+
+              <div className="seg">
+                {[['pickup', 'استلام من الفرع'], ['delivery', 'توصيل للموقع']].map(([k, v]) => (
+                  <button
+                    type="button"
+                    key={k}
+                    className={type === k ? 'on' : ''}
+                    onClick={() => setType(k)}
+                    aria-pressed={type === k}
+                  >
+                    {v}{k === 'delivery' && <span className="delivery-option-fee">+ {money(DELIVERY_FEE)}</span>}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows="2"
+                aria-label="ملاحظات الطلب"
+                placeholder="ملاحظات للباريستا (سكر خفيف، حليب شوفان، ثلج إضافي...)"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input placeholder="كوبون خصم" value={code} onChange={(e) => setCode(e.target.value)} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={checkCoupon}>تطبيق</button>
+              </div>
+
+              {msg && <div className="err">{msg}</div>}
+              {cp && <div className="ok">تم تطبيق الكوبون: -{money(cp.discount)}</div>}
+
+              {blocks > 0 && (
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'var(--gold-2)', cursor: 'pointer', padding: '6px 0' }}>
+                  <input type="checkbox" style={{ width: 18 }} checked={usePts} onChange={(e) => setUsePts(e.target.checked)} />
+                  استبدال النقاط ({user.points} نقطة متاحة)
+                </label>
+              )}
+
+              {!user && (
+                <div className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
+                  <span style={{ fontSize: 16 }}>✨</span>
+                  <div>
+                    <strong>سجّل لتكسب 20 نقطة وتتبع طلبك مباشرة</strong>
+                    <p>انقر هنا لتسجيل الدخول السريع</p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <footer>
+              <div className="sum"><span>المجموع</span><span>{money(cartSubtotal)}</span></div>
+              {couponDiscount > 0 && <div className="sum"><span>الكوبون</span><span>-{money(couponDiscount)}</span></div>}
+              {ptsDisc > 0 && <div className="sum"><span>النقاط</span><span>-{money(ptsDisc)}</span></div>}
+              {deliveryFee > 0 && <div className="sum"><span>رسوم التوصيل</span><span>{money(deliveryFee)}</span></div>}
+              <div className="sum total"><span>الإجمالي النهائي</span><span>{money(total)}</span></div>
+
+              <button
+                className="btn btn-gold btn-checkout"
+                type="button"
+                onClick={handleProceed}
+                style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
+              >
+                {I.card} الانتقال للدفع • {money(total)}
+              </button>
+            </footer>
+          </div>
+        )}
+      </aside>
+
+      {/* نافذة تسجيل الدخول الذكية */}
+      {showAuthModal && (
+        <CheckoutAuthModal
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={() => {
+            setShowAuthModal(false)
+            setShowPaymentModal(true)
+          }}
+        />
+      )}
+
+      {/* نافذة بوابة الدفع */}
+      {showPaymentModal && (
+        <PaymentModal
+          total={total}
+          customerName={user?.name || name}
+          customerPhone={user?.phone || phone}
+          type={type}
+          onClose={() => setShowPaymentModal(false)}
+          onConfirm={handleCompleteOrder}
+        />
+      )}
+    </>
+  )
+}
+
+export function Logo() {
+  return (
+    <Link to="/" className="brand-header-center">
+      <div className="brand-logo-group">
+        <img src="/logo.svg" alt="كفاف" className="brand-svg-logo" />
+        <span className="brand-tagline" dir="ltr">✧ mini cafe ✧</span>
+      </div>
+    </Link>
+  )
+}
+
+export function FloralBackground() {
+  return (
+    <div className="floral-bg" aria-hidden="true">
+      <div className="flower-petal f-top-right" />
+      <div className="flower-petal f-bottom-left" />
+      <div className="flower-petal f-mid-right" />
+    </div>
+  )
+}
+
+/* ---------------- شريط تتبع الطلب النشط العائم أسفل الشاشة (Hungerstation Style) ---------------- */
+function FloatingActiveOrderBar({ order }) {
+  const nav = useNavigate()
+  const isDelivery = order.type === 'delivery'
+
+  const steps = [
+    { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
+    { key: 'قيد التحضير', label: 'جاري التحضير', icon: I.cup },
+    {
+      key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
+      label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
+      icon: isDelivery ? I.truck : I.sparkles,
+    },
+    { key: 'مكتمل', label: 'تم التسليم', icon: I.check },
+  ]
+
+  let activeIdx = 0
+  if (order.status === 'قيد التحضير') activeIdx = 1
+  else if (order.status === 'جاهز للاستلام' || order.status === 'خرج للتوصيل' || order.status === 'جاهز') activeIdx = 2
+  else if (order.status === 'مكتمل') activeIdx = 3
+
+  const percent = Math.round((activeIdx / (steps.length - 1)) * 100)
+
+  return (
+    <aside
+      className="floating-active-order-bar"
+      onClick={() => nav(`/order/${order.id}`)}
+      role="button"
+      tabIndex={0}
+      aria-label={`تتبع طلبك #${order.no} - ${steps[activeIdx]?.label || order.status}`}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') nav(`/order/${order.id}`) }}
+    >
+      <div className="floating-order-content">
+        <div className="floating-order-header-row">
+          <div className="floating-order-status-badge">
+            <span className="live-dot" />
+            <strong>طلبك النشط <bdi>#{order.no}</bdi></strong>
+            <span className="floating-status-sep">•</span>
+            <span className="floating-active-step-title">{steps[activeIdx]?.label || order.status}</span>
+          </div>
+          <div className="floating-order-cta">
+            <span>عرض تفاصيل الطلب</span>
+            <span className="floating-order-cta-arrow" aria-hidden="true">←</span>
+          </div>
+        </div>
+
+        {/* شريط التقدم المرئي المصغر المطابق لشريط التتبع */}
+        <div className="floating-order-stepper-track-wrap">
+          <div className="floating-stepper-line-bg">
+            <div className="floating-stepper-line-fill" style={{ width: `${percent}%` }} />
+          </div>
+
+          <div className="floating-order-nodes-row">
+            {steps.map((s, idx) => {
+              const isPassed = idx < activeIdx
+              const isCurrent = idx === activeIdx
+              return (
+                <div
+                  key={s.key}
+                  className={`floating-step-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
+                >
+                  <div className="floating-node-circle">
+                    {isPassed ? I.check : s.icon}
+                  </div>
+                  <span className="floating-node-name">{s.label}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+/* ---------------- نافذة إلزامية لتغيير كلمة المرور المؤقتة لحماية خصوصية العميل ---------------- */
+function ForceChangePasswordModal({ user }) {
+  const { updateCustomerPassword, logout } = useStore()
+  const [newPass, setNewPass] = useState('')
+  const [confirmPass, setConfirmPass] = useState('')
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSave = (e) => {
+    e.preventDefault()
+    setErr('')
+    if (!newPass || newPass.length < 4) {
+      setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+      return
+    }
+    if (newPass !== confirmPass) {
+      setErr('كلمتا المرور غير متطابقتين')
+      return
+    }
+    setLoading(true)
+    const errorMsg = updateCustomerPassword({
+      customerId: user.id,
+      newPass,
+      isForced: true,
+    })
+    setLoading(false)
+    if (errorMsg) {
+      setErr(errorMsg)
+    }
+  }
+
+  return (
+    <div
+      className="modal"
+      style={{
+        zIndex: 9999,
+        background: 'rgba(0, 0, 0, 0.82)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="box" style={{ maxWidth: 440, width: '92%' }}>
+        <div style={{ textAlign: 'center', marginBottom: 16 }}>
+          <div style={{ fontSize: 40, marginBottom: 8 }}>🔒</div>
+          <h3 style={{ fontSize: 18, marginBottom: 8, color: 'var(--cream)' }}>
+            تعيين كلمة مرور جديدة وخاصة بك
+          </h3>
+          <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
+            أهلاً بك <strong>{user.name}</strong>! لقد دخلت باستخدام كلمة مرور مؤقتة للاستعادة.
+            حفاظاً على سرية وخصوصية حسابك، يرجى تعيين كلمة مرور دائمة خاصة بك لا يعرفها أحد غيرك للمتابعة.
+          </p>
+        </div>
+
+        <form onSubmit={handleSave} className="form">
+          <div>
+            <label>كلمة المرور الجديدة</label>
+            <input
+              type="password"
+              required
+              autoFocus
+              placeholder="••••••••"
+              value={newPass}
+              onChange={(e) => setNewPass(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label>تأكيد كلمة المرور الجديدة</label>
+            <input
+              type="password"
+              required
+              placeholder="••••••••"
+              value={confirmPass}
+              onChange={(e) => setConfirmPass(e.target.value)}
+            />
+          </div>
+
+          {err && (
+            <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>
+              {err}
+            </div>
+          )}
+
+          <div className="actions" style={{ marginTop: 14 }}>
+            <button
+              className="btn btn-gold"
+              type="submit"
+              disabled={loading}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              {loading ? 'جاري الحفظ...' : 'حفظ كلمة المرور ومتابعة التصفح ✓'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={logout}
+              style={{ width: '100%', justifyContent: 'center', fontSize: 13 }}
+            >
+              تسجيل الخروج
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export default function Layout() {
+  const { db, user, cartCount, cartOpen, setCartOpen, toast, notify } = useStore()
+  const location = useLocation()
+
+  // مراقبة فورية لتحديث حالة طلبات العميل وإرسال الإشعارات الصوتية والنظامية
+  const prevCustomerOrdersRef = useRef({})
+  const isInitialWatcherMount = useRef(true)
+
+  useEffect(() => {
+    const customerOrders = db.orders.filter((o) => {
+      const isCustomerMatch = user && (o.customerId === user.id || o.phone === user.phone)
+      const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
+      const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
+      return isCustomerMatch || isRecentSession || isLocalRecent
+    })
+
+    if (isInitialWatcherMount.current) {
+      isInitialWatcherMount.current = false
+      const map = {}
+      customerOrders.forEach((o) => { map[o.id] = o.status })
+      prevCustomerOrdersRef.current = map
+      return
+    }
+
+    customerOrders.forEach((o) => {
+      const prevStatus = prevCustomerOrdersRef.current[o.id]
+      if (prevStatus && prevStatus !== o.status) {
+        // حالة الطلب تغيرت! إرسال إشعار للعميل
+        const notifData = getOrderStatusNotification(o, o.status)
+        if (notifData) {
+          sendCustomerNotification(notifData)
+          notify(`🔔 ${notifData.title} — ${notifData.body}`)
+        }
+      }
+      prevCustomerOrdersRef.current[o.id] = o.status
+    })
+  }, [db.orders, user, notify])
+
+  const isTrackingPage = location.pathname.startsWith('/order') || location.pathname.startsWith('/track')
+
+  // التحقق من وجود طلب نشط حالياً (لم يكتمل ولم يُلغَ)
+  const activeOrder = !isTrackingPage ? db.orders.find((o) => {
+    const isCustomerMatch = user && (o.customerId === user.id || o.phone === user.phone)
+    const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
+    const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
+    return (isCustomerMatch || isRecentSession || isLocalRecent) && o.status !== 'مكتمل' && o.status !== 'ملغي'
+  }) : null
+
+  return (
+    <div className="site-wrapper">
+      <header className="brand-banner-header">
+        <div className="brand-banner-inner">
+          {/* Right side: (empty or subtle spacer for perfect centering) */}
+          <div className="banner-side-spacer">
+            {user?.role === 'admin' && (
+              <Link to="/admin" className="banner-admin-link">لوحة التحكم</Link>
+            )}
+          </div>
+
+          {/* Center: Exact Logo */}
+          <Logo />
+
+        </div>
+      </header>
+
+      <main className="main-content"><Outlet /></main>
+
+      <footer className="footer">
+        <div className="container">
+          <span>© {new Date().getFullYear()} {db.settings.name} — مقهى سحابي</span>
+          <span>{db.settings.hours}</span>
+        </div>
+      </footer>
+
+      {/* شريط تتبع الطلب النشط العائم أسفل الشاشة (زي هنقرستيشن) */}
+      {activeOrder && <FloatingActiveOrderBar order={activeOrder} />}
+
+      <nav className="bottom-nav" aria-label="التنقل السفلي">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>
+        <button type="button" id="open-cart" onClick={() => setCartOpen(true)} aria-label={cartCount ? `السلة، ${cartCount} منتجات` : 'السلة'}>
+          <span className="bottom-cart-icon" aria-hidden="true">
+            {I.cart}
+            {cartCount > 0 && <span className="bottom-cart-badge">{cartCount}</span>}
+          </span>
+          السلة
+        </button>
+        <NavLink to="/account" className={({ isActive }) => (isActive ? 'active' : '')}>{I.user}{user ? 'حسابي' : 'تسجيل الدخول'}</NavLink>
+      </nav>
+      {cartOpen && <CartDrawer />}
+      {user?.needsPasswordChange && <ForceChangePasswordModal user={user} />}
+      {toast && <div className="toast" key={toast.id} role="status">{toast.msg}</div>}
+    </div>
+  )
+}
