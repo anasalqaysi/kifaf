@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
-import { useStore, money, isValidSaudiPhone, formatSaudiPhone } from './store.jsx'
+import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, DELIVERY_FEE } from './pricing.js'
 import { getOrderStatusNotification, sendCustomerNotification } from './notifications.js'
@@ -142,7 +142,7 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
                 placeholder="05XXXXXXXX"
                 value={phone}
                 onChange={(e) => {
-                  const val = e.target.value.replace(/[^0-9]/g, '')
+                  const val = normalizeDigits(e.target.value)
                   setPhone(val)
                 }}
               />
@@ -898,6 +898,12 @@ export default function Layout() {
           السلة
         </button>
         <NavLink to="/account" className={({ isActive }) => (isActive ? 'active' : '')}>{I.user}{user ? 'حسابي' : 'تسجيل الدخول'}</NavLink>
+        {user?.role === 'admin' && (
+          <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
+            <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden="true">⚙️</span>
+            الإدارة
+          </NavLink>
+        )}
       </nav>
       {cartOpen && <CartDrawer />}
       {user?.needsPasswordChange && <ForceChangePasswordModal user={user} />}

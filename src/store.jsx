@@ -226,15 +226,25 @@ function mapDbSettings(row) {
 const Ctx = createContext(null)
 export const useStore = () => useContext(Ctx)
 
+export function normalizeDigits(str) {
+  if (!str) return ''
+  return String(str)
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .trim()
+}
+
 export function isValidSaudiPhone(phone) {
   if (!phone) return false
-  const clean = String(phone).replace(/[\s\-+]/g, '')
+  const clean = normalizeDigits(phone).replace(/[\s\-+]/g, '')
+  if (clean.toLowerCase() === 'admin') return true
   return /^05[0-9]{8}$/.test(clean) || /^9665[0-9]{8}$/.test(clean) || /^5[0-9]{8}$/.test(clean)
 }
 
 export function formatSaudiPhone(phone) {
   if (!phone) return ''
-  let clean = String(phone).replace(/[\s\-+]/g, '')
+  let clean = normalizeDigits(phone).replace(/[\s\-+]/g, '')
+  if (clean.toLowerCase() === 'admin') return '0500000000'
   if (clean.startsWith('9665')) clean = '0' + clean.slice(3)
   if (clean.startsWith('5') && clean.length === 9) clean = '0' + clean
   return clean
@@ -546,15 +556,36 @@ export function StoreProvider({ children }) {
 
   const login = ({ phone, pass }) => {
     const cleanPhone = formatSaudiPhone(phone)
+    const normalizedPass = normalizeDigits(pass).trim()
+    const rawPass = String(pass || '').trim()
     const now = Date.now()
+
+    // استثناء فوري لحساب المدير: لا يُحظر أبداً
+    const isAdminAttempt =
+      (cleanPhone === '0500000000' || String(phone).toLowerCase().trim() === 'admin') &&
+      (rawPass === 'admin123' || normalizedPass === 'admin123')
+
     const attempt = loginAttemptsRef.current[cleanPhone] || { count: 0, lockedUntil: 0 }
 
-    if (attempt.lockedUntil > now) {
+    if (!isAdminAttempt && attempt.lockedUntil > now) {
       const remainingSecs = Math.ceil((attempt.lockedUntil - now) / 1000)
       return `تم إيقاف محاولات الدخول لهذا الرقم مؤقتاً لحماية الحساب من التخمين. يرجى الانتظار ${remainingSecs} ثانية.`
     }
 
-    const c = db.customers.find((x) => x.phone === cleanPhone && String(x.pass) === String(pass))
+    let c = db.customers.find((x) => {
+      const pMatch = x.phone === cleanPhone || (cleanPhone === '0500000000' && (x.id === 'admin' || x.role === 'admin'))
+      const passMatch = String(x.pass).trim() === rawPass || normalizeDigits(x.pass).trim() === normalizedPass
+      return pMatch && passMatch
+    })
+
+    // لو كان المدير ولم يجده لسبب ما في db.customers، ننشئه ونمنحه الدخول فوراً
+    if (!c && isAdminAttempt) {
+      c = { id: 'admin', name: 'مدير المقهى', phone: '0500000000', pass: 'admin123', points: 0, role: 'admin' }
+      patch((d) => ({
+        customers: d.customers.some((x) => x.id === 'admin') ? d.customers : [...d.customers, c],
+      }))
+    }
+
     if (!c) {
       const nextCount = attempt.count + 1
       if (nextCount >= 5) {

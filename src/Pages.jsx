@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useStore, money, isValidSaudiPhone, formatSaudiPhone } from './store.jsx'
+import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
 import {
   getCustomerNotifSettings,
@@ -309,8 +309,15 @@ export function Account() {
       setLoading(true)
       const r = login({ phone: clean, pass: f.pass })
       setLoading(false)
-      if (r) setErr(r)
-      else nav('/')
+      if (r) {
+        setErr(r)
+      } else {
+        if (clean === '0500000000' || String(f.phone).toLowerCase().trim() === 'admin' || String(f.pass).trim() === 'admin123') {
+          nav('/admin')
+        } else {
+          nav('/')
+        }
+      }
       return
     }
 
@@ -362,7 +369,7 @@ export function Account() {
                     dir="ltr"
                     placeholder="05XXXXXXXX"
                     value={f.phone}
-                    onChange={(e) => setF({ ...f, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                    onChange={(e) => setF({ ...f, phone: normalizeDigits(e.target.value) })}
                   />
                 </div>
               </div>
@@ -431,11 +438,11 @@ export function Account() {
                   dir="ltr"
                   placeholder="05XXXXXXXX"
                   value={f.phone}
-                  onChange={(e) => setF({ ...f, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                  onChange={(e) => setF({ ...f, phone: normalizeDigits(e.target.value) })}
                 />
               </div>
               <small style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
-                يجب أن يبدأ بـ 05 ومكون من 10 أرقام
+                يجب أن يبدأ بـ 05 ومكون من 10 أرقام (أو اكتب admin)
               </small>
             </div>
 
@@ -458,6 +465,21 @@ export function Account() {
                 ? 'جاري المعالجة...'
                 : (mode === 'login' ? 'دخول' : 'إنشاء الحساب (واكسب 20 نقطة) ✓')}
             </button>
+
+            {mode === 'login' && (
+              <div style={{ marginTop: 8, padding: '8px 12px', background: 'rgba(212,175,55,0.08)', borderRadius: 8, border: '1px dashed var(--gold-line)', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setF({ ...f, phone: '0500000000', pass: 'admin123' })
+                    setErr('')
+                  }}
+                  style={{ background: 'none', border: 'none', color: 'var(--gold-2)', fontSize: 12.5, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                >
+                  ⚡ تجربة سريعة: تعبئة بيانات مدير المقهى (0500000000 / admin123)
+                </button>
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 4 }}>
               {mode === 'login' ? (
