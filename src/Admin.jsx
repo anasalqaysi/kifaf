@@ -1027,47 +1027,121 @@ function Orders() {
                     <td style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmt(o.createdAt)}</td>
                     <td>
                       <select
-                        style={{ width: 130, padding: '5px 8px', fontSize: 12 }}
+                        style={{ width: 135, padding: '6px 8px', fontSize: 12, borderRadius: 8, background: 'var(--bg-3)', color: 'var(--cream)', border: '1px solid var(--line)' }}
                         value={o.status}
-                        onChange={(e) => setOrderStatus(o.id, e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setOrderStatus(o.id, val)
+                          notify(`تم تغيير حالة طلب #${o.no} إلى "${val}" ✓`)
+                        }}
                       >
-                        {STATUSES.map((s) => <option key={s}>{s}</option>)}
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
                       </select>
                     </td>
                     <td>
-                      {isNew && (
-                        <button
-                          type="button"
-                          className="btn btn-gold btn-sm quick-action-btn"
-                          onClick={() => quickNextStatus(o)}
-                        >
-                          ☕ بدء التحضير
-                        </button>
-                      )}
-                      {o.status === 'قيد التحضير' && (
-                        <button
-                          type="button"
-                          className="btn btn-sm quick-action-btn btn-ready"
-                          onClick={() => quickNextStatus(o)}
-                        >
-                          {o.type === 'delivery' ? '🛵 خرج للتوصيل' : '✓ جاهز للاستلام'}
-                        </button>
-                      )}
-                      {['جاهز للاستلام', 'خرج للتوصيل'].includes(o.status) && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm quick-action-btn"
-                          onClick={() => quickNextStatus(o)}
-                        >
-                          ✓ تم التسليم
-                        </button>
-                      )}
-                      {o.status === 'مكتمل' && (
-                        <span style={{ fontSize: 12, color: 'var(--green)' }}>مكتمل ✓</span>
-                      )}
-                      {o.status === 'ملغي' && (
-                        <span style={{ fontSize: 12, color: 'var(--muted)' }}>ملغي</span>
-                      )}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {isNew && (
+                          <button
+                            type="button"
+                            className="btn btn-gold btn-sm quick-action-btn"
+                            onClick={() => {
+                              setOrderStatus(o.id, 'قيد التحضير')
+                              notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
+                            }}
+                          >
+                            ☕ بدء التحضير
+                          </button>
+                        )}
+                        {o.status === 'قيد التحضير' && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-sm quick-action-btn btn-ready"
+                              onClick={() => {
+                                const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
+                                setOrderStatus(o.id, next)
+                                notify(`طلب #${o.no} أصبح ${next}`)
+                              }}
+                            >
+                              {o.type === 'delivery' ? '🛵 خرج للتوصيل' : '✓ جاهز للاستلام'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              onClick={() => {
+                                setOrderStatus(o.id, 'جديد')
+                                notify(`إعادة طلب #${o.no} إلى جديد ↩`)
+                              }}
+                              title="إعادة إلى جديد"
+                            >
+                              ↩ جديد
+                            </button>
+                          </>
+                        )}
+                        {['جاهز للاستلام', 'خرج للتوصيل'].includes(o.status) && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-gold btn-sm quick-action-btn"
+                              onClick={() => {
+                                setOrderStatus(o.id, 'مكتمل')
+                                notify(`تم إكمال وتسليم طلب #${o.no} بنجاح ✓`)
+                              }}
+                            >
+                              ✅ تسليم الطلب
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              onClick={() => {
+                                setOrderStatus(o.id, 'قيد التحضير')
+                                notify(`إعادة طلب #${o.no} للتحضير ☕`)
+                              }}
+                              title="إعادة للتحضير"
+                            >
+                              ↩ تحضير
+                            </button>
+                          </>
+                        )}
+                        {o.status === 'مكتمل' && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600 }}>مكتمل ✓</span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              onClick={() => {
+                                setOrderStatus(o.id, 'جاهز للاستلام')
+                                notify(`إعادة طلب #${o.no} إلى جاهز للاستلام`)
+                              }}
+                              title="تعديل الحالة"
+                            >
+                              ↩ تراجع
+                            </button>
+                          </div>
+                        )}
+                        {o.status === 'ملغي' && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 12, color: 'var(--muted)' }}>ملغي</span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              onClick={() => {
+                                setOrderStatus(o.id, 'جديد')
+                                notify(`إعادة تنشيط طلب #${o.no}`)
+                              }}
+                              title="إعادة تفعيل"
+                            >
+                              🔄 تنشيط
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <a
