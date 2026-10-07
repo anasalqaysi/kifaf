@@ -301,6 +301,7 @@ export function StoreProvider({ children }) {
   // مزامنة حية وسحابية مع Supabase (Realtime WebSockets + Fast Poller)
   // =========================================================================
   const lastOrderCountRef = useRef(0)
+  const pendingStatusUpdatesRef = useRef({})
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -377,6 +378,10 @@ export function StoreProvider({ children }) {
           })
         } else if (payload.eventType === 'UPDATE') {
           const updated = mapDbOrder(payload.new)
+          const pending = pendingStatusUpdatesRef.current[updated.id]
+          if (pending && (Date.now() - pending.timestamp < 4000)) {
+            updated.status = pending.status
+          }
           setDb((prev) => ({
             ...prev,
             orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
@@ -420,7 +425,14 @@ export function StoreProvider({ children }) {
         .order('created_at', { ascending: false })
         .then(({ data, error }) => {
           if (!isMounted || error || !data) return
-          const serverOrders = data.map(mapDbOrder)
+          const now = Date.now()
+          const serverOrders = data.map(mapDbOrder).map((so) => {
+            const pending = pendingStatusUpdatesRef.current[so.id]
+            if (pending && (now - pending.timestamp < 4000)) {
+              return { ...so, status: pending.status }
+            }
+            return so
+          })
 
           setDb((prev) => {
             const hasDelta =
@@ -860,7 +872,10 @@ export function StoreProvider({ children }) {
     return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(t.join('\n'))}`
   }
 
-  const setOrderStatus = (id, status) => {
+  const setOrderStatus = async (id, status) => {
+    // قفل الحالة مؤقتاً في الذاكرة المحلية لمنع التراجع عنها أثناء المزامنة
+    pendingStatusUpdatesRef.current[id] = { status, timestamp: Date.now() }
+
     patch((d) => {
       const o = d.orders.find((x) => x.id === id)
       if (!o || o.status === status) return {}
@@ -875,8 +890,22 @@ export function StoreProvider({ children }) {
     })
 
     if (isSupabaseConfigured) {
-      supabase.from('orders').update({ status }).eq('id', id).catch(console.error)
+      try {
+        const { error } = await supabase.from('orders').update({ status }).eq('id', id)
+        if (error) {
+          console.error('Failed to update order status in Supabase:', error)
+          delete pendingStatusUpdatesRef.current[id]
+          notify('عذراً، حدث خطأ أثناء حفظ الحالة في السيرفر')
+          return
+        }
+      } catch (err) {
+        console.error('Error updating order status:', err)
+      }
     }
+
+    setTimeout(() => {
+      delete pendingStatusUpdatesRef.current[id]
+    }, 4000)
   }
 
   const addReservation = (r) => {
