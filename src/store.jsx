@@ -11,6 +11,8 @@ import { playOrderChime, unlockAudio } from './audio.js'
 import { supabase, isSupabaseConfigured } from './supabase.js'
 import {
   sendOrderStatusPush,
+  sendOneSignalPush,
+  sendCustomerNotification,
   setOneSignalCustomer,
   setOneSignalOrderTag,
   getOneSignalSubscriptionId,
@@ -106,6 +108,7 @@ const seed = () => ({
     allowOutsideDelivery: false,
     outsideDeliveryFee: 25,
   },
+  notifications: [],
   session: null,
 })
 
@@ -137,6 +140,7 @@ const load = () => {
         categories: parsed.categories && parsed.categories.length > 0 ? parsed.categories : s.categories,
         deliveryZones: Array.isArray(parsed.deliveryZones) ? parsed.deliveryZones : s.deliveryZones,
         deliverySettings: parsed.deliverySettings ? { ...s.deliverySettings, ...parsed.deliverySettings } : s.deliverySettings,
+        notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       }
     }
   } catch { /* ignore */ }
@@ -1296,6 +1300,80 @@ export function StoreProvider({ children }) {
     notify('تم حفظ وتثبيت موقع الفرع وإعدادات التوصيل بنجاح ☕📍')
   }
 
+  const sendAdminNotification = async ({
+    targetType = 'all',
+    customerId = null,
+    customerPhone = null,
+    customerName = null,
+    title,
+    body,
+    url = '/',
+    sendWhatsApp = false,
+  }) => {
+    const notifItem = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      targetType,
+      customerId,
+      customerPhone,
+      customerName,
+      title,
+      body,
+      url,
+      createdAt: new Date().toISOString(),
+    }
+
+    patch((d) => ({
+      notifications: [notifItem, ...(d.notifications || [])].slice(0, 100),
+    }))
+
+    // إرسال Web Push عبر OneSignal إذا كان متاحاً
+    try {
+      if (targetType === 'all') {
+        sendOneSignalPush({
+          title,
+          body,
+          url,
+          broadcast: true,
+        }).catch(() => {})
+      } else if (customerPhone || customerId) {
+        sendOneSignalPush({
+          title,
+          body,
+          url,
+          externalId: customerPhone || customerId,
+        }).catch(() => {})
+      }
+    } catch {}
+
+    // إرسال تنبيه حي داخل الموقع للمستخدمين المفتوح لديهم التبويب
+    sendCustomerNotification({
+      title,
+      body,
+      url,
+    })
+
+    if (sendWhatsApp && customerPhone) {
+      const cleanPhone = customerPhone.replace(/^0/, '966')
+      const origin = typeof window !== 'undefined' ? window.location.origin : ''
+      const link = url && url !== '/' ? `${origin}${url}` : origin
+      const msg = [
+        `أهلاً بك عميلنا العزيز ${customerName || ''} في مقهى كفاف ☕`,
+        `*${title}*`,
+        body,
+        link ? `🔗 ${link}` : '',
+      ].filter(Boolean).join('\n\n')
+      window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank')
+    }
+
+    notify(
+      targetType === 'all'
+        ? 'تم إرسال الإشعار العام لجميع العملاء بنجاح 📢'
+        : `تم إرسال الإشعار الخاص للعميل (${customerName || customerPhone}) بنجاح 🔔`
+    )
+
+    return notifItem
+  }
+
   const resetAll = () => {
     localStorage.removeItem(KEY)
     localStorage.removeItem('kifaf.db.v3')
@@ -1309,6 +1387,7 @@ export function StoreProvider({ children }) {
     setOrderStatus, addReservation, api, saveSettings, resetAll, notify,
     getProductAvailability, produceProductBatch, consumeIngredientsDirectly,
     saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
+    sendAdminNotification,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

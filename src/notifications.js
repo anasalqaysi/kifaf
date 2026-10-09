@@ -193,12 +193,15 @@ export async function sendOneSignalPush({
   subscriptionId = null,
   externalId = null,
   orderId = null,
+  broadcast = false,
 }) {
   if (!ONESIGNAL_APP_ID || !ONESIGNAL_REST_KEY) {
     console.warn('OneSignal credentials missing for REST API push')
     return { success: false, reason: 'missing_keys' }
   }
 
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const fullUrl = url.startsWith('http') ? url : origin ? `${origin}${url}` : url
   const logoIconUrl = origin ? `${origin}/icon-256.png` : 'https://kifaf.vercel.app/icon-256.png'
   const badgeIconUrl = origin ? `${origin}/badge-96.png` : 'https://kifaf.vercel.app/badge-96.png'
   const coffeeImageUrl = origin ? `${origin}/img/v60.jpg` : 'https://kifaf.vercel.app/img/v60.jpg'
@@ -215,7 +218,9 @@ export async function sendOneSignalPush({
     chrome_web_image: coffeeImageUrl,
   }
 
-  if (subscriptionId) {
+  if (broadcast) {
+    payload.included_segments = ['Total Subscriptions']
+  } else if (subscriptionId) {
     payload.include_subscription_ids = [subscriptionId]
   } else if (externalId) {
     payload.include_aliases = { external_id: [String(externalId)] }
@@ -223,13 +228,8 @@ export async function sendOneSignalPush({
   } else if (orderId) {
     payload.filters = [{ field: 'tag', key: 'active_order_id', relation: '=', value: String(orderId) }]
   } else {
-    // محاولة إرساله للمشترك الحالي إذا كان متوفراً
-    const curSub = await getOneSignalSubscriptionId()
-    if (curSub) {
-      payload.include_subscription_ids = [curSub]
-    } else {
-      return { success: false, reason: 'no_target_specified' }
-    }
+    // إرسال عام لجميع المشتركين
+    payload.included_segments = ['Total Subscriptions']
   }
 
   try {

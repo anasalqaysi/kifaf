@@ -240,6 +240,113 @@ export function CustomerNotificationPreferences() {
   )
 }
 
+export function CustomerNotificationsInbox() {
+  const { db, user } = useStore()
+  if (!user) return null
+
+  const myNotifs = (db.notifications || []).filter((n) => {
+    if (n.targetType === 'all') return true
+    if (n.customerId && user.id && String(n.customerId) === String(user.id)) return true
+    if (n.customerPhone && user.phone) {
+      const cleanA = String(n.customerPhone).replace(/\D/g, '')
+      const cleanB = String(user.phone).replace(/\D/g, '')
+      if (cleanA.endsWith(cleanB) || cleanB.endsWith(cleanA)) return true
+    }
+    return false
+  })
+
+  return (
+    <section className="account-orders" aria-labelledby="inbox-title" style={{ marginTop: 16 }}>
+      <div className="account-section-heading">
+        <div>
+          <h2 id="inbox-title">صندوق الرسائل والتنبيهات 📬</h2>
+          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
+            رسائل كفاف الموجهة لك شخصياً والإعلانات العامة
+          </p>
+        </div>
+        <span style={{ background: 'var(--bg-2)', padding: '3px 12px', borderRadius: 12, fontSize: 12, color: 'var(--gold-2)', fontWeight: 600 }}>
+          {myNotifs.length} {myNotifs.length === 1 ? 'رسالة' : 'رسائل'}
+        </span>
+      </div>
+
+      {myNotifs.length === 0 ? (
+        <div className="empty" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
+          لا توجد رسائل أو تنبيهات واردة حالياً. ستظهر هنا أي رسائل وإشعارات خاصة يرسلها لك مقهى كفاف ☕
+        </div>
+      ) : (
+        <ul className="customer-inbox-list" style={{ listStyle: 'none', padding: 0, margin: '14px 0 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {myNotifs.map((n) => {
+            const isDirect = n.targetType !== 'all'
+            const dateStr = n.createdAt
+              ? new Date(n.createdAt).toLocaleDateString('ar-SA', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : ''
+
+            return (
+              <li
+                key={n.id}
+                className="customer-inbox-item"
+                style={{
+                  background: isDirect ? 'linear-gradient(135deg, rgba(214,167,106,0.08) 0%, rgba(20,18,17,0.85) 100%)' : 'var(--bg-2)',
+                  border: isDirect ? '1px solid rgba(214,167,106,0.3)' : '1px solid var(--line)',
+                  borderRadius: 14,
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        padding: '2px 8px',
+                        borderRadius: 20,
+                        fontWeight: 600,
+                        background: isDirect ? 'rgba(214,167,106,0.18)' : 'rgba(255,255,255,0.08)',
+                        color: isDirect ? 'var(--gold-2)' : 'var(--cream)',
+                      }}
+                    >
+                      {isDirect ? '🌟 إشعار خاص لك' : '📢 إشعار عام للكل'}
+                    </span>
+                    <strong style={{ fontSize: 14, color: 'var(--cream)' }}>{n.title}</strong>
+                  </div>
+                  {dateStr && (
+                    <span style={{ fontSize: 11.5, color: 'var(--muted)' }} dir="rtl">
+                      {dateStr}
+                    </span>
+                  )}
+                </div>
+
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--cream)', opacity: 0.9, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                  {n.body}
+                </p>
+
+                {n.url && (
+                  <div style={{ marginTop: 2, display: 'flex', justifyContent: 'flex-start' }}>
+                    <Link
+                      to={n.url}
+                      className="btn btn-ghost btn-sm"
+                      style={{ fontSize: 12, padding: '4px 10px', height: 'auto', color: 'var(--gold-2)' }}
+                    >
+                      🔗 الانتقال إلى الرابط المرفق
+                    </Link>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function CustomerOrderCard({ o, whatsappNumber }) {
   const { db } = useStore()
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
@@ -791,6 +898,9 @@ export function Account() {
           <div className="account-reward-value"><span>كل {s.redeemPoints} نقطة تمنحك</span><strong>{money(s.redeemValue)}</strong></div>
           <Link to="/" className="account-order-now">اطلب الآن</Link>
         </section>
+
+        {/* صندوق رسائل وتنبيهات كفاف الموجهة للعميل أو العامة */}
+        <CustomerNotificationsInbox />
 
         {/* قسم تفضيلات وإلغاء الإشعارات للعميل */}
         <CustomerNotificationPreferences />

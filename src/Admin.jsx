@@ -1236,11 +1236,21 @@ function Reservations() {
 
 /* ---------------- Customers ---------------- */
 function Customers() {
-  const { db, api, notify } = useStore()
+  const { db, api, notify, sendAdminNotification } = useStore()
   const [q, setQ] = useState('')
   const [resetCust, setResetCust] = useState(null)
   const [newPass, setNewPass] = useState('1234')
   const [showPass, setShowPass] = useState(false)
+
+  // حالات مودالات إرسال الإشعارات
+  const [broadcastModalOpen, setBroadcastModalOpen] = useState(false)
+  const [directNotifCust, setDirectNotifCust] = useState(null)
+  const [notifForm, setNotifForm] = useState({
+    title: '',
+    body: '',
+    url: '/',
+    sendWhatsApp: true,
+  })
 
   const list = db.customers.filter((c) => c.role === 'customer' && (c.name + c.phone).includes(q))
   const spent = (cid) => db.orders.filter((o) => o.customerId === cid && o.status === 'مكتمل').reduce((s, o) => s + o.total, 0)
@@ -1251,6 +1261,65 @@ function Customers() {
     const securePin = Math.floor(100000 + Math.random() * 900000).toString()
     setNewPass(securePin)
     setShowPass(true)
+  }
+
+  const openDirectNotifModal = (c) => {
+    setDirectNotifCust(c)
+    setNotifForm({
+      title: `أهلاً ${c.name}، قهوتك بانتظارك في كفاف ☕`,
+      body: `يسعدنا تواصلك وتقديم عروضنا الحصرية لك. تفضل بزيارتنا واستمتع بتجربتك!`,
+      url: '/',
+      sendWhatsApp: true,
+    })
+  }
+
+  const openBroadcastModal = () => {
+    setBroadcastModalOpen(true)
+    setNotifForm({
+      title: 'عطلة نهاية أسبوع مميزة في كفاف! ☕✨',
+      body: 'استمتع اليوم بنقاط ولاء مضاعفة وعروض حصرية على مشروباتنا المختصة وحلانا الطازج.',
+      url: '/',
+      sendWhatsApp: false,
+    })
+  }
+
+  const handleSendDirectNotif = async (e) => {
+    e.preventDefault()
+    if (!directNotifCust) return
+    if (!notifForm.title.trim() || !notifForm.body.trim()) {
+      alert('يرجى كتابة عنوان الإشعار ونصه')
+      return
+    }
+
+    await sendAdminNotification({
+      targetType: 'customer',
+      customerId: directNotifCust.id,
+      customerPhone: directNotifCust.phone,
+      customerName: directNotifCust.name,
+      title: notifForm.title.trim(),
+      body: notifForm.body.trim(),
+      url: notifForm.url || '/',
+      sendWhatsApp: notifForm.sendWhatsApp,
+    })
+
+    setDirectNotifCust(null)
+  }
+
+  const handleSendBroadcast = async (e) => {
+    e.preventDefault()
+    if (!notifForm.title.trim() || !notifForm.body.trim()) {
+      alert('يرجى كتابة عنوان الإشعار ونصه')
+      return
+    }
+
+    await sendAdminNotification({
+      targetType: 'all',
+      title: notifForm.title.trim(),
+      body: notifForm.body.trim(),
+      url: notifForm.url || '/',
+    })
+
+    setBroadcastModalOpen(false)
   }
 
   const handleSavePassword = (sendWa = false) => {
@@ -1285,7 +1354,15 @@ function Customers() {
 
   return (
     <>
-      <Head title="إدارة العملاء واستعادة الحسابات">
+      <Head title="إدارة العملاء والإشعارات">
+        <button
+          type="button"
+          className="btn btn-gold"
+          onClick={openBroadcastModal}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+        >
+          📢 إرسال إشعار عام للكل (Broadcast)
+        </button>
         <input style={{ width: 220 }} placeholder="بحث بالاسم أو الجوال" value={q} onChange={(e) => setQ(e.target.value)} />
       </Head>
       <div className="panel tbl-wrap">
@@ -1298,7 +1375,7 @@ function Customers() {
               <th>الإنفاق</th>
               <th>النقاط</th>
               <th>كلمة المرور الحالية</th>
-              <th>إجراءات الحساب</th>
+              <th>إجراءات الحساب والإشعارات</th>
               <th>تعديل النقاط / حذف</th>
             </tr>
           </thead>
@@ -1316,7 +1393,16 @@ function Customers() {
                   </span>
                 </td>
                 <td>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      style={{ color: '#2ecc71', borderColor: 'rgba(46, 204, 113, 0.4)', gap: 4 }}
+                      onClick={() => openDirectNotifModal(c)}
+                      title="إرسال إشعار خاص ومباشر لهذا العميل"
+                    >
+                      🔔 إشعار خاص
+                    </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
@@ -1324,7 +1410,7 @@ function Customers() {
                       onClick={() => openResetModal(c)}
                       title="إعادة تعيين كلمة المرور ومساعدة العميل"
                     >
-                      🔑 استعادة / تغيير كلمة المرور
+                      🔑 كلمة المرور
                     </button>
                     <a
                       className="btn btn-wa btn-sm"
@@ -1348,6 +1434,121 @@ function Customers() {
         </table>
         {list.length === 0 && <div className="empty">لا يوجد عملاء</div>}
       </div>
+
+      {/* مودال إرسال إشعار خاص لعميل محدد */}
+      {directNotifCust && (
+        <Modal title={`إرسال إشعار خاص للعميل: ${directNotifCust.name}`} onClose={() => setDirectNotifCust(null)}>
+          <form className="form" onSubmit={handleSendDirectNotif}>
+            <div style={{ background: 'var(--bg-2)', padding: 12, borderRadius: 12, border: '1px solid var(--line)', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+                <span>العميل: <strong>{directNotifCust.name}</strong></span>
+                <span dir="ltr" style={{ fontWeight: 600 }}>{directNotifCust.phone}</span>
+                <span style={{ color: 'var(--gold-2)', fontWeight: 700 }}>{directNotifCust.points} نقطة</span>
+              </div>
+            </div>
+
+            <Field label="عنوان الإشعار">
+              <input
+                type="text"
+                required
+                placeholder="مثال: قهوتك المفضلة بانتظارك ☕"
+                value={notifForm.title}
+                onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })}
+                autoFocus
+              />
+            </Field>
+
+            <Field label="نص الإشعار">
+              <textarea
+                rows="3"
+                required
+                placeholder="اكتب رسالتك الخاصة للعميل هنا..."
+                value={notifForm.body}
+                onChange={(e) => setNotifForm({ ...notifForm, body: e.target.value })}
+              />
+            </Field>
+
+            <Field label="رابط التوجيه عند النقر (اختياري)">
+              <input
+                type="text"
+                placeholder="مثال: / أو /account"
+                value={notifForm.url}
+                onChange={(e) => setNotifForm({ ...notifForm, url: e.target.value })}
+              />
+            </Field>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0 14px', cursor: 'pointer', fontSize: 13, color: 'var(--cream)' }}>
+              <input
+                type="checkbox"
+                checked={notifForm.sendWhatsApp}
+                onChange={(e) => setNotifForm({ ...notifForm, sendWhatsApp: e.target.checked })}
+              />
+              <span>💬 إرسال نسخة عبر محادثة واتساب فوراً للعميل</span>
+            </label>
+
+            <div className="actions" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setDirectNotifCust(null)}>
+                إلغاء
+              </button>
+              <button type="submit" className="btn btn-gold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span>🔔</span>
+                <span>إرسال الإشعار الخاص للعميل</span>
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* مودال إرسال إشعار عام للكل (Broadcast) */}
+      {broadcastModalOpen && (
+        <Modal title="إرسال إشعار عام لجميع العملاء 📢" onClose={() => setBroadcastModalOpen(false)}>
+          <form className="form" onSubmit={handleSendBroadcast}>
+            <div style={{ background: 'rgba(214,167,106,0.1)', padding: 12, borderRadius: 12, border: '1px solid var(--gold-line)', marginBottom: 12, fontSize: 13, color: 'var(--cream)', lineHeight: 1.5 }}>
+              📢 <strong>إشعار عام (Broadcast):</strong> سيصل هذا الإشعار لجميع المشتركين عبر متصفحاتهم وسيظهر في شاشاتهم وصندوق رسائل حساباتهم.
+            </div>
+
+            <Field label="عنوان الإشعار العام">
+              <input
+                type="text"
+                required
+                placeholder="مثال: عطلة نهاية أسبوع مميزة في كفاف! ✨"
+                value={notifForm.title}
+                onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })}
+                autoFocus
+              />
+            </Field>
+
+            <Field label="نص الإشعار العام">
+              <textarea
+                rows="3"
+                required
+                placeholder="اكتب الإعلان أو العرض العام الموجه للجميع..."
+                value={notifForm.body}
+                onChange={(e) => setNotifForm({ ...notifForm, body: e.target.value })}
+              />
+            </Field>
+
+            <Field label="رابط التوجيه عند النقر (اختياري)">
+              <input
+                type="text"
+                placeholder="مثال: / أو /account"
+                value={notifForm.url}
+                onChange={(e) => setNotifForm({ ...notifForm, url: e.target.value })}
+              />
+            </Field>
+
+            <div className="actions" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setBroadcastModalOpen(false)}>
+                إلغاء
+              </button>
+              <button type="submit" className="btn btn-gold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span>🚀</span>
+                <span>إرسال الإشعار للجميع الآن</span>
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {resetCust && (
         <Modal title={`مساعدة واستعادة حساب: ${resetCust.name}`} onClose={() => setResetCust(null)}>
