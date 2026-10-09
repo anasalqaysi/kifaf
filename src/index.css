@@ -2689,6 +2689,151 @@ body {
   color: var(--muted);
 }
 
+/* ---------------- Delivery Map & Geofencing Styles ---------------- */
+.delivery-map-wrapper {
+  margin: 12px 0;
+  position: relative;
+}
+
+.map-picker-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-detect-gps {
+  background: var(--brand-wine);
+  color: var(--brand-cream);
+  border: 1px solid rgba(234, 219, 200, 0.4);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(110, 31, 39, 0.25);
+  transition: all 0.2s;
+}
+.btn-detect-gps:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(110, 31, 39, 0.35);
+  background: #7d242d;
+}
+.btn-detect-gps:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.map-picker-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.delivery-evaluation-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  transition: all 0.25s;
+}
+
+.delivery-evaluation-bar.covered {
+  background: rgba(31, 138, 76, 0.12);
+  border: 1px solid rgba(31, 138, 76, 0.35);
+  color: #125930;
+}
+
+.delivery-evaluation-bar.uncovered {
+  background: rgba(180, 53, 42, 0.12);
+  border: 1px solid rgba(180, 53, 42, 0.35);
+  color: #8c251c;
+}
+
+.eval-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.eval-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.eval-msg {
+  font-weight: 500;
+}
+
+.eval-fee {
+  font-size: 14px;
+  color: var(--brand-wine);
+}
+
+.zone-tooltip-badge {
+  background: #120e10 !important;
+  color: #eadbc8 !important;
+  border: 1px solid rgba(234, 219, 200, 0.3) !important;
+  border-radius: 8px !important;
+  padding: 4px 8px !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4) !important;
+}
+
+.map-admin-toolbar {
+  margin-bottom: 10px;
+}
+
+.admin-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-quick-templates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.drawing-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: rgba(31, 138, 76, 0.12);
+  border: 1px dashed #1f8a4c;
+  padding: 8px 12px;
+  border-radius: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.drawing-status-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #125930;
+}
+
+.btn-xs {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+
 
 
 

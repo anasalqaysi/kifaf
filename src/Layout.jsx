@@ -5,6 +5,7 @@ import { I } from './icons.jsx'
 import { calculateOrderTotal, DELIVERY_FEE } from './pricing.js'
 import { getOrderStatusNotification, sendCustomerNotification } from './notifications.js'
 import { isSupabaseConfigured } from './supabase.js'
+import { DeliveryMap } from './DeliveryMap.jsx'
 
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
@@ -400,11 +401,33 @@ function CartDrawer() {
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
 
+  // بيانات الموقع ونطاق التوصيل الجغرافي
+  const [address, setAddress] = useState('')
+  const [deliveryLocation, setDeliveryLocation] = useState(null)
+  const [deliveryZone, setDeliveryZone] = useState(null)
+  const [customDeliveryFee, setCustomDeliveryFee] = useState(null)
+  const [isDeliveryCovered, setIsDeliveryCovered] = useState(true)
+
+  const handleLocationChange = (info) => {
+    setDeliveryLocation({ lat: info.lat, lng: info.lng })
+    setDeliveryZone(info.zone || null)
+    if (typeof info.fee === 'number') {
+      setCustomDeliveryFee(info.fee)
+    }
+    setIsDeliveryCovered(info.isCovered)
+  }
+
   const couponDiscount = cp?.discount || 0
   const blocks = user ? Math.floor(user.points / db.settings.redeemPoints) : 0
   const { pointsDiscount: ptsDisc, deliveryFee, total } = calculateOrderTotal({
-    subtotal: cartSubtotal, type, couponDiscount, points: user?.points || 0, usePoints: usePts,
-    redeemPoints: db.settings.redeemPoints, redeemValue: db.settings.redeemValue,
+    subtotal: cartSubtotal,
+    type,
+    deliveryFee: typeof customDeliveryFee === 'number' ? customDeliveryFee : undefined,
+    couponDiscount,
+    points: user?.points || 0,
+    usePoints: usePts,
+    redeemPoints: db.settings.redeemPoints,
+    redeemValue: db.settings.redeemValue,
   })
 
   const checkCoupon = () => {
@@ -412,9 +435,13 @@ function CartDrawer() {
     if (r.error) { setCp(null); setMsg(r.error) } else { setCp(r); setMsg('') }
   }
 
-  // عند الضغط على الانتقال للدفع: التحقق من تسجيل الدخول
+  // عند الضغط على الانتقال للدفع: التحقق من تسجيل الدخول وتغطية التوصيل
   const handleProceed = () => {
     if (cartLines.length === 0) return
+    if (type === 'delivery' && !isDeliveryCovered) {
+      s.notify('نعتذر، موقعك المحدد خارج نطاقات التوصيل المدعومة حالياً')
+      return
+    }
     if (!user) {
       setShowAuthModal(true)
     } else {
@@ -435,6 +462,10 @@ function CartDrawer() {
       couponDiscount,
       usePoints: usePts,
       paymentMethod,
+      deliveryFee,
+      deliveryLocation,
+      deliveryZone,
+      address,
     })
 
     try {
@@ -488,10 +519,39 @@ function CartDrawer() {
                     onClick={() => setType(k)}
                     aria-pressed={type === k}
                   >
-                    {v}{k === 'delivery' && <span className="delivery-option-fee">+ {money(DELIVERY_FEE)}</span>}
+                    {v}{k === 'delivery' && <span className="delivery-option-fee">{deliveryFee > 0 ? `+ ${formatAmount(deliveryFee)} ريال` : 'حسب الموقع 🗺️'}</span>}
                   </button>
                 ))}
               </div>
+
+              {type === 'delivery' && (
+                <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>📍 موقع وعنوان التوصيل:</span>
+                    {deliveryZone && (
+                      <span style={{ fontSize: 11, color: '#1f8a4c', background: 'rgba(31,138,76,0.1)', padding: '2px 8px', borderRadius: 999 }}>
+                        {deliveryZone.name}
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="العنوان التفصيلي (الحي، الشارع، رقم الشقة أو الفيلا...)"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+
+                  <DeliveryMap
+                    mode="picker"
+                    zones={db.deliveryZones}
+                    branchCoords={db.deliverySettings?.branchCoords}
+                    deliverySettings={db.deliverySettings}
+                    initialLocation={deliveryLocation}
+                    onLocationChange={handleLocationChange}
+                    height={210}
+                  />
+                </div>
+              )}
 
               <textarea
                 rows="2"
@@ -531,16 +591,26 @@ function CartDrawer() {
               <div className="sum"><span>المجموع</span><span>{money(cartSubtotal)}</span></div>
               {couponDiscount > 0 && <div className="sum"><span>الكوبون</span><span>-{money(couponDiscount)}</span></div>}
               {ptsDisc > 0 && <div className="sum"><span>النقاط</span><span>-{money(ptsDisc)}</span></div>}
-              {deliveryFee > 0 && <div className="sum"><span>رسوم التوصيل</span><span>{money(deliveryFee)}</span></div>}
+              {type === 'delivery' && (
+                <div className="sum">
+                  <span>
+                    رسوم التوصيل {deliveryZone ? <small style={{ color: 'var(--muted)', fontSize: 11 }}>({deliveryZone.name})</small> : ''}
+                  </span>
+                  <span>{deliveryFee > 0 ? money(deliveryFee) : (isDeliveryCovered ? '0 ريال' : 'غير مغطى')}</span>
+                </div>
+              )}
               <div className="sum total"><span>الإجمالي النهائي</span><span>{money(total)}</span></div>
 
               <button
-                className="btn btn-gold btn-checkout"
+                className={`btn btn-gold btn-checkout ${type === 'delivery' && !isDeliveryCovered ? 'btn-disabled' : ''}`}
                 type="button"
                 onClick={handleProceed}
+                disabled={type === 'delivery' && !isDeliveryCovered}
                 style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
               >
-                {I.card} الانتقال للدفع • {money(total)}
+                {type === 'delivery' && !isDeliveryCovered
+                  ? '⚠️ خارج نطاق التوصيل • اختر الاستلام من الفرع'
+                  : `${I.card} الانتقال للدفع • ${money(total)}`}
               </button>
             </footer>
           </div>

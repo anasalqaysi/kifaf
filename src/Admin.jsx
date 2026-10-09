@@ -4,6 +4,8 @@ import { useStore, money, STATUSES, RES_STATUSES, playOrderChime, unlockAudio } 
 import { calculateRecipeConsumption, getMaxServings } from './inventory.js'
 import { I } from './icons.jsx'
 import { Logo } from './Layout.jsx'
+import { DeliveryMap } from './DeliveryMap.jsx'
+import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 
 const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
 const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
@@ -1016,6 +1018,17 @@ function Orders() {
                       <span className="order-type-tag">
                         {{ pickup: 'استلام من الفرع', dinein: `محلي${o.table ? ' (طاولة ' + o.table + ')' : ''}`, delivery: 'توصيل' }[o.type]}
                       </span>
+                      {o.type === 'delivery' && (
+                        <div style={{ fontSize: 11, marginTop: 4 }}>
+                          {o.deliveryZone && <div style={{ color: '#1f8a4c', fontWeight: 600 }}>نطاق: {o.deliveryZone.name}</div>}
+                          {o.address && <div style={{ color: 'var(--muted)', maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={o.address}>{o.address}</div>}
+                          {o.mapLink && (
+                            <a href={o.mapLink} target="_blank" rel="noreferrer" style={{ color: '#2f6e9e', textDecoration: 'underline', display: 'inline-block', marginTop: 2 }}>
+                              📍 فتح الموقع على الخريطة
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{money(o.total)}</div>
@@ -1477,11 +1490,207 @@ function Settings() {
   )
 }
 
+function DeliveryZonesManager() {
+  const { db, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings } = useStore()
+  const zones = db.deliveryZones || DEFAULT_DELIVERY_ZONES
+  const settings = db.deliverySettings || {}
+
+  const [localSettings, setLocalSettings] = useState({
+    defaultDeliveryFee: settings.defaultDeliveryFee ?? 10,
+    allowOutsideDelivery: settings.allowOutsideDelivery ?? false,
+    outsideDeliveryFee: settings.outsideDeliveryFee ?? 25,
+    branchLat: settings.branchCoords?.lat ?? DEFAULT_BRANCH_COORDS.lat,
+    branchLng: settings.branchCoords?.lng ?? DEFAULT_BRANCH_COORDS.lng,
+    branchName: settings.branchCoords?.name ?? DEFAULT_BRANCH_COORDS.name,
+  })
+
+  const handleSaveGeneralSettings = (e) => {
+    e.preventDefault()
+    saveDeliverySettings({
+      defaultDeliveryFee: Number(localSettings.defaultDeliveryFee),
+      allowOutsideDelivery: Boolean(localSettings.allowOutsideDelivery),
+      outsideDeliveryFee: Number(localSettings.outsideDeliveryFee),
+      branchCoords: {
+        lat: Number(localSettings.branchLat),
+        lng: Number(localSettings.branchLng),
+        name: localSettings.branchName,
+      },
+    })
+  }
+
+  return (
+    <>
+      <Head title="خريطة ونطاقات التوصيل 🗺️" />
+
+      <div className="panel" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>خريطة رسم النطاقات والتسعير الجغرافي</h3>
+            <p style={{ color: 'var(--muted)', fontSize: 13, margin: '4px 0 0' }}>
+              انقر على زر «✏️ رسم نطاق توصيل جديد» ثم انقر على الخريطة لتحديد زوايا المربع أو المضلع لتحديد سعره للعملاء.
+            </p>
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            إجمالي النطاقات المفعّلة: <strong>{zones.length}</strong>
+          </div>
+        </div>
+
+        <DeliveryMap
+          mode="admin"
+          zones={zones}
+          branchCoords={settings.branchCoords || DEFAULT_BRANCH_COORDS}
+          deliverySettings={settings}
+          onSaveZone={saveDeliveryZone}
+          onDeleteZone={deleteDeliveryZone}
+          height={480}
+        />
+      </div>
+
+      <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        {/* قائمة النطاقات الحالية */}
+        <div className="panel">
+          <h3 style={{ marginBottom: 12 }}>النطاقات الجغرافية المسجلة ({zones.length})</h3>
+          {zones.length === 0 ? (
+            <div style={{ color: 'var(--muted)', fontSize: 13, padding: 16, textAlign: 'center' }}>
+              لا توجد نطاقات مرسومة بعد. ابدأ برسم نطاق جديد من الخريطة أعلاه.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {zones.map((z) => (
+                <div
+                  key={z.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px solid var(--line)',
+                    background: 'var(--card)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: '50%',
+                        background: z.color || '#6e1f27',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div>
+                      <strong>{z.name}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        مضلع من {z.polygon?.length || 0} نقاط
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontWeight: 700, color: 'var(--brand-wine)', fontSize: 15 }}>
+                      {z.price} ريال
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-xs"
+                      onClick={() => {
+                        if (confirm(`هل أنت متأكد من حذف نطاق ${z.name}؟`)) {
+                          deleteDeliveryZone(z.id)
+                        }
+                      }}
+                    >
+                      حذف
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* سياسة وإعدادات التوصيل العامة */}
+        <div className="panel">
+          <h3 style={{ marginBottom: 12 }}>سياسة التسعير العامة ⚙️</h3>
+          <form onSubmit={handleSaveGeneralSettings} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Field label="اسم وموقع الفرع على الخريطة:">
+              <input
+                type="text"
+                value={localSettings.branchName}
+                onChange={(e) => setLocalSettings({ ...localSettings, branchName: e.target.value })}
+                placeholder="اسم الفرع"
+              />
+            </Field>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <Field label="خط العرض (Latitude):">
+                <input
+                  type="number"
+                  step="any"
+                  value={localSettings.branchLat}
+                  onChange={(e) => setLocalSettings({ ...localSettings, branchLat: e.target.value })}
+                />
+              </Field>
+              <Field label="خط الطول (Longitude):">
+                <input
+                  type="number"
+                  step="any"
+                  value={localSettings.branchLng}
+                  onChange={(e) => setLocalSettings({ ...localSettings, branchLng: e.target.value })}
+                />
+              </Field>
+            </div>
+
+            <Field label="سعر التوصيل الافتراضي (إذا لم يُحدد موقع العميل):">
+              <input
+                type="number"
+                min="0"
+                value={localSettings.defaultDeliveryFee}
+                onChange={(e) => setLocalSettings({ ...localSettings, defaultDeliveryFee: e.target.value })}
+              />
+            </Field>
+
+            <div style={{ padding: '8px 0' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 18, height: 18 }}
+                  checked={localSettings.allowOutsideDelivery}
+                  onChange={(e) => setLocalSettings({ ...localSettings, allowOutsideDelivery: e.target.checked })}
+                />
+                السماح بالتوصيل للمواقع الواقعة خارج النطاقات المرسومة؟
+              </label>
+              <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 28px 0 0' }}>
+                (إذا تم تعطيله، يُمنع إتمام طلب التوصيل للعملاء خارج النطاقات حفاظاً على حرارة وسرعة وصول القهوة)
+              </p>
+            </div>
+
+            {localSettings.allowOutsideDelivery && (
+              <Field label="سعر التوصيل للمواقع خارج النطاق (ريال):">
+                <input
+                  type="number"
+                  min="0"
+                  value={localSettings.outsideDeliveryFee}
+                  onChange={(e) => setLocalSettings({ ...localSettings, outsideDeliveryFee: e.target.value })}
+                />
+              </Field>
+            )}
+
+            <button type="submit" className="btn btn-primary" style={{ marginTop: 6 }}>
+              حفظ سياسة التوصيل
+            </button>
+          </form>
+        </div>
+      </div>
+    </>
+  )
+}
+
 const NAV = [
   ['', 'لوحة المعلومات', I.chart],
   ['products', 'المنتجات والمنيو', I.bean],
   ['inventory', 'المخزون والمكونات', I.box],
   ['orders', 'الطلبات', I.list],
+  ['delivery-zones', 'نطاقات وخريطة التوصيل', <span key="map-icon" style={{ fontSize: 16 }}>🗺️</span>],
   ['reservations', 'الحجوزات', I.cal],
   ['customers', 'العملاء', I.users],
   ['coupons', 'الكوبونات', I.tag],
@@ -1700,6 +1909,7 @@ export default function Admin() {
           <Route path="products" element={<Products />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="delivery-zones" element={<DeliveryZonesManager />} />
           <Route path="reservations" element={<Reservations />} />
           <Route path="customers" element={<Customers />} />
           <Route path="coupons" element={<Coupons />} />

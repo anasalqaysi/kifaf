@@ -15,6 +15,7 @@ import {
   setOneSignalOrderTag,
   getOneSignalSubscriptionId,
 } from './notifications.js'
+import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 export { playOrderChime, unlockAudio }
 
 /**
@@ -98,6 +99,13 @@ const seed = () => ({
     { id: 'o2', title: 'نقاط مضاعفة يوم الخميس', desc: 'كل طلب يوم الخميس يمنحك ضعف النقاط.', badge: 'ولاء', active: true },
     { id: 'o3', title: 'خصم 10% لأول طلب', desc: 'استخدم الكود WELCOME10 عند إتمام الطلب.', badge: 'عميل جديد', active: true },
   ],
+  deliveryZones: DEFAULT_DELIVERY_ZONES,
+  deliverySettings: {
+    branchCoords: DEFAULT_BRANCH_COORDS,
+    defaultDeliveryFee: 10,
+    allowOutsideDelivery: false,
+    outsideDeliveryFee: 25,
+  },
   session: null,
 })
 
@@ -127,6 +135,8 @@ const load = () => {
         ingredients: parsed.ingredients && parsed.ingredients.length > 0 ? parsed.ingredients : s.ingredients,
         products: parsed.products && parsed.products.length > 0 ? parsed.products : s.products,
         categories: parsed.categories && parsed.categories.length > 0 ? parsed.categories : s.categories,
+        deliveryZones: parsed.deliveryZones && parsed.deliveryZones.length > 0 ? parsed.deliveryZones : s.deliveryZones,
+        deliverySettings: parsed.deliverySettings ? { ...s.deliverySettings, ...parsed.deliverySettings } : s.deliverySettings,
       }
     }
   } catch { /* ignore */ }
@@ -685,20 +695,63 @@ export function StoreProvider({ children }) {
   }
 
   // ---------- Orders ----------
-  const placeOrder = ({ name, phone, type, note, coupon, couponDiscount, usePoints, table, paymentMethod = 'apple_pay' }) => {
+  const placeOrder = ({
+    name,
+    phone,
+    type,
+    note,
+    coupon,
+    couponDiscount,
+    usePoints,
+    table,
+    paymentMethod = 'apple_pay',
+    deliveryFee: customDeliveryFee,
+    deliveryLocation = null,
+    deliveryZone = null,
+    address = '',
+  }) => {
     const s = db.settings
     const { pointsDiscount, pointsUsed, deliveryFee, total } = calculateOrderTotal({
-      subtotal: cartSubtotal, type, couponDiscount, points: user?.points || 0, usePoints,
-      redeemPoints: s.redeemPoints, redeemValue: s.redeemValue,
+      subtotal: cartSubtotal,
+      type,
+      deliveryFee: customDeliveryFee,
+      couponDiscount,
+      points: user?.points || 0,
+      usePoints,
+      redeemPoints: s.redeemPoints,
+      redeemValue: s.redeemValue,
     })
     const no = 1000 + db.orders.length + 1
     const orderItems = cartLines.map((l) => ({ id: l.p.id, name: l.p.name, price: l.p.price, qty: l.qty, img: l.p.img }))
 
+    const mapLink =
+      deliveryLocation?.lat && deliveryLocation?.lng
+        ? `https://maps.google.com/?q=${deliveryLocation.lat},${deliveryLocation.lng}`
+        : null
+
     const order = {
-      id: uid(), no, customerId: user?.id || null, name, phone, type, note, table,
+      id: uid(),
+      no,
+      customerId: user?.id || null,
+      name,
+      phone,
+      type,
+      note,
+      table,
+      address,
+      deliveryLocation,
+      deliveryZone,
+      mapLink,
       items: orderItems,
-      subtotal: cartSubtotal, discount: couponDiscount, pointsDiscount, pointsUsed, deliveryFee,
-      coupon: coupon?.code || null, total, status: 'جديد', pointsEarned: Math.floor(total * s.pointsPerRiyal),
+      subtotal: cartSubtotal,
+      discount: couponDiscount,
+      pointsDiscount,
+      pointsUsed,
+      deliveryFee,
+      coupon: coupon?.code || null,
+      total,
+      status: 'جديد',
+      pointsEarned: Math.floor(total * s.pointsPerRiyal),
       pointsCredited: true,
       paymentMethod,
       createdAt: Date.now(),
@@ -878,6 +931,9 @@ export function StoreProvider({ children }) {
       `الاسم: ${o.name}`,
       `الجوال: ${o.phone}`,
       `نوع الطلب: ${typeLbl}`,
+      o.type === 'delivery' && o.deliveryZone?.name ? `نطاق التوصيل: ${o.deliveryZone.name}` : null,
+      o.type === 'delivery' && o.address ? `العنوان: ${o.address}` : null,
+      o.type === 'delivery' && o.mapLink ? `📍 الموقع على الخريطة: ${o.mapLink}` : null,
       o.note ? `ملاحظات: ${o.note}` : null,
     ].filter((x) => x !== null)
     return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(lines.join('\n'))}`
@@ -1050,6 +1106,35 @@ export function StoreProvider({ children }) {
     }
   }
 
+  const saveDeliveryZones = (zones) => {
+    patch(() => ({ deliveryZones: zones }))
+    notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح 🗺️')
+  }
+
+  const saveDeliveryZone = (zone) => {
+    patch((d) => {
+      const current = d.deliveryZones || DEFAULT_DELIVERY_ZONES
+      const idx = current.findIndex((x) => x.id === zone.id)
+      const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
+      return { deliveryZones: updated }
+    })
+    notify(`تم حفظ نطاق: ${zone.name} بنجاح 📍`)
+  }
+
+  const deleteDeliveryZone = (id) => {
+    patch((d) => ({
+      deliveryZones: (d.deliveryZones || DEFAULT_DELIVERY_ZONES).filter((x) => x.id !== id),
+    }))
+    notify('تم حذف نطاق التوصيل')
+  }
+
+  const saveDeliverySettings = (settings) => {
+    patch((d) => ({
+      deliverySettings: { ...(d.deliverySettings || {}), ...settings },
+    }))
+    notify('تم حفظ إعدادات التوصيل الجغرافي بنجاح')
+  }
+
   const resetAll = () => {
     localStorage.removeItem(KEY)
     localStorage.removeItem('kifaf.db.v3')
@@ -1062,6 +1147,7 @@ export function StoreProvider({ children }) {
     addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, applyCoupon, placeOrder, whatsappLink, reservationLink,
     setOrderStatus, addReservation, api, saveSettings, resetAll, notify,
     getProductAvailability, produceProductBatch, consumeIngredientsDirectly,
+    saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
