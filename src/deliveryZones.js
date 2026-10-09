@@ -118,11 +118,11 @@ export function findMatchingZone(coords, zones = []) {
 export function evaluateDeliveryForLocation(coords, zones = [], settings = {}) {
   if (!coords || !coords.lat || !coords.lng) {
     return {
-      isCovered: true,
+      isCovered: false,
       zone: null,
-      fee: settings.defaultDeliveryFee ?? 10,
+      fee: null,
       reason: 'no_coords',
-      message: 'حدد موقعك على الخريطة لاحتساب التوصيل الدقيق',
+      message: 'حدد موقعك على الخريطة لمعرفة إمكانية وسعر التوصيل 📍',
     }
   }
 

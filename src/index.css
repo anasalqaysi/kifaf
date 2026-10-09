@@ -2745,6 +2745,12 @@ body {
   transition: all 0.25s;
 }
 
+.delivery-evaluation-bar.pending {
+  background: rgba(234, 219, 200, 0.08);
+  border: 1.5px dashed rgba(234, 219, 200, 0.3);
+  color: var(--cream);
+}
+
 .delivery-evaluation-bar.covered {
   background: rgba(31, 138, 76, 0.12);
   border: 1px solid rgba(31, 138, 76, 0.35);
@@ -2832,6 +2838,15 @@ body {
   padding: 4px 8px;
   border-radius: 6px;
 }
+
+.btn-disabled,
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
 
 
 

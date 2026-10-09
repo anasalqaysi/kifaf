@@ -420,15 +420,27 @@ export function DeliveryMap({
 
       {/* شريط نتيجة التقييم للعميل في الأسفل */}
       {mode === 'picker' && (
-        <div className={`delivery-evaluation-bar ${deliveryEvaluation.isCovered ? 'covered' : 'uncovered'}`}>
+        <div
+          className={`delivery-evaluation-bar ${
+            !customerLocation
+              ? 'pending'
+              : deliveryEvaluation.isCovered
+              ? 'covered'
+              : 'uncovered'
+          }`}
+        >
           <div className="eval-icon">
-            {deliveryEvaluation.isCovered ? '🛵' : '⚠️'}
+            {!customerLocation ? '📍' : deliveryEvaluation.isCovered ? '🛵' : '⚠️'}
           </div>
           <div className="eval-content">
-            <div className="eval-msg">{deliveryEvaluation.message}</div>
-            {deliveryEvaluation.isCovered && deliveryEvaluation.fee != null && (
+            <div className="eval-msg">
+              {!customerLocation
+                ? 'يرجى النقر على الخريطة أو زر تحديد الموقع لمعرفة سعر التوصيل 📍'
+                : deliveryEvaluation.message}
+            </div>
+            {customerLocation && deliveryEvaluation.isCovered && deliveryEvaluation.fee != null && (
               <div className="eval-fee">
-                سعر التوصيل: <strong>{deliveryEvaluation.fee} ريال</strong>
+                سعر التوصيل لهذا النطاق: <strong>{deliveryEvaluation.fee} ريال</strong>
               </div>
             )}
           </div>

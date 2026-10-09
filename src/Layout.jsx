@@ -413,16 +413,25 @@ function CartDrawer() {
     setDeliveryZone(info.zone || null)
     if (typeof info.fee === 'number') {
       setCustomDeliveryFee(info.fee)
+    } else {
+      setCustomDeliveryFee(null)
     }
-    setIsDeliveryCovered(info.isCovered)
+    setIsDeliveryCovered(Boolean(info.isCovered))
   }
 
+  const hasPickedLocation = Boolean(deliveryLocation?.lat && deliveryLocation?.lng)
   const couponDiscount = cp?.discount || 0
   const blocks = user ? Math.floor(user.points / db.settings.redeemPoints) : 0
+
+  // رسوم التوصيل الفعلية: لا تضاف للإجمالي ولا تظهر إلا بعد اختيار العميل لموقعه
+  const effectiveDeliveryFee = type === 'delivery'
+    ? (hasPickedLocation && typeof customDeliveryFee === 'number' ? customDeliveryFee : 0)
+    : 0
+
   const { pointsDiscount: ptsDisc, deliveryFee, total } = calculateOrderTotal({
     subtotal: cartSubtotal,
     type,
-    deliveryFee: typeof customDeliveryFee === 'number' ? customDeliveryFee : undefined,
+    deliveryFee: effectiveDeliveryFee,
     couponDiscount,
     points: user?.points || 0,
     usePoints: usePts,
@@ -435,12 +444,18 @@ function CartDrawer() {
     if (r.error) { setCp(null); setMsg(r.error) } else { setCp(r); setMsg('') }
   }
 
-  // عند الضغط على الانتقال للدفع: التحقق من تسجيل الدخول وتغطية التوصيل
+  // عند الضغط على الانتقال للدفع: التحقق من تحديد الموقع وتغطية التوصيل وتسجيل الدخول
   const handleProceed = () => {
     if (cartLines.length === 0) return
-    if (type === 'delivery' && !isDeliveryCovered) {
-      s.notify('نعتذر، موقعك المحدد خارج نطاقات التوصيل المدعومة حالياً')
-      return
+    if (type === 'delivery') {
+      if (!hasPickedLocation) {
+        s.notify('يرجى تحديد موقع التوصيل على الخريطة أولاً 📍')
+        return
+      }
+      if (!isDeliveryCovered) {
+        s.notify('نعتذر، موقعك المحدد خارج نطاقات التوصيل المدعومة حالياً')
+        return
+      }
     }
     if (!user) {
       setShowAuthModal(true)
@@ -462,7 +477,7 @@ function CartDrawer() {
       couponDiscount,
       usePoints: usePts,
       paymentMethod,
-      deliveryFee,
+      deliveryFee: effectiveDeliveryFee,
       deliveryLocation,
       deliveryZone,
       address,
@@ -519,7 +534,14 @@ function CartDrawer() {
                     onClick={() => setType(k)}
                     aria-pressed={type === k}
                   >
-                    {v}{k === 'delivery' && <span className="delivery-option-fee">{deliveryFee > 0 ? `+ ${formatAmount(deliveryFee)} ريال` : 'حسب الموقع 🗺️'}</span>}
+                    {v}
+                    {k === 'delivery' && (
+                      <span className="delivery-option-fee">
+                        {hasPickedLocation && typeof customDeliveryFee === 'number'
+                          ? `+ ${formatAmount(customDeliveryFee)} ريال`
+                          : 'يُحدد بالخريطة 📍'}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -594,21 +616,31 @@ function CartDrawer() {
               {type === 'delivery' && (
                 <div className="sum">
                   <span>
-                    رسوم التوصيل {deliveryZone ? <small style={{ color: 'var(--muted)', fontSize: 11 }}>({deliveryZone.name})</small> : ''}
+                    رسوم التوصيل {hasPickedLocation && deliveryZone ? <small style={{ color: 'var(--muted)', fontSize: 11 }}>({deliveryZone.name})</small> : ''}
                   </span>
-                  <span>{deliveryFee > 0 ? money(deliveryFee) : (isDeliveryCovered ? '0 ريال' : 'غير مغطى')}</span>
+                  <span>
+                    {!hasPickedLocation ? (
+                      <span style={{ color: 'var(--amber)', fontSize: 13, fontWeight: 600 }}>يُحدد بعد اختيار موقعك 📍</span>
+                    ) : isDeliveryCovered ? (
+                      money(effectiveDeliveryFee)
+                    ) : (
+                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>خارج نطاق التوصيل ⚠️</span>
+                    )}
+                  </span>
                 </div>
               )}
               <div className="sum total"><span>الإجمالي النهائي</span><span>{money(total)}</span></div>
 
               <button
-                className={`btn btn-gold btn-checkout ${type === 'delivery' && !isDeliveryCovered ? 'btn-disabled' : ''}`}
+                className={`btn btn-gold btn-checkout ${type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered) ? 'btn-disabled' : ''}`}
                 type="button"
                 onClick={handleProceed}
-                disabled={type === 'delivery' && !isDeliveryCovered}
+                disabled={type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered)}
                 style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
               >
-                {type === 'delivery' && !isDeliveryCovered
+                {type === 'delivery' && !hasPickedLocation
+                  ? '📍 حدد موقع التوصيل على الخريطة أولاً'
+                  : type === 'delivery' && !isDeliveryCovered
                   ? '⚠️ خارج نطاق التوصيل • اختر الاستلام من الفرع'
                   : `${I.card} الانتقال للدفع • ${money(total)}`}
               </button>
