@@ -202,8 +202,10 @@ export async function sendOneSignalPush({
     headings: { en: title, ar: title },
     contents: { en: body, ar: body },
     url: fullUrl,
-    chrome_web_icon: `${origin}/favicon.svg`,
-    chrome_web_badge: `${origin}/favicon.svg`,
+    priority: 10,
+    chrome_web_icon: origin ? `${origin}/img/hero.jpg` : 'https://kifaf.vercel.app/img/hero.jpg',
+    chrome_web_image: origin ? `${origin}/img/v60.jpg` : 'https://kifaf.vercel.app/img/v60.jpg',
+    chrome_web_badge: origin ? `${origin}/favicon.svg` : 'https://kifaf.vercel.app/favicon.svg',
   }
 
   if (subscriptionId) {
