@@ -408,7 +408,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           </div>
           {o.address && isDelivery && (
             <div style={{ fontSize: 11, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
-              📍 {o.address} {o.deliveryZone?.name ? `(${o.deliveryZone.name})` : ''}
+              📍 {o.address}
             </div>
           )}
           {isDelivery && (o.mapLink || o.deliveryLocation) && (
@@ -1128,12 +1128,6 @@ export function OrderTracking() {
                 <span className="info-label">العنوان:</span>
                 <strong className="info-value">{o.address || 'موقع العميل المحدد على الخريطة'}</strong>
               </div>
-              {o.deliveryZone?.name && (
-                <div className="location-info-row">
-                  <span className="info-label">نطاق التوصيل:</span>
-                  <span className="info-value">{o.deliveryZone.name}</span>
-                </div>
-              )}
             </div>
 
             <div className="location-showcase-footer">

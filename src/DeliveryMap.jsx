@@ -535,11 +535,13 @@ function DeliveryMapInner({
             <div className="eval-msg">
               {!customerLocation
                 ? 'يرجى النقر على الخريطة أو زر تحديد الموقع لمعرفة سعر التوصيل 📍'
-                : deliveryEvaluation?.message || ''}
+                : deliveryEvaluation?.isCovered
+                ? 'تم تحديد موقعك بنجاح ✓'
+                : (deliveryEvaluation?.message || 'الموقع غير مشمول بالتوصيل')}
             </div>
             {customerLocation && deliveryEvaluation?.isCovered && deliveryEvaluation?.fee != null && (
               <div className="eval-fee">
-                سعر التوصيل لهذا النطاق: <strong>{deliveryEvaluation.fee} ريال</strong>
+                سعر التوصيل: <strong>{deliveryEvaluation.fee} ريال</strong>
               </div>
             )}
           </div>

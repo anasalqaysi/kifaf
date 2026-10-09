@@ -590,13 +590,8 @@ function CartDrawer() {
 
               {type === 'delivery' && (
                 <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)' }}>
                     <span>📍 موقع وعنوان التوصيل:</span>
-                    {deliveryZone?.name && (
-                      <span style={{ fontSize: 11, color: '#1f8a4c', background: 'rgba(31,138,76,0.1)', padding: '2px 8px', borderRadius: 999 }}>
-                        {deliveryZone.name}
-                      </span>
-                    )}
                   </label>
                   <input
                     type="text"
@@ -657,16 +652,14 @@ function CartDrawer() {
               {ptsDisc > 0 && <div className="sum"><span>النقاط</span><span>-{money(ptsDisc)}</span></div>}
               {type === 'delivery' && (
                 <div className="sum">
-                  <span>
-                    رسوم التوصيل {hasPickedLocation && deliveryZone ? <small style={{ color: 'var(--muted)', fontSize: 11 }}>({deliveryZone.name})</small> : ''}
-                  </span>
+                  <span>رسوم التوصيل</span>
                   <span>
                     {!hasPickedLocation ? (
                       <span style={{ color: 'var(--amber)', fontSize: 13, fontWeight: 600 }}>يُحدد بعد اختيار موقعك 📍</span>
                     ) : isDeliveryCovered ? (
                       money(effectiveDeliveryFee)
                     ) : (
-                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>خارج نطاق التوصيل ⚠️</span>
+                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>الموقع غير مدعوم للتوصيل ⚠️</span>
                     )}
                   </span>
                 </div>
@@ -683,7 +676,7 @@ function CartDrawer() {
                 {type === 'delivery' && !hasPickedLocation ? (
                   '📍 حدد موقع التوصيل على الخريطة أولاً'
                 ) : type === 'delivery' && !isDeliveryCovered ? (
-                  '⚠️ خارج نطاق التوصيل • اختر الاستلام من الفرع'
+                  '⚠️ الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
                     {I.card}

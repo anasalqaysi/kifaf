@@ -164,7 +164,7 @@ export function evaluateDeliveryForLocation(coords, zones = [], settings = {}) {
       fee: Number(matched.price),
       distanceKm,
       reason: 'in_zone',
-      message: `موقعك داخل: ${matched.name} (المسافة: ~${distanceKm} كم)`,
+      message: `تم تحديد موقعك بنجاح ✓ (المسافة: ~${distanceKm} كم)`,
     }
   }
 
