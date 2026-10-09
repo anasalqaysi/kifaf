@@ -33,7 +33,7 @@ const seed = () => ({
     pointsPerRiyal: 1,
     redeemPoints: 100,
     redeemValue: 10,
-    address: 'الرياض',
+    address: 'جازان',
     hours: 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   },
   categories: [
@@ -234,7 +234,7 @@ function mapDbSettings(row) {
     pointsPerRiyal: Number(row.points_per_riyal) || 1,
     redeemPoints: Number(row.redeem_points) || 100,
     redeemValue: Number(row.redeem_value) || 10,
-    address: 'الرياض',
+    address: row.address || 'جازان',
     hours: row.hours || 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   }
 }
@@ -279,15 +279,22 @@ export function StoreProvider({ children }) {
       return []
     }
   })
-  const [cartOpen, setCartOpen] = useState(false)
+  const [cartOpen, setCartOpen] = useState(() => {
+    try {
+      return sessionStorage.getItem('kifaf.cart_open') === '1'
+    } catch {
+      return false
+    }
+  })
   const [toast, setToast] = useState(null)
 
-  // حفظ السلة في التخزين المؤقت لتجنب فقدانها عند تحديث الصفحة
+  // حفظ السلة وحالتها في التخزين المؤقت لتجنب فقدانها عند تحديث الصفحة
   useEffect(() => {
     try {
       sessionStorage.setItem('kifaf.cart', JSON.stringify(cart))
+      sessionStorage.setItem('kifaf.cart_open', cartOpen ? '1' : '0')
     } catch {}
-  }, [cart])
+  }, [cart, cartOpen])
 
   // عزل جلسة تسجيل الدخول لكل نافذة/متصفح على حدة
   const [sessionId, setSessionId] = useState(() => {

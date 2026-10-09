@@ -409,9 +409,10 @@ function CartDrawer() {
   const [isDeliveryCovered, setIsDeliveryCovered] = useState(true)
 
   const handleLocationChange = (info) => {
-    setDeliveryLocation({ lat: info.lat, lng: info.lng })
+    if (!info) return
+    setDeliveryLocation({ lat: Number(info.lat), lng: Number(info.lng) })
     setDeliveryZone(info.zone || null)
-    if (typeof info.fee === 'number') {
+    if (typeof info.fee === 'number' && !isNaN(info.fee)) {
       setCustomDeliveryFee(info.fee)
     } else {
       setCustomDeliveryFee(null)
@@ -421,7 +422,10 @@ function CartDrawer() {
 
   const hasPickedLocation = Boolean(deliveryLocation?.lat && deliveryLocation?.lng)
   const couponDiscount = cp?.discount || 0
-  const blocks = user ? Math.floor(user.points / db.settings.redeemPoints) : 0
+  const userPoints = Number(user?.points) || 0
+  const redeemPoints = Math.max(1, Number(db?.settings?.redeemPoints) || 100)
+  const redeemValue = Math.max(1, Number(db?.settings?.redeemValue) || 10)
+  const blocks = user ? Math.floor(userPoints / redeemPoints) : 0
 
   // رسوم التوصيل الفعلية: لا تضاف للإجمالي ولا تظهر إلا بعد اختيار العميل لموقعه
   const effectiveDeliveryFee = type === 'delivery'
@@ -433,10 +437,10 @@ function CartDrawer() {
     type,
     deliveryFee: effectiveDeliveryFee,
     couponDiscount,
-    points: user?.points || 0,
+    points: userPoints,
     usePoints: usePts,
-    redeemPoints: db.settings.redeemPoints,
-    redeemValue: db.settings.redeemValue,
+    redeemPoints,
+    redeemValue,
   })
 
   const checkCoupon = () => {
@@ -594,7 +598,7 @@ function CartDrawer() {
               {blocks > 0 && (
                 <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'var(--gold-2)', cursor: 'pointer', padding: '6px 0' }}>
                   <input type="checkbox" style={{ width: 18 }} checked={usePts} onChange={(e) => setUsePts(e.target.checked)} />
-                  استبدال النقاط ({user.points} نقطة متاحة)
+                  استبدال النقاط ({userPoints} نقطة متاحة)
                 </label>
               )}
 
@@ -638,11 +642,17 @@ function CartDrawer() {
                 disabled={type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered)}
                 style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
               >
-                {type === 'delivery' && !hasPickedLocation
-                  ? '📍 حدد موقع التوصيل على الخريطة أولاً'
-                  : type === 'delivery' && !isDeliveryCovered
-                  ? '⚠️ خارج نطاق التوصيل • اختر الاستلام من الفرع'
-                  : `${I.card} الانتقال للدفع • ${money(total)}`}
+                {type === 'delivery' && !hasPickedLocation ? (
+                  '📍 حدد موقع التوصيل على الخريطة أولاً'
+                ) : type === 'delivery' && !isDeliveryCovered ? (
+                  '⚠️ خارج نطاق التوصيل • اختر الاستلام من الفرع'
+                ) : (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+                    {I.card}
+                    <span>الانتقال للدفع • </span>
+                    {money(total)}
+                  </span>
+                )}
               </button>
             </footer>
           </div>

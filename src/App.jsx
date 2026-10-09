@@ -39,15 +39,33 @@ class AppErrorBoundary extends React.Component {
           <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, color: 'var(--cream, #eadbc8)' }}>
             حدث تحديث طارئ في الواجهة
           </h2>
-          <p style={{ fontSize: 14, color: 'var(--muted, #b3a296)', maxWidth: 420, marginBottom: 24 }}>
+          <p style={{ fontSize: 14, color: 'var(--muted, #b3a296)', maxWidth: 420, marginBottom: 16 }}>
             بيانات سلتك وطلبك محفوظة بأمان. يمكنك إعادة تحميل الصفحة للعودة فوراً.
           </p>
+          {this.state.error && (
+            <div style={{
+              margin: '0 auto 20px',
+              padding: '10px 16px',
+              background: 'rgba(239, 68, 68, 0.15)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              borderRadius: 8,
+              color: '#fca5a5',
+              fontSize: 12,
+              direction: 'ltr',
+              textAlign: 'left',
+              maxWidth: 500,
+              wordBreak: 'break-word',
+            }}>
+              <strong>Error:</strong> {this.state.error.message || String(this.state.error)}
+            </div>
+          )}
           <button
             type="button"
             className="btn btn-gold"
             style={{ padding: '10px 24px', borderRadius: 999, fontWeight: 600, cursor: 'pointer' }}
             onClick={() => {
-              this.setState({ hasError: false })
+              try { sessionStorage.setItem('kifaf.cart_open', '1') } catch {}
+              this.setState({ hasError: false, error: null })
               window.location.reload()
             }}
           >

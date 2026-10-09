@@ -269,7 +269,7 @@ function DeliveryMapInner({
             const newCoords = {
               lat: Number(lat.toFixed(6)),
               lng: Number(lng.toFixed(6)),
-              name: safeBranchCoords.name || 'كفاف — فرع الرياض',
+              name: safeBranchCoords.name || 'كفاف — فرع جازان',
             }
             onUpdateBranchCoords(newCoords)
             setIsRelocatingBranch(false)

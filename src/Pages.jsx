@@ -490,8 +490,10 @@ export function Account() {
   }
 
   const mine = db.orders.filter((o) => o.customerId === user.id)
-  const s = db.settings
-  const progress = user.points % s.redeemPoints
+  const s = db.settings || {}
+  const userPts = Number(user?.points) || 0
+  const redeemPointsVal = Math.max(1, Number(s.redeemPoints) || 100)
+  const progress = userPts % redeemPointsVal
   return (
     <div className="account-page">
       <header className="account-heading">

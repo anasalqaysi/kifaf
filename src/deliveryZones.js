@@ -169,8 +169,8 @@ export function evaluateDeliveryForLocation(coords, zones = [], settings = {}) {
   }
 
   // إذا كان العميل خارج جميع النطاقات المرسومة
-  const allowOutside = settings.allowOutsideDelivery ?? false
-  const fallbackFee = settings.outsideDeliveryFee ?? 25
+  const allowOutside = settings?.allowOutsideDelivery ?? false
+  const fallbackFee = settings?.outsideDeliveryFee ?? 25
 
   if (allowOutside) {
     return {
