@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import {
   DEFAULT_BRANCH_COORDS,
@@ -7,7 +7,7 @@ import {
   calculateDistanceKm,
 } from './deliveryZones.js'
 
-// أيقونات Leaflet مخصصة وجذابة بدون الاعتماد على صور خارجية قد تتعثر
+// أيقونات Leaflet مخصصة وجذابة بدون الاعتماد على صور خارجية
 const createCustomIcon = (emoji, bg = '#6e1f27') =>
   L.divIcon({
     className: 'custom-map-div-icon',
@@ -39,26 +39,33 @@ const drawVertexIcon = createCustomIcon('●', '#1f8a4c')
 
 /**
  * خريطة تفاعلية مجانية 100% مبنية على Leaflet و OpenStreetMap
- * تدعم:
- * 1. وضع العميل (picker): لتحديد موقع المنزل/العمل ومعرفة النطاق وسعر التوصيل لحظياً.
- * 2. وضع الإدارة (admin): لرسم المربعات والمضلعات وتحديد أسعارها وإدارتها.
+ * 1. وضع العميل (picker): خريطة نظيفة وسلسة لتحديد موقع التوصيل (لا تظهر المربعات للعميل إطلاقاً).
+ * 2. وضع الإدارة (admin): رسم المربعات وإدارتها وتغيير موقع الفرع وتثبيته بسهولة.
  */
-export function DeliveryMap({
+function DeliveryMapInner({
   mode = 'picker', // 'picker' | 'admin'
-  zones = DEFAULT_DELIVERY_ZONES,
+  zones = [],
   branchCoords = DEFAULT_BRANCH_COORDS,
   initialLocation = null,
   onLocationChange = () => {},
   onSaveZone = () => {},
   onDeleteZone = () => {},
+  onUpdateBranchCoords = () => {},
   deliverySettings = {},
   height = 360,
 }) {
   const mapContainerRef = useRef(null)
   const mapInstanceRef = useRef(null)
+  const branchMarkerRef = useRef(null)
   const customerMarkerRef = useRef(null)
   const zoneLayersRef = useRef([])
   const drawLayerRef = useRef(null)
+
+  const safeBranchCoords = {
+    lat: Number(branchCoords?.lat) || DEFAULT_BRANCH_COORDS.lat,
+    lng: Number(branchCoords?.lng) || DEFAULT_BRANCH_COORDS.lng,
+    name: branchCoords?.name || DEFAULT_BRANCH_COORDS.name,
+  }
 
   const [customerLocation, setCustomerLocation] = useState(initialLocation)
   const [deliveryEvaluation, setDeliveryEvaluation] = useState(() =>
@@ -68,6 +75,7 @@ export function DeliveryMap({
 
   // حالة الرسم في وضع الأدمن
   const [isDrawing, setIsDrawing] = useState(false)
+  const [isRelocatingBranch, setIsRelocatingBranch] = useState(false)
   const [drawPoints, setDrawPoints] = useState([])
   const [newZoneModalOpen, setNewZoneModalOpen] = useState(false)
   const [newZoneName, setNewZoneName] = useState('')
@@ -79,70 +87,112 @@ export function DeliveryMap({
   useEffect(() => {
     if (!mapContainerRef.current) return
 
-    const initialLat = customerLocation?.lat || branchCoords.lat
-    const initialLng = customerLocation?.lng || branchCoords.lng
+    const initialLat = customerLocation?.lat || safeBranchCoords.lat
+    const initialLng = customerLocation?.lng || safeBranchCoords.lng
 
-    const map = L.map(mapContainerRef.current, {
-      center: [initialLat, initialLng],
-      zoom: 12,
-      zoomControl: true,
-      scrollWheelZoom: false,
-    })
-    mapInstanceRef.current = map
+    try {
+      const map = L.map(mapContainerRef.current, {
+        center: [initialLat, initialLng],
+        zoom: 12,
+        zoomControl: true,
+        scrollWheelZoom: false,
+      })
+      mapInstanceRef.current = map
 
-    // بلاطات خرائط OpenStreetMap المجانية 100%
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap contributors',
-    }).addTo(map)
+      // بلاطات خرائط OpenStreetMap المجانية 100%
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors',
+      }).addTo(map)
 
-    // علامة فرع المقهى ☕
-    const branchMarker = L.marker([branchCoords.lat, branchCoords.lng], {
-      icon: branchIcon,
-      zIndexOffset: 1000,
-    }).addTo(map)
-    branchMarker.bindPopup(`<strong>${branchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل`)
+      // علامة فرع المقهى ☕
+      const bMarker = L.marker([safeBranchCoords.lat, safeBranchCoords.lng], {
+        icon: branchIcon,
+        draggable: mode === 'admin',
+        zIndexOffset: 1000,
+      }).addTo(map)
 
-    // طبقة نقاط الرسم للأدمن
-    drawLayerRef.current = L.layerGroup().addTo(map)
+      bMarker.bindPopup(`<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل ☕`)
 
-    return () => {
-      map.remove()
-      mapInstanceRef.current = null
+      if (mode === 'admin') {
+        bMarker.on('dragend', (e) => {
+          const pos = e.target.getLatLng()
+          const updatedCoords = {
+            lat: Number(pos.lat.toFixed(6)),
+            lng: Number(pos.lng.toFixed(6)),
+            name: safeBranchCoords.name,
+          }
+          onUpdateBranchCoords(updatedCoords)
+        })
+      }
+
+      branchMarkerRef.current = bMarker
+      drawLayerRef.current = L.layerGroup().addTo(map)
+
+      return () => {
+        try {
+          map.remove()
+        } catch {}
+        mapInstanceRef.current = null
+        branchMarkerRef.current = null
+        customerMarkerRef.current = null
+      }
+    } catch (e) {
+      console.error('Error initializing map:', e)
     }
   }, []) // eslint-disable-line
 
-  // 2. رسم نطاقات التوصيل (Polygons) على الخريطة وتحديثها
+  // تحديث مكان علامة الفرع عند تغير الإحداثيات
+  useEffect(() => {
+    if (branchMarkerRef.current && safeBranchCoords.lat && safeBranchCoords.lng) {
+      try {
+        branchMarkerRef.current.setLatLng([safeBranchCoords.lat, safeBranchCoords.lng])
+        branchMarkerRef.current.setPopupContent(
+          `<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل ☕`
+        )
+      } catch {}
+    }
+  }, [safeBranchCoords.lat, safeBranchCoords.lng, safeBranchCoords.name])
+
+  // 2. رسم نطاقات التوصيل (Polygons) على الخريطة
+  // ملاحظة مهمة جداً: النطاقات والمربعات تُرسم حصراً للأدمن في لوحة التحكم، ولا تظهر للعميل نهائياً!
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
 
-    // إزالة الطبقات السابقة
-    zoneLayersRef.current.forEach((l) => map.removeLayer(l))
+    // إزالة الطبقات السابقة بأمان
+    try {
+      zoneLayersRef.current.forEach((l) => {
+        try { map.removeLayer(l) } catch {}
+      })
+    } catch {}
     zoneLayersRef.current = []
 
-    zones.forEach((z) => {
-      if (!z.polygon || z.polygon.length < 3) return
-      const poly = L.polygon(z.polygon, {
-        color: z.color || '#6e1f27',
-        fillColor: z.color || '#6e1f27',
-        fillOpacity: 0.22,
-        weight: 2.5,
-      }).addTo(map)
+    // النطاقات تُرسم فقط في لوحة تحكم الأدمن
+    if (mode === 'admin' && Array.isArray(zones)) {
+      zones.forEach((z) => {
+        if (!z || !Array.isArray(z.polygon) || z.polygon.length < 3) return
+        try {
+          const poly = L.polygon(z.polygon, {
+            color: z.color || '#6e1f27',
+            fillColor: z.color || '#6e1f27',
+            fillOpacity: 0.22,
+            weight: 2.5,
+          }).addTo(map)
 
-      poly.bindTooltip(`<strong>${z.name}</strong><br/>سعر التوصيل: ${z.price} ريال`, {
-        direction: 'center',
-        className: 'zone-tooltip-badge',
+          poly.bindTooltip(`<strong>${z.name}</strong><br/>سعر التوصيل: ${z.price} ريال`, {
+            direction: 'center',
+            className: 'zone-tooltip-badge',
+          })
+
+          poly.on('click', () => {
+            setSelectedZone(z)
+          })
+
+          zoneLayersRef.current.push(poly)
+        } catch {}
       })
-
-      if (mode === 'admin') {
-        poly.on('click', () => {
-          setSelectedZone(z)
-        })
-      }
-
-      zoneLayersRef.current.push(poly)
-    })
+    }
   }, [zones, mode])
 
   // 3. تحديث موضع علامة العميل (Customer Marker)
@@ -151,44 +201,56 @@ export function DeliveryMap({
     if (!map) return
 
     if (customerLocation?.lat && customerLocation?.lng) {
-      if (!customerMarkerRef.current) {
-        const marker = L.marker([customerLocation.lat, customerLocation.lng], {
-          icon: customerIcon,
-          draggable: mode === 'picker',
-          zIndexOffset: 2000,
-        }).addTo(map)
+      try {
+        if (!customerMarkerRef.current) {
+          const marker = L.marker([customerLocation.lat, customerLocation.lng], {
+            icon: customerIcon,
+            draggable: mode === 'picker',
+            zIndexOffset: 2000,
+          }).addTo(map)
 
-        if (mode === 'picker') {
-          marker.on('dragend', (e) => {
-            const pos = e.target.getLatLng()
-            handleSelectCoords(pos.lat, pos.lng)
-          })
+          if (mode === 'picker') {
+            marker.on('dragend', (e) => {
+              const pos = e.target.getLatLng()
+              handleSelectCoords(pos.lat, pos.lng)
+            })
+          }
+          customerMarkerRef.current = marker
+        } else {
+          customerMarkerRef.current.setLatLng([customerLocation.lat, customerLocation.lng])
         }
-        customerMarkerRef.current = marker
-      } else {
-        customerMarkerRef.current.setLatLng([customerLocation.lat, customerLocation.lng])
+      } catch (err) {
+        console.error('Error updating customer marker:', err)
       }
     } else if (customerMarkerRef.current) {
-      map.removeLayer(customerMarkerRef.current)
+      try {
+        map.removeLayer(customerMarkerRef.current)
+      } catch {}
       customerMarkerRef.current = null
     }
   }, [customerLocation, mode]) // eslint-disable-line
 
   // التعامل مع اختيار موقع على الخريطة
   const handleSelectCoords = (lat, lng) => {
-    const coords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
-    setCustomerLocation(coords)
+    try {
+      const coords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
+      setCustomerLocation(coords)
 
-    const evaluation = evaluateDeliveryForLocation(coords, zones, deliverySettings)
-    setDeliveryEvaluation(evaluation)
+      const evaluation = evaluateDeliveryForLocation(coords, zones, deliverySettings)
+      setDeliveryEvaluation(evaluation)
 
-    onLocationChange({
-      ...coords,
-      ...evaluation,
-    })
+      onLocationChange({
+        ...coords,
+        ...evaluation,
+      })
 
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.panTo([coords.lat, coords.lng])
+      if (mapInstanceRef.current) {
+        try {
+          mapInstanceRef.current.panTo([coords.lat, coords.lng])
+        } catch {}
+      }
+    } catch (err) {
+      console.error('Error selecting location:', err)
     }
   }
 
@@ -198,37 +260,54 @@ export function DeliveryMap({
     if (!map) return
 
     const handleMapClick = (e) => {
-      const { lat, lng } = e.latlng
+      try {
+        const { lat, lng } = e.latlng
 
-      if (mode === 'admin' && isDrawing) {
-        // إضافة نقطة مضلع جديد
-        setDrawPoints((prev) => [...prev, [Number(lat.toFixed(6)), Number(lng.toFixed(6))]])
-      } else if (mode === 'picker') {
-        handleSelectCoords(lat, lng)
+        if (mode === 'admin') {
+          if (isRelocatingBranch) {
+            // تثبيت موقع الفرع الجديد
+            const newCoords = {
+              lat: Number(lat.toFixed(6)),
+              lng: Number(lng.toFixed(6)),
+              name: safeBranchCoords.name || 'كفاف — فرع الرياض',
+            }
+            onUpdateBranchCoords(newCoords)
+            setIsRelocatingBranch(false)
+          } else if (isDrawing) {
+            // إضافة نقطة مضلع جديد
+            setDrawPoints((prev) => [...prev, [Number(lat.toFixed(6)), Number(lng.toFixed(6))]])
+          }
+        } else if (mode === 'picker') {
+          handleSelectCoords(lat, lng)
+        }
+      } catch (err) {
+        console.error('Map click error:', err)
       }
     }
 
     map.on('click', handleMapClick)
     return () => map.off('click', handleMapClick)
-  }, [mode, isDrawing, zones, deliverySettings]) // eslint-disable-line
+  }, [mode, isDrawing, isRelocatingBranch, zones, deliverySettings, safeBranchCoords]) // eslint-disable-line
 
   // تحديث خط الرسم التفاعلي أثناء رسم مضلع في وضع الأدمن
   useEffect(() => {
     if (!drawLayerRef.current) return
-    drawLayerRef.current.clearLayers()
+    try {
+      drawLayerRef.current.clearLayers()
 
-    if (drawPoints.length > 0) {
-      drawPoints.forEach((pt) => {
-        L.marker(pt, { icon: drawVertexIcon }).addTo(drawLayerRef.current)
-      })
+      if (drawPoints.length > 0) {
+        drawPoints.forEach((pt) => {
+          L.marker(pt, { icon: drawVertexIcon }).addTo(drawLayerRef.current)
+        })
 
-      if (drawPoints.length >= 2) {
-        L.polyline(drawPoints, { color: newZoneColor, dashArray: '6, 6', weight: 3 }).addTo(drawLayerRef.current)
+        if (drawPoints.length >= 2) {
+          L.polyline(drawPoints, { color: newZoneColor, dashArray: '6, 6', weight: 3 }).addTo(drawLayerRef.current)
+        }
+        if (drawPoints.length >= 3) {
+          L.polygon(drawPoints, { color: newZoneColor, fillColor: newZoneColor, fillOpacity: 0.35 }).addTo(drawLayerRef.current)
+        }
       }
-      if (drawPoints.length >= 3) {
-        L.polygon(drawPoints, { color: newZoneColor, fillColor: newZoneColor, fillOpacity: 0.35 }).addTo(drawLayerRef.current)
-      }
-    }
+    } catch {}
   }, [drawPoints, newZoneColor])
 
   // جلب موقع العميل الفعلي عبر GPS المتصفح
@@ -242,23 +321,17 @@ export function DeliveryMap({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false)
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        handleSelectCoords(lat, lng)
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.flyTo([lat, lng], 14, { duration: 1.2 })
-        }
+        handleSelectCoords(pos.coords.latitude, pos.coords.longitude)
       },
       (err) => {
         setLocating(false)
-        console.warn('Geolocation error:', err)
-        alert('تعذر تحديد موقعك بدقة. يرجى تفعيل إذن الموقع في متصفحك أو النقر على الخريطة لاختيار موقعك يدوياً.')
+        alert('تعذر الوصول إلى موقعك تلقائياً، يرجى النقر على موقعك في الخريطة لتحديده.')
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     )
   }
 
-  // أدمن: إنهاء الرسم وفتح نافذة تسمية النطاق وسعره
+  // إنهاء الرسم وحفظ النطاق
   const handleFinishDrawing = () => {
     if (drawPoints.length < 3) {
       alert('يرجى تحديد 3 نقاط على الأقل على الخريطة لتكوين مربع أو نطاق توصيل.')
@@ -288,10 +361,10 @@ export function DeliveryMap({
     setNewZoneName('')
   }
 
-  // أدمن: إضافة قالب مربع سريع حول الفرع
+  // إضافة قالب مربع سريع حول الفرع
   const handleAddQuickRadiusZone = (km, name, price, color) => {
-    const lat = branchCoords.lat
-    const lng = branchCoords.lng
+    const lat = safeBranchCoords.lat
+    const lng = safeBranchCoords.lng
     const latDelta = km / 111
     const lngDelta = km / (111 * Math.cos((lat * Math.PI) / 180))
 
@@ -327,7 +400,7 @@ export function DeliveryMap({
             {locating ? '⏳ جاري تحديد موقعك...' : '📍 تحديد موقعي الحالي تلقائياً'}
           </button>
           <div className="map-picker-hint">
-            انقر على الخريطة أو اسحب الدبوس 📍 لتحديد منزلك بدقة
+            انقر على موقعك على الخريطة لتحديده بدقة 📍
           </div>
         </div>
       )}
@@ -336,18 +409,31 @@ export function DeliveryMap({
       {mode === 'admin' && (
         <div className="map-admin-toolbar">
           <div className="admin-toolbar-actions">
-            {!isDrawing ? (
+            {!isDrawing && !isRelocatingBranch ? (
               <>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setIsDrawing(true)
-                    setDrawPoints([])
-                  }}
-                >
-                  ✏️ رسم نطاق توصيل جديد على الخريطة
-                </button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setIsDrawing(true)
+                      setIsRelocatingBranch(false)
+                      setDrawPoints([])
+                    }}
+                  >
+                    ✏️ رسم نطاق توصيل جديد على الخريطة
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setIsRelocatingBranch(true)
+                      setIsDrawing(false)
+                    }}
+                  >
+                    ☕ تحديد مكان الفرع على الخريطة
+                  </button>
+                </div>
                 <div className="admin-quick-templates">
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>قوالب سريعة:</span>
                   <button
@@ -366,6 +452,19 @@ export function DeliveryMap({
                   </button>
                 </div>
               </>
+            ) : isRelocatingBranch ? (
+              <div className="drawing-active-bar" style={{ borderColor: 'var(--amber)', background: 'rgba(214,167,106,0.1)' }}>
+                <span className="drawing-status-text" style={{ color: 'var(--cream)' }}>
+                  ☕ وضع نقل الفرع مفعّل: انقر على أي نقطة على الخريطة لتثبيت موقع الفرع هناك (أو اسحب أيقونة الكوب ☕).
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => setIsRelocatingBranch(false)}
+                >
+                  إلغاء
+                </button>
+              </div>
             ) : (
               <div className="drawing-active-bar">
                 <span className="drawing-status-text">
@@ -424,21 +523,21 @@ export function DeliveryMap({
           className={`delivery-evaluation-bar ${
             !customerLocation
               ? 'pending'
-              : deliveryEvaluation.isCovered
+              : deliveryEvaluation?.isCovered
               ? 'covered'
               : 'uncovered'
           }`}
         >
           <div className="eval-icon">
-            {!customerLocation ? '📍' : deliveryEvaluation.isCovered ? '🛵' : '⚠️'}
+            {!customerLocation ? '📍' : deliveryEvaluation?.isCovered ? '🛵' : '⚠️'}
           </div>
           <div className="eval-content">
             <div className="eval-msg">
               {!customerLocation
                 ? 'يرجى النقر على الخريطة أو زر تحديد الموقع لمعرفة سعر التوصيل 📍'
-                : deliveryEvaluation.message}
+                : deliveryEvaluation?.message || ''}
             </div>
-            {customerLocation && deliveryEvaluation.isCovered && deliveryEvaluation.fee != null && (
+            {customerLocation && deliveryEvaluation?.isCovered && deliveryEvaluation?.fee != null && (
               <div className="eval-fee">
                 سعر التوصيل لهذا النطاق: <strong>{deliveryEvaluation.fee} ريال</strong>
               </div>
@@ -460,7 +559,7 @@ export function DeliveryMap({
               <label>اسم النطاق / الأحياء المشمولة:</label>
               <input
                 type="text"
-                placeholder="مثال: أحياء النرجس والياسمين"
+                placeholder="مثال: حي الياسمين والنرجس"
                 value={newZoneName}
                 onChange={(e) => setNewZoneName(e.target.value)}
                 autoFocus
@@ -473,30 +572,21 @@ export function DeliveryMap({
                 type="number"
                 min="0"
                 step="1"
-                placeholder="مثال: 12"
                 value={newZonePrice}
                 onChange={(e) => setNewZonePrice(e.target.value)}
               />
             </div>
 
-            <div className="form-group" style={{ marginBottom: 16 }}>
-              <label>لون تمييز النطاق على الخريطة:</label>
-              <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                {['#1f8a4c', '#b4720f', '#6e1f27', '#2f6e9e', '#7d6558'].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: '50%',
-                      background: c,
-                      border: newZoneColor === c ? '3px solid #000' : '2px solid #fff',
-                      cursor: 'pointer',
-                    }}
-                    onClick={() => setNewZoneColor(c)}
-                  />
-                ))}
+            <div className="form-group" style={{ marginBottom: 20 }}>
+              <label>لون النطاق التمييزي على خريطة الأدمن:</label>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <input
+                  type="color"
+                  value={newZoneColor}
+                  onChange={(e) => setNewZoneColor(e.target.value)}
+                  style={{ width: 44, height: 40, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                />
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>اختر لوناً مميزاً للمنطقة</span>
               </div>
             </div>
 
@@ -513,39 +603,38 @@ export function DeliveryMap({
                 className="btn btn-primary"
                 onClick={handleSaveNewZone}
               >
-                حفظ وإدراج النطاق
+                💾 حفظ النطاق
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* نافذة تعديل أو حذف نطاق موجود تم النقر عليه للأدمن */}
+      {/* نافذة تعديل / حذف نطاق محدد للأدمن */}
       {selectedZone && mode === 'admin' && (
         <div className="modal" onClick={() => setSelectedZone(null)}>
-          <div className="box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400 }}>
-            <h3>إدارة نطاق: {selectedZone.name}</h3>
-            <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
+          <div className="box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h3>نطاق: {selectedZone.name}</h3>
+            <p style={{ fontSize: 13, color: 'var(--muted)', margin: '6px 0 16px' }}>
               سعر التوصيل الحالي: <strong>{selectedZone.price} ريال</strong>
             </p>
 
-            <div className="form-group" style={{ marginBottom: 14 }}>
-              <label>تعديل السعر (ريال):</label>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label>تعديل سعر التوصيل:</label>
               <input
                 type="number"
+                min="0"
                 value={selectedZone.price}
-                onChange={(e) =>
-                  setSelectedZone({ ...selectedZone, price: Number(e.target.value) })
-                }
+                onChange={(e) => setSelectedZone({ ...selectedZone, price: Number(e.target.value) })}
               />
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
                 onClick={() => {
-                  if (confirm(`هل أنت متأكد من حذف ${selectedZone.name}؟`)) {
+                  if (confirm(`هل أنت متأكد من حذف نطاق «${selectedZone.name}»؟`)) {
                     onDeleteZone(selectedZone.id)
                     setSelectedZone(null)
                   }
@@ -577,5 +666,46 @@ export function DeliveryMap({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * غلاف حماية عازل للأخطاء (Error Boundary) لضمان عدم تعطل الصفحة أبداً
+ */
+class MapErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+  componentDidCatch(err) {
+    console.error('DeliveryMap error caught:', err)
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: 18, background: 'rgba(234, 219, 200, 0.1)', borderRadius: 14, textAlign: 'center', border: '1px dashed var(--line)' }}>
+          <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--cream)' }}>📍 حدث تحديث في الخريطة، انقر لإعادة تحميلها</p>
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            onClick={() => this.setState({ hasError: false })}
+          >
+            إعادة تحميل الخريطة 🔄
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+export function DeliveryMap(props) {
+  return (
+    <MapErrorBoundary>
+      <DeliveryMapInner {...props} />
+    </MapErrorBoundary>
   )
 }

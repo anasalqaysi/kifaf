@@ -550,7 +550,7 @@ function CartDrawer() {
                 <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>📍 موقع وعنوان التوصيل:</span>
-                    {deliveryZone && (
+                    {deliveryZone?.name && (
                       <span style={{ fontSize: 11, color: '#1f8a4c', background: 'rgba(31,138,76,0.1)', padding: '2px 8px', borderRadius: 999 }}>
                         {deliveryZone.name}
                       </span>

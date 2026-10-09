@@ -135,7 +135,7 @@ const load = () => {
         ingredients: parsed.ingredients && parsed.ingredients.length > 0 ? parsed.ingredients : s.ingredients,
         products: parsed.products && parsed.products.length > 0 ? parsed.products : s.products,
         categories: parsed.categories && parsed.categories.length > 0 ? parsed.categories : s.categories,
-        deliveryZones: parsed.deliveryZones && parsed.deliveryZones.length > 0 ? parsed.deliveryZones : s.deliveryZones,
+        deliveryZones: Array.isArray(parsed.deliveryZones) ? parsed.deliveryZones : s.deliveryZones,
         deliverySettings: parsed.deliverySettings ? { ...s.deliverySettings, ...parsed.deliverySettings } : s.deliverySettings,
       }
     }
@@ -271,9 +271,23 @@ export const RES_STATUSES = ['بانتظار التأكيد', 'مؤكد', 'مل�
 
 export function StoreProvider({ children }) {
   const [db, setDb] = useState(load)
-  const [cart, setCart] = useState([])
+  const [cart, setCart] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('kifaf.cart')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
   const [cartOpen, setCartOpen] = useState(false)
   const [toast, setToast] = useState(null)
+
+  // حفظ السلة في التخزين المؤقت لتجنب فقدانها عند تحديث الصفحة
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('kifaf.cart', JSON.stringify(cart))
+    } catch {}
+  }, [cart])
 
   // عزل جلسة تسجيل الدخول لكل نافذة/متصفح على حدة
   const [sessionId, setSessionId] = useState(() => {
@@ -1113,7 +1127,7 @@ export function StoreProvider({ children }) {
 
   const saveDeliveryZone = (zone) => {
     patch((d) => {
-      const current = d.deliveryZones || DEFAULT_DELIVERY_ZONES
+      const current = Array.isArray(d.deliveryZones) ? d.deliveryZones : []
       const idx = current.findIndex((x) => x.id === zone.id)
       const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
       return { deliveryZones: updated }
@@ -1123,9 +1137,9 @@ export function StoreProvider({ children }) {
 
   const deleteDeliveryZone = (id) => {
     patch((d) => ({
-      deliveryZones: (d.deliveryZones || DEFAULT_DELIVERY_ZONES).filter((x) => x.id !== id),
+      deliveryZones: (Array.isArray(d.deliveryZones) ? d.deliveryZones : []).filter((x) => x.id !== id),
     }))
-    notify('تم حذف نطاق التوصيل')
+    notify('تم حذف نطاق التوصيل بنجاح')
   }
 
   const saveDeliverySettings = (settings) => {

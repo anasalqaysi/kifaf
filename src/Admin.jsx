@@ -1491,8 +1491,8 @@ function Settings() {
 }
 
 function DeliveryZonesManager() {
-  const { db, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings } = useStore()
-  const zones = db.deliveryZones || DEFAULT_DELIVERY_ZONES
+  const { db, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, notify } = useStore()
+  const zones = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
   const settings = db.deliverySettings || {}
 
   const [localSettings, setLocalSettings] = useState({
@@ -1503,6 +1503,58 @@ function DeliveryZonesManager() {
     branchLng: settings.branchCoords?.lng ?? DEFAULT_BRANCH_COORDS.lng,
     branchName: settings.branchCoords?.name ?? DEFAULT_BRANCH_COORDS.name,
   })
+
+  const [mapLinkInput, setMapLinkInput] = useState('')
+
+  const handleUpdateBranchCoords = (newCoords) => {
+    setLocalSettings((prev) => ({
+      ...prev,
+      branchLat: newCoords.lat,
+      branchLng: newCoords.lng,
+      branchName: newCoords.name || prev.branchName,
+    }))
+    saveDeliverySettings({
+      branchCoords: newCoords,
+    })
+    notify(`تم تثبيت موقع الفرع بنجاح ☕📍 (${newCoords.lat}, ${newCoords.lng})`)
+  }
+
+  const handleParseMapLinkOrCoords = (str) => {
+    if (!str || !str.trim()) return
+    const trimmed = str.trim()
+    const match = trimmed.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/) || trimmed.match(/[@\?&]q?=?(-?\d+\.\d+),(-?\d+\.\d+)/)
+    if (match) {
+      const lat = Number(match[1])
+      const lng = Number(match[2])
+      handleUpdateBranchCoords({
+        lat,
+        lng,
+        name: localSettings.branchName || 'فرع كفاف',
+      })
+      setMapLinkInput('')
+    } else {
+      alert('يرجى لصق إحداثيات صحيحة (مثال: 24.774265, 46.638547) أو رابط Google Maps صالح')
+    }
+  }
+
+  const handleDetectBranchGPS = () => {
+    if (!('geolocation' in navigator)) {
+      alert('متصفحك لا يدعم تحديد الموقع')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        handleUpdateBranchCoords({
+          lat,
+          lng,
+          name: localSettings.branchName || 'فرع كفاف',
+        })
+      },
+      () => alert('تعذر جلب موقعك عبر GPS، يمكنك النقر على الخريطة لتحديده مباشرة')
+    )
+  }
 
   const handleSaveGeneralSettings = (e) => {
     e.preventDefault()
@@ -1542,6 +1594,7 @@ function DeliveryZonesManager() {
           deliverySettings={settings}
           onSaveZone={saveDeliveryZone}
           onDeleteZone={deleteDeliveryZone}
+          onUpdateBranchCoords={handleUpdateBranchCoords}
           height={480}
         />
       </div>
@@ -1620,6 +1673,38 @@ function DeliveryZonesManager() {
                 placeholder="اسم الفرع"
               />
             </Field>
+
+            <div style={{ background: 'var(--bg-2)', padding: 12, borderRadius: 10, border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--gold-2)' }}>☕ تحديد ونقل موقع الفرع:</span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={handleDetectBranchGPS}
+                >
+                  📍 جلب موقعي الحالي كفرع (GPS)
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  placeholder="الصق رابط Google Maps أو إحداثيات (مثال: 24.774265, 46.638547)"
+                  value={mapLinkInput}
+                  onChange={(e) => setMapLinkInput(e.target.value)}
+                  style={{ fontSize: 12 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => handleParseMapLinkOrCoords(mapLinkInput)}
+                >
+                  تطبيق
+                </button>
+              </div>
+              <p style={{ margin: 0, fontSize: 11, color: 'var(--muted)' }}>
+                💡 يمكنك أيضاً النقر على زر «☕ تحديد مكان الفرع على الخريطة» بالأعلى أو سحب علامة الكوب ☕ لنقله في ثانية واحدة!
+              </p>
+            </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Field label="خط العرض (Latitude):">

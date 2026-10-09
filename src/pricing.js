@@ -1,6 +1,9 @@
 export const DELIVERY_FEE = 10
 
-export const formatAmount = (amount) => Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })
+export const formatAmount = (amount) => {
+  const num = Number(amount)
+  return isNaN(num) ? '0' : num.toLocaleString('en-US', { maximumFractionDigits: 2 })
+}
 
 export function calculateOrderTotal({
   subtotal,
