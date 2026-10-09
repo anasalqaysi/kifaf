@@ -24,6 +24,13 @@
         await OneSignal.init({
           appId: "afc827fa-3847-411b-9104-e6aef7dea0c9",
           allowLocalhostAsSecureOrigin: true,
+          autoPrompt: false,
+          autoRegister: false,
+          promptOptions: {
+            slidedown: {
+              prompts: [],
+            },
+          },
         });
       });
     </script>

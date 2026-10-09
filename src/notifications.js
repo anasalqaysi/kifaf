@@ -116,15 +116,20 @@ export async function requestCustomerNotificationPermission() {
     unlockAudio()
     registerServiceWorker()
 
-    // طلب الإذن عبر OneSignal لضمان تسجيل جهاز العميل لديهم
-    const os = await initOneSignal()
-    if (os?.Notifications?.requestPermission) {
-      await os.Notifications.requestPermission()
-    } else {
-      await Notification.requestPermission()
+    // طلب الإذن النظيف المباشر عبر المتصفح (عربي بالكامل ومدمج في نظام التشغيل بدون أي إعلانات)
+    const permission = await Notification.requestPermission()
+
+    // إذا وافق العميل، نسجل جهازه في OneSignal في الخلفية بدون أي نوافذ منبثقة
+    if (permission === 'granted') {
+      try {
+        const os = await initOneSignal()
+        if (os?.User?.pushSubscription?.optIn) {
+          await os.User.pushSubscription.optIn()
+        }
+      } catch {}
     }
 
-    return Notification.permission
+    return permission
   } catch (err) {
     console.warn('Notification permission error:', err)
     return 'denied'
