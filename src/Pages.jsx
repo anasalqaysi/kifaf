@@ -131,18 +131,6 @@ export function CustomerNotificationPreferences() {
     }
   }
 
-  const handleTestNotification = async () => {
-    if (isNotificationSupported() && permission === 'default') {
-      const p = await requestCustomerNotificationPermission()
-      setPermission(p)
-    }
-    sendCustomerNotification({
-      title: 'كفاف | تجربة الإشعار ☕',
-      body: 'هذا نموذج لتنبيه جاهزية قهوتك، كل شيء يعمل بصورة ممتازة!',
-    })
-    notify('🔔 تم إرسال إشعار تجريبي بنجاح')
-  }
-
   return (
     <section className="account-notif-section" aria-labelledby="notif-title">
       <div className="account-section-heading">
@@ -214,26 +202,23 @@ export function CustomerNotificationPreferences() {
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-gold btn-sm"
-              onClick={handleTestNotification}
-              disabled={!settings.enabled}
-            >
-              🔔 إرسال إشعار تجريبي الآن
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent('kifaf:show_prompt'))
-                notify('تم فتح نافذة طلب الإشعارات العربية')
-              }}
-            >
-              🔁 إظهار نافذة طلب الإشعار (البانر العربي)
-            </button>
-          </div>
+          {permission !== 'granted' && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                onClick={async () => {
+                  const p = await requestCustomerNotificationPermission()
+                  setPermission(p)
+                  if (p === 'granted') {
+                    notify('تم تفعيل التنبيهات بنجاح 🔔')
+                  }
+                }}
+              >
+                🔔 تفعيل التنبيهات على هذا الجهاز
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

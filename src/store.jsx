@@ -13,6 +13,7 @@ import {
   sendOrderStatusPush,
   sendOneSignalPush,
   sendCustomerNotification,
+  getOrderStatusNotification,
   setOneSignalCustomer,
   setOneSignalOrderTag,
   getOneSignalSubscriptionId,
@@ -391,6 +392,11 @@ export function StoreProvider({ children }) {
   // =========================================================================
   const lastOrderCountRef = useRef(0)
   const pendingStatusUpdatesRef = useRef({})
+  const liveChannelRef = useRef(null)
+  const userRef = useRef(user)
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -458,6 +464,18 @@ export function StoreProvider({ children }) {
                 console.error('Error parsing delivery config from Supabase:', e)
               }
             }
+
+            const notifRow = settingsRes.data.find((r) => r.id === 'customer_notifications')
+            if (notifRow && notifRow.tagline) {
+              try {
+                const configNotifs = JSON.parse(notifRow.tagline)
+                if (Array.isArray(configNotifs)) {
+                  next.notifications = configNotifs
+                }
+              } catch (e) {
+                console.error('Error parsing customer notifications from Supabase:', e)
+              }
+            }
           }
 
           return next
@@ -470,8 +488,39 @@ export function StoreProvider({ children }) {
     fetchFromSupabase()
 
     // 2. اشتراك البث اللحظي عبر قنوات Supabase Realtime
-    const channel = supabase
-      .channel('kifaf-live-stream')
+    const channel = supabase.channel('kifaf-live-stream')
+    liveChannelRef.current = channel
+
+    channel
+      .on('broadcast', { event: 'customer_notification' }, ({ payload }) => {
+        if (!isMounted || !payload) return
+        const notif = payload
+        setDb((prev) => {
+          const list = prev.notifications || []
+          if (list.some((n) => n.id === notif.id)) return prev
+          return { ...prev, notifications: [notif, ...list].slice(0, 100) }
+        })
+
+        const currentUser = userRef.current
+        const isForAll = notif.targetType === 'all'
+        let isForMe = isForAll
+        if (!isForMe && currentUser) {
+          if (notif.customerId && String(notif.customerId) === String(currentUser.id)) isForMe = true
+          if (notif.customerPhone && currentUser.phone) {
+            const cleanA = String(notif.customerPhone).replace(/\D/g, '')
+            const cleanB = String(currentUser.phone).replace(/\D/g, '')
+            if (cleanA.endsWith(cleanB) || cleanB.endsWith(cleanA)) isForMe = true
+          }
+        }
+
+        if (isForMe) {
+          sendCustomerNotification({
+            title: notif.title,
+            body: notif.body,
+            url: notif.url,
+          })
+        }
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
         if (!isMounted) return
         if (payload.eventType === 'INSERT') {
@@ -489,10 +538,30 @@ export function StoreProvider({ children }) {
           if (pending && (Date.now() - pending.timestamp < 4000)) {
             updated.status = pending.status
           }
-          setDb((prev) => ({
-            ...prev,
-            orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
-          }))
+          setDb((prev) => {
+            const prevOrder = prev.orders.find((x) => x.id === updated.id)
+            if (prevOrder && prevOrder.status !== updated.status) {
+              const currentUser = userRef.current
+              const isMine =
+                currentUser &&
+                (updated.customerId === currentUser.id ||
+                  (currentUser.phone && updated.phone === currentUser.phone))
+              if (isMine) {
+                const notif = getOrderStatusNotification(updated, updated.status)
+                if (notif) {
+                  sendCustomerNotification({
+                    title: notif.title,
+                    body: notif.body,
+                    url: notif.url,
+                  })
+                }
+              }
+            }
+            return {
+              ...prev,
+              orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
+            }
+          })
         } else if (payload.eventType === 'DELETE') {
           setDb((prev) => ({
             ...prev,
@@ -512,6 +581,16 @@ export function StoreProvider({ children }) {
             }))
           } catch (e) {
             console.error('Error handling realtime delivery config:', e)
+          }
+        }
+        if (payload.new?.id === 'customer_notifications' && payload.new?.tagline) {
+          try {
+            const parsedNotifs = JSON.parse(payload.new.tagline)
+            if (Array.isArray(parsedNotifs)) {
+              setDb((prev) => ({ ...prev, notifications: parsedNotifs }))
+            }
+          } catch (e) {
+            console.error('Error handling realtime customer notifications:', e)
           }
         }
       })
@@ -1322,11 +1401,37 @@ export function StoreProvider({ children }) {
       createdAt: new Date().toISOString(),
     }
 
+    // 1. حفظ في الذاكرة المحلية فوراً
     patch((d) => ({
       notifications: [notifItem, ...(d.notifications || [])].slice(0, 100),
     }))
 
-    // إرسال Web Push عبر OneSignal إذا كان متاحاً
+    // 2. الحفظ السحابي في Supabase وبث الحدث اللحظي لجميع الأجهزة والعملاء
+    try {
+      if (isSupabaseConfigured) {
+        const nextList = [notifItem, ...(db.notifications || [])].slice(0, 100)
+        supabase
+          .from('settings')
+          .upsert({
+            id: 'customer_notifications',
+            name: 'سجل الإشعارات والتنبيهات',
+            tagline: JSON.stringify(nextList),
+          })
+          .then(() => {})
+          .catch((err) => console.error('Supabase customer notifications save error:', err))
+
+        // إرسال عبر قنوات البث اللحظي لجميع المتصفحات المتصلة فوراً
+        liveChannelRef.current?.send({
+          type: 'broadcast',
+          event: 'customer_notification',
+          payload: notifItem,
+        })
+      }
+    } catch (e) {
+      console.warn('Realtime notification broadcast error:', e)
+    }
+
+    // 3. إرسال Web Push عبر OneSignal إذا كان متاحاً
     try {
       if (targetType === 'all') {
         sendOneSignalPush({
@@ -1345,12 +1450,14 @@ export function StoreProvider({ children }) {
       }
     } catch {}
 
-    // إرسال تنبيه حي داخل الموقع للمستخدمين المفتوح لديهم التبويب
-    sendCustomerNotification({
-      title,
-      body,
-      url,
-    })
+    // 4. إرسال تنبيه في النافذة الحالية للمرسل إذا كان العميل مسجلاً بنفس الحساب
+    if (targetType === 'all' || (user && (user.id === customerId || user.phone === customerPhone))) {
+      sendCustomerNotification({
+        title,
+        body,
+        url,
+      })
+    }
 
     if (sendWhatsApp && customerPhone) {
       const cleanPhone = customerPhone.replace(/^0/, '966')
