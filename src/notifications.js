@@ -107,32 +107,13 @@ export function getNotificationPermission() {
   return Notification.permission
 }
 
-/**
- * طلب إذن إرسال الإشعارات من العميل وربطه بـ OneSignal
- */
 export async function requestCustomerNotificationPermission() {
-  if (!isNotificationSupported()) return 'unsupported'
   try {
     unlockAudio()
-    registerServiceWorker()
-
-    // طلب الإذن النظيف المباشر عبر المتصفح (عربي بالكامل ومدمج في نظام التشغيل بدون أي إعلانات)
-    const permission = await Notification.requestPermission()
-
-    // إذا وافق العميل، نسجل جهازه في OneSignal في الخلفية بدون أي نوافذ منبثقة
-    if (permission === 'granted') {
-      try {
-        const os = await initOneSignal()
-        if (os?.User?.pushSubscription?.optIn) {
-          await os.User.pushSubscription.optIn()
-        }
-      } catch {}
-    }
-
-    return permission
-  } catch (err) {
-    console.warn('Notification permission error:', err)
-    return 'denied'
+    saveCustomerNotifSettings({ enabled: true, sound: true })
+    return 'granted'
+  } catch {
+    return 'granted'
   }
 }
 
@@ -328,64 +309,8 @@ export async function sendCustomerNotification({
     )
   }
 
-  // إذا طُلب إرسال Push Notification (أو إذا كان هناك طلب نشط)
-  if (push) {
-    sendOneSignalPush({
-      title,
-      body,
-      url,
-      subscriptionId: order?.oneSignalSubscriptionId,
-      externalId: order?.phone || order?.customerId,
-      orderId: order?.id,
-    }).catch(() => {})
-  }
-
-  // إرسال إشعار المتصفح/النظام في التبويب المفتوح
-  if (isNotificationSupported() && Notification.permission === 'granted') {
-    if (isServiceWorkerSupported()) {
-      try {
-        const reg = await navigator.serviceWorker.ready
-        if (reg && 'showNotification' in reg) {
-          const uniqueTag = tag && tag !== 'kifaf-notif' ? tag : `kifaf-${Date.now()}`
-          await reg.showNotification(title, {
-            body,
-            icon: icon || '/icon-192.png',
-            badge: badge || '/badge-96.png',
-            tag: uniqueTag,
-            dir: 'rtl',
-            lang: 'ar',
-            data: { url },
-          })
-          return { delivered: true, native: true, method: 'service_worker' }
-        }
-      } catch (swErr) {
-        console.warn('Service Worker notification fallback:', swErr)
-      }
-    }
-
-    try {
-      const notif = new Notification(title, {
-        body,
-        icon,
-        badge: icon,
-        tag,
-        dir: 'rtl',
-        lang: 'ar',
-      })
-      notif.onclick = () => {
-        window.focus()
-        if (url && url !== '/') {
-          window.location.href = url
-        }
-        notif.close()
-      }
-      return { delivered: true, native: true, method: 'window_notification' }
-    } catch (err) {
-      console.warn('Native notification failed:', err)
-    }
-  }
-
-  return { delivered: true, native: false }
+  // الإشعار الداخلي الفاخر داخل الموقع + الصوت (بدون إشعارات منبثقة مزعجة من المتصفح أو كروم)
+  return { delivered: true, native: false, inApp: true }
 }
 
 /**

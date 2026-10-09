@@ -930,6 +930,63 @@ function Inventory() {
 }
 
 /* ---------------- Orders ---------------- */
+export function getOrderStatusWhatsAppUrl(order, targetStatus) {
+  if (!order || !order.phone) return '#'
+  const cleanPhone = String(order.phone).replace(/\D/g, '').replace(/^0/, '966')
+  const status = targetStatus || order.status || 'قيد التحضير'
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kifaf.vercel.app'
+  const orderUrl = `${origin}/order/${order.id}`
+
+  let statusMsg = ''
+  let statusEmoji = '☕'
+
+  switch (status) {
+    case 'قيد التحضير':
+      statusEmoji = '☕'
+      statusMsg = 'يقوم الباريستا بتحضير وتجهيز قهوتك الآن بكل عناية وإتقان.'
+      break
+    case 'جاهز للاستلام':
+      statusEmoji = '🎉'
+      statusMsg = 'قهوتك اللذيذة جاهزة للاستلام الآن من فرع مقهى كفاف! تفضل بالزيارة.'
+      break
+    case 'خرج للتوصيل':
+      statusEmoji = '🛵'
+      statusMsg = 'طلبك في الطريق إليك الآن مع كابتن التوصيل.'
+      break
+    case 'مكتمل':
+      statusEmoji = '✨'
+      statusMsg = 'تم تسليم طلبك بنجاح، بالعافية والصحة عليك! نسعد دائماً بخدمتك.'
+      break
+    case 'ملغي':
+      statusEmoji = '⚠️'
+      statusMsg = 'تم إلغاء الطلب. نعتذر منك، ويسعدنا تواصلك معنا دائماً.'
+      break
+    default:
+      statusEmoji = '☕'
+      statusMsg = `حالة طلبك الآن: ${status}`
+  }
+
+  const lines = [
+    `أهلاً بك عميلنا العزيز ${order.name || ''} في مقهى كفاف ${statusEmoji}`,
+    '',
+    `📌 *تحديث حالة الطلب #${order.no}*`,
+    `الحالة الحالية: *${status}*`,
+    statusMsg,
+    '',
+    order.items?.length
+      ? `📋 *الأصناف:* ${order.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}`
+      : null,
+    order.type === 'delivery' && order.address ? `📍 *العنوان:* ${order.address}` : null,
+    '',
+    `🔗 *رابط تتبع ومتابعة الطلب مباشرة:*`,
+    orderUrl,
+    '',
+    'نسعد بخدمتك دائماً في مقهى كفاف ☕✨',
+  ].filter(Boolean)
+
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
 function Orders() {
   const { db, setOrderStatus, notify } = useStore()
   const [f, setF] = useState('الكل')
@@ -939,20 +996,6 @@ function Orders() {
     unlockAudio()
     playOrderChime()
     notify('🔔 تم تجربة رنين جرس الطلبات بنجاح')
-  }
-
-  const quickNextStatus = (o) => {
-    if (o.status === 'جديد') {
-      setOrderStatus(o.id, 'قيد التحضير')
-      notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
-    } else if (o.status === 'قيد التحضير') {
-      const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
-      setOrderStatus(o.id, next)
-      notify(`طلب #${o.no} أصبح ${next}`)
-    } else if (['جاهز للاستلام', 'خرج للتوصيل'].includes(o.status)) {
-      setOrderStatus(o.id, 'مكتمل')
-      notify(`تم إكمال وتسليم طلب #${o.no} بنجاح ✓`)
-    }
   }
 
   return (
@@ -991,8 +1034,8 @@ function Orders() {
                 <th>الإجمالي والدفع</th>
                 <th>الوقت</th>
                 <th>الحالة</th>
-                <th>إجراء سريع للباريستا</th>
-                <th>واتساب</th>
+                <th>إجراء وتحديث الحالة</th>
+                <th>إشعار واتساب للعميل</th>
               </tr>
             </thead>
             <tbody>
@@ -1090,19 +1133,32 @@ function Orders() {
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {isNew && (
-                          <button
-                            type="button"
-                            className="btn btn-gold btn-sm quick-action-btn"
-                            onClick={() => {
-                              setOrderStatus(o.id, 'قيد التحضير')
-                              notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
-                            }}
-                          >
-                            ☕ بدء التحضير
-                          </button>
+                          <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-gold btn-sm quick-action-btn"
+                              onClick={() => {
+                                setOrderStatus(o.id, 'قيد التحضير')
+                                notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
+                              }}
+                            >
+                              ☕ بدء التحضير
+                            </button>
+                            <a
+                              className="btn btn-wa btn-sm"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={getOrderStatusWhatsAppUrl(o, 'قيد التحضير')}
+                              onClick={() => setOrderStatus(o.id, 'قيد التحضير')}
+                              title="بدء التحضير وإرسال إشعار فوري عبر واتساب"
+                              style={{ padding: '6px 8px' }}
+                            >
+                              {I.wa}
+                            </a>
+                          </div>
                         )}
                         {o.status === 'قيد التحضير' && (
-                          <>
+                          <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="btn btn-sm quick-action-btn btn-ready"
@@ -1114,6 +1170,20 @@ function Orders() {
                             >
                               {o.type === 'delivery' ? '🛵 خرج للتوصيل' : '✓ جاهز للاستلام'}
                             </button>
+                            <a
+                              className="btn btn-wa btn-sm"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={getOrderStatusWhatsAppUrl(o, o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام')}
+                              onClick={() => {
+                                const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
+                                setOrderStatus(o.id, next)
+                              }}
+                              title={`تحديث إلى ${o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'} وإرسال واتساب`}
+                              style={{ padding: '6px 8px' }}
+                            >
+                              {I.wa}
+                            </a>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
@@ -1126,10 +1196,10 @@ function Orders() {
                             >
                               ↩ جديد
                             </button>
-                          </>
+                          </div>
                         )}
                         {['جاهز للاستلام', 'خرج للتوصيل'].includes(o.status) && (
-                          <>
+                          <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="btn btn-gold btn-sm quick-action-btn"
@@ -1140,6 +1210,17 @@ function Orders() {
                             >
                               ✅ تسليم الطلب
                             </button>
+                            <a
+                              className="btn btn-wa btn-sm"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={getOrderStatusWhatsAppUrl(o, 'مكتمل')}
+                              onClick={() => setOrderStatus(o.id, 'مكتمل')}
+                              title="تسليم الطلب وإرسال رسالة شكر عبر واتساب"
+                              style={{ padding: '6px 8px' }}
+                            >
+                              {I.wa}
+                            </a>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
@@ -1152,7 +1233,7 @@ function Orders() {
                             >
                               ↩ تحضير
                             </button>
-                          </>
+                          </div>
                         )}
                         {o.status === 'مكتمل' && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1195,10 +1276,12 @@ function Orders() {
                         className="btn btn-wa btn-sm"
                         target="_blank"
                         rel="noreferrer"
-                        href={`https://wa.me/${o.phone.replace(/^0/, '966')}`}
-                        title="مراسلة العميل عبر واتساب"
+                        href={getOrderStatusWhatsAppUrl(o, o.status)}
+                        title={`إرسال إشعار حالة الطلب (${o.status}) للعميل عبر واتساب`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, padding: '6px 12px', fontSize: 12 }}
                       >
                         {I.wa}
+                        <span>إشعار ({o.status})</span>
                       </a>
                     </td>
                   </tr>

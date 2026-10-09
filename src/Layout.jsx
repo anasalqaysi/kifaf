@@ -1070,19 +1070,9 @@ export default function Layout() {
     window.addEventListener('kifaf:notification', handleNotifEvent)
     window.addEventListener('kifaf:show_prompt', handleShowPromptEvent)
 
-    let timer = null
-    const dismissed = localStorage.getItem('kifaf.prompt_dismissed') === 'true'
-    const perm = getNotificationPermission()
-    if (!dismissed && perm !== 'granted') {
-      timer = setTimeout(() => {
-        setShowPromptModal(true)
-      }, 2500)
-    }
-
     return () => {
       window.removeEventListener('kifaf:notification', handleNotifEvent)
       window.removeEventListener('kifaf:show_prompt', handleShowPromptEvent)
-      if (timer) clearTimeout(timer)
     }
   }, [])
 
