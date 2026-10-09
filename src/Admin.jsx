@@ -1019,12 +1019,41 @@ function Orders() {
                         {{ pickup: 'استلام من الفرع', dinein: `محلي${o.table ? ' (طاولة ' + o.table + ')' : ''}`, delivery: 'توصيل' }[o.type]}
                       </span>
                       {o.type === 'delivery' && (
-                        <div style={{ fontSize: 11, marginTop: 4 }}>
-                          {o.deliveryZone && <div style={{ color: '#1f8a4c', fontWeight: 600 }}>نطاق: {o.deliveryZone.name}</div>}
-                          {o.address && <div style={{ color: 'var(--muted)', maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={o.address}>{o.address}</div>}
-                          {o.mapLink && (
-                            <a href={o.mapLink} target="_blank" rel="noreferrer" style={{ color: '#2f6e9e', textDecoration: 'underline', display: 'inline-block', marginTop: 2 }}>
-                              📍 فتح الموقع على الخريطة
+                        <div style={{ fontSize: 12, marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {o.deliveryZone?.name && (
+                            <span style={{ color: '#1f8a4c', fontWeight: 600, fontSize: 11 }}>
+                              🏷️ {o.deliveryZone.name}
+                            </span>
+                          )}
+                          {o.address && (
+                            <div style={{ color: 'var(--muted)', fontSize: 11, maxWidth: 220, lineHeight: 1.3 }} title={o.address}>
+                              📍 {o.address}
+                            </div>
+                          )}
+                          {(o.mapLink || o.deliveryLocation) && (
+                            <a
+                              href={o.mapLink || `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                background: '#1a73e8',
+                                color: '#ffffff',
+                                padding: '5px 12px',
+                                borderRadius: 8,
+                                fontWeight: 600,
+                                fontSize: 11,
+                                textDecoration: 'none',
+                                marginTop: 4,
+                                width: 'fit-content',
+                                boxShadow: '0 2px 6px rgba(26,115,232,0.35)',
+                                transition: 'all 0.15s ease',
+                              }}
+                              title="فتح موقع العميل مباشرة في خرائط قوقل بنقرة واحدة"
+                            >
+                              🗺️ فتح في Google Maps
                             </a>
                           )}
                         </div>
@@ -1974,6 +2003,29 @@ export default function Admin() {
                 <span className="banner-items-list">
                   {newOrderAlert.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
                 </span>
+                {newOrderAlert.type === 'delivery' && (newOrderAlert.mapLink || newOrderAlert.deliveryLocation) && (
+                  <a
+                    href={newOrderAlert.mapLink || `https://maps.google.com/?q=${newOrderAlert.deliveryLocation.lat},${newOrderAlert.deliveryLocation.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      background: '#1a73e8',
+                      color: '#ffffff',
+                      padding: '3px 8px',
+                      borderRadius: 6,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      marginRight: 6,
+                    }}
+                    title="فتح موقع العميل مباشرة في خرائط قوقل"
+                  >
+                    🗺️ موقع التوصيل في Google Maps
+                  </a>
+                )}
               </div>
             </div>
             <div className="banner-actions">

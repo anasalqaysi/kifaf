@@ -146,6 +146,32 @@ const load = () => {
 // دالات تحويل البيانات بين Supabase ونموذج التطبيق
 function mapDbOrder(row) {
   if (!row) return null
+
+  const notesText = row.notes || ''
+  const mapMatch = notesText.match(/https:\/\/(?:maps\.google\.com|www\.google\.com\/maps)[^\s]+/i)
+  const mapLink = mapMatch ? mapMatch[0] : null
+
+  let deliveryLocation = null
+  if (mapLink) {
+    const coordsMatch = mapLink.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/)
+    if (coordsMatch) {
+      deliveryLocation = { lat: Number(coordsMatch[1]), lng: Number(coordsMatch[2]) }
+    }
+  }
+
+  const addressMatch = notesText.match(/📍\s*العنوان:\s*([^\n]+)/)
+  const address = addressMatch ? addressMatch[1].trim() : ''
+
+  const zoneMatch = notesText.match(/🏷️\s*النطاق:\s*([^\n]+)/)
+  const deliveryZone = zoneMatch ? { name: zoneMatch[1].trim() } : null
+
+  // تنظيف ملاحظة العميل الأصلية للباريستا
+  const cleanNote = notesText
+    .replace(/📍\s*العنوان:[^\n]*\n?/g, '')
+    .replace(/🏷️\s*النطاق:[^\n]*\n?/g, '')
+    .replace(/🗺️\s*قوقل ماب:[^\n]*\n?/g, '')
+    .trim()
+
   return {
     id: String(row.id),
     no: row.order_number || (1000 + (typeof row.id === 'string' ? parseInt(row.id.replace(/\D/g, '').slice(-3) || '1', 10) : 1)),
@@ -166,7 +192,11 @@ function mapDbOrder(row) {
     pointsEarned: Number(row.points_earned) || 0,
     pointsCredited: true,
     paymentMethod: row.payment_method || 'apple_pay',
-    note: row.notes || '',
+    note: cleanNote,
+    address,
+    deliveryLocation,
+    deliveryZone,
+    mapLink,
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   }
 }
@@ -881,6 +911,15 @@ export function StoreProvider({ children }) {
           }
         }
 
+        let noteContent = order.note || ''
+        const locationMeta = []
+        if (order.address) locationMeta.push(`📍 العنوان: ${order.address}`)
+        if (order.deliveryZone?.name) locationMeta.push(`🏷️ النطاق: ${order.deliveryZone.name}`)
+        if (order.mapLink) locationMeta.push(`🗺️ قوقل ماب: ${order.mapLink}`)
+        if (locationMeta.length > 0) {
+          noteContent = noteContent ? `${noteContent}\n${locationMeta.join('\n')}` : locationMeta.join('\n')
+        }
+
         const dbOrder = {
           id: order.id,
           order_number: order.no,
@@ -900,7 +939,7 @@ export function StoreProvider({ children }) {
           payment_method: order.paymentMethod,
           status: order.status,
           points_earned: order.pointsEarned,
-          notes: order.note || null,
+          notes: noteContent || null,
         }
 
         const { error: orderErr } = await supabase.from('orders').insert(dbOrder)
