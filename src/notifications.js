@@ -346,15 +346,14 @@ export async function sendCustomerNotification({
       try {
         const reg = await navigator.serviceWorker.ready
         if (reg && 'showNotification' in reg) {
+          const uniqueTag = tag && tag !== 'kifaf-notif' ? tag : `kifaf-${Date.now()}`
           await reg.showNotification(title, {
             body,
-            icon,
-            badge: icon,
-            tag,
+            icon: icon || '/icon-192.png',
+            badge: badge || '/badge-96.png',
+            tag: uniqueTag,
             dir: 'rtl',
             lang: 'ar',
-            vibrate: [150, 80, 150],
-            renotify: true,
             data: { url },
           })
           return { delivered: true, native: true, method: 'service_worker' }

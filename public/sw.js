@@ -36,19 +36,13 @@ self.addEventListener('push', (event) => {
     body: data.body,
     icon: data.icon || '/icon-192.png',
     badge: data.badge || '/badge-96.png',
-    tag: data.tag || 'kifaf-notif',
+    tag: data.tag || `kifaf-${Date.now()}`,
     dir: 'rtl',
     lang: 'ar',
-    vibrate: [150, 80, 150],
-    renotify: true,
     data: {
       url: data.url || '/',
       dateOfArrival: Date.now(),
     },
-    actions: [
-      { action: 'open_order', title: '👀 تتبع الطلب' },
-      { action: 'close', title: 'إغلاق' },
-    ],
   }
 
   event.waitUntil(self.registration.showNotification(data.title, options))
