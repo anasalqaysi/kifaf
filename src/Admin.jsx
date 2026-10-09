@@ -1030,32 +1030,37 @@ function Orders() {
                               📍 {o.address}
                             </div>
                           )}
-                          {(o.mapLink || o.deliveryLocation) && (
-                            <a
-                              href={o.mapLink || `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                background: '#1a73e8',
-                                color: '#ffffff',
-                                padding: '5px 12px',
-                                borderRadius: 8,
-                                fontWeight: 600,
-                                fontSize: 11,
-                                textDecoration: 'none',
-                                marginTop: 4,
-                                width: 'fit-content',
-                                boxShadow: '0 2px 6px rgba(26,115,232,0.35)',
-                                transition: 'all 0.15s ease',
-                              }}
-                              title="فتح موقع العميل مباشرة في خرائط قوقل بنقرة واحدة"
-                            >
-                              🗺️ فتح في Google Maps
-                            </a>
-                          )}
+                          <a
+                            href={
+                              o.mapLink ||
+                              (o.deliveryLocation?.lat
+                                ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`
+                                : o.address
+                                ? `https://maps.google.com/?q=${encodeURIComponent(o.address)}`
+                                : 'https://maps.google.com/?q=16.9555,42.5445')
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              background: '#1a73e8',
+                              color: '#ffffff',
+                              padding: '6px 12px',
+                              borderRadius: 8,
+                              fontWeight: 600,
+                              fontSize: 11,
+                              textDecoration: 'none',
+                              marginTop: 4,
+                              width: 'fit-content',
+                              boxShadow: '0 2px 6px rgba(26,115,232,0.35)',
+                              transition: 'all 0.15s ease',
+                            }}
+                            title="فتح موقع العميل مباشرة في خرائط قوقل بنقرة واحدة"
+                          >
+                            🗺️ فتح في Google Maps
+                          </a>
                         </div>
                       )}
                     </td>
