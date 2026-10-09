@@ -1504,6 +1504,27 @@ function DeliveryZonesManager() {
     branchName: settings.branchCoords?.name ?? DEFAULT_BRANCH_COORDS.name,
   })
 
+  // مزامنة الحقول المحلية فور وصول إعدادات الفرع من السيرفر
+  useEffect(() => {
+    if (settings && (settings.branchCoords?.lat != null || settings.defaultDeliveryFee != null)) {
+      setLocalSettings({
+        defaultDeliveryFee: settings.defaultDeliveryFee ?? 10,
+        allowOutsideDelivery: settings.allowOutsideDelivery ?? false,
+        outsideDeliveryFee: settings.outsideDeliveryFee ?? 25,
+        branchLat: settings.branchCoords?.lat ?? DEFAULT_BRANCH_COORDS.lat,
+        branchLng: settings.branchCoords?.lng ?? DEFAULT_BRANCH_COORDS.lng,
+        branchName: settings.branchCoords?.name ?? DEFAULT_BRANCH_COORDS.name,
+      })
+    }
+  }, [
+    settings.branchCoords?.lat,
+    settings.branchCoords?.lng,
+    settings.branchCoords?.name,
+    settings.defaultDeliveryFee,
+    settings.allowOutsideDelivery,
+    settings.outsideDeliveryFee,
+  ])
+
   const [mapLinkInput, setMapLinkInput] = useState('')
 
   const handleUpdateBranchCoords = (newCoords) => {

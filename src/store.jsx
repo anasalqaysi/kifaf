@@ -269,6 +269,24 @@ export function formatSaudiPhone(phone) {
 export const STATUSES = ['جديد', 'قيد التحضير', 'جاهز للاستلام', 'خرج للتوصيل', 'مكتمل', 'ملغي']
 export const RES_STATUSES = ['بانتظار التأكيد', 'مؤكد', 'ملغي']
 
+// تشغيل استعلامات Supabase بأمان تام وتجنب خطأ ".catch is not a function" الخاص بـ PostgrestBuilder
+export function safeSb(promiseLike) {
+  if (!promiseLike) return Promise.resolve()
+  if (typeof promiseLike.catch === 'function') {
+    return promiseLike.catch((err) => console.error('Supabase query error:', err))
+  }
+  if (typeof promiseLike.then === 'function') {
+    return promiseLike.then(
+      (res) => {
+        if (res?.error) console.error('Supabase response error:', res.error)
+        return res
+      },
+      (err) => console.error('Supabase promise rejected:', err)
+    )
+  }
+  return Promise.resolve()
+}
+
 export function StoreProvider({ children }) {
   const [db, setDb] = useState(load)
   const [cart, setCart] = useState(() => {
@@ -1072,7 +1090,7 @@ export function StoreProvider({ children }) {
       }))
       if (isSupabaseConfigured) {
         if (key === 'products') {
-          supabase.from('products').upsert({
+          safeSb(supabase.from('products').upsert({
             id: item.id,
             name: item.name,
             description: item.desc || '',
@@ -1082,18 +1100,18 @@ export function StoreProvider({ children }) {
             stock: item.stock || 0,
             min_stock: item.minStock || 0,
             recipe: item.recipe || [],
-          }).catch(console.error)
+          }))
         } else if (key === 'ingredients') {
-          supabase.from('ingredients').upsert({
+          safeSb(supabase.from('ingredients').upsert({
             id: item.id,
             name: item.name,
             unit: item.unit,
             stock: item.stock || 0,
             min_stock: item.minStock || 0,
             cost_per_unit: item.costPerUnit || 0,
-          }).catch(console.error)
+          }))
         } else if (key === 'coupons') {
-          supabase.from('coupons').upsert({
+          safeSb(supabase.from('coupons').upsert({
             id: item.id,
             code: item.code,
             type: item.type || 'percent',
@@ -1101,9 +1119,9 @@ export function StoreProvider({ children }) {
             min_order: item.minOrder || 0,
             active: item.active !== false,
             uses: item.uses || 0,
-          }).catch(console.error)
+          }))
         } else if (key === 'customers') {
-          supabase.from('customers').upsert({
+          safeSb(supabase.from('customers').upsert({
             id: item.id,
             name: item.name,
             phone: item.phone,
@@ -1111,14 +1129,14 @@ export function StoreProvider({ children }) {
             points: item.points || 0,
             role: item.role || 'customer',
             needs_password_change: Boolean(item.needsPasswordChange),
-          }).catch(console.error)
+          }))
         }
       }
     },
     remove: (id) => {
       patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
       if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers'].includes(key)) {
-        supabase.from(key).delete().eq('id', id).catch(console.error)
+        safeSb(supabase.from(key).delete().eq('id', id))
       }
     },
     adjustStock: (id, delta) => {
@@ -1126,7 +1144,7 @@ export function StoreProvider({ children }) {
         const item = d[key].find((x) => x.id === id)
         const newStock = Math.max(0, Math.round(((Number(item?.stock) || 0) + delta) * 100) / 100)
         if (isSupabaseConfigured && ['products', 'ingredients'].includes(key)) {
-          supabase.from(key).update({ stock: newStock }).eq('id', id).catch(console.error)
+          safeSb(supabase.from(key).update({ stock: newStock }).eq('id', id))
         }
         return {
           [key]: d[key].map((x) => (x.id === id ? { ...x, stock: newStock } : x)),
@@ -1145,74 +1163,98 @@ export function StoreProvider({ children }) {
     reservations: crud('reservations'),
   }), []) // eslint-disable-line
 
-  const saveSettings = (s) => {
+  const saveSettings = async (s) => {
     patch((d) => ({ settings: { ...d.settings, ...s } }))
-    if (isSupabaseConfigured) {
-      supabase.from('settings').upsert({
-        id: 'default',
-        name: s.name,
-        whatsapp: s.whatsapp,
-        hours: s.hours,
-        points_per_riyal: s.pointsPerRiyal,
-        redeem_points: s.redeemPoints,
-        redeem_value: s.redeemValue,
-      }).catch(console.error)
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { error } = await supabase.from('settings').upsert({
+          id: 'default',
+          name: s.name,
+          whatsapp: s.whatsapp,
+          hours: s.hours,
+          points_per_riyal: s.pointsPerRiyal,
+          redeem_points: s.redeemPoints,
+          redeem_value: s.redeemValue,
+        })
+        if (error) console.error('Error saving settings to Supabase:', error)
+      } catch (err) {
+        console.error('Exception saving settings to Supabase:', err)
+      }
     }
   }
 
-  const syncDeliveryConfigToSupabase = (zones, dSettings) => {
-    if (!isSupabaseConfigured) return
+  const syncDeliveryConfigToSupabase = async (zones, dSettings) => {
+    if (!isSupabaseConfigured || !supabase) return
     try {
       const payload = JSON.stringify({
         zones,
         deliverySettings: dSettings,
         updatedAt: Date.now(),
       })
-      supabase.from('settings').upsert({
+      const { error } = await supabase.from('settings').upsert({
         id: 'delivery_config',
         name: 'delivery_config',
         tagline: payload,
-      }).catch(console.error)
+      })
+      if (error) {
+        console.error('Failed to sync delivery config to Supabase:', error)
+      }
     } catch (e) {
       console.error('Failed to sync delivery config to Supabase:', e)
     }
   }
 
-  const saveDeliveryZones = (zones) => {
-    patch((d) => {
-      syncDeliveryConfigToSupabase(zones, d.deliverySettings)
-      return { deliveryZones: zones }
-    })
+  const refreshDeliveryConfig = async () => {
+    if (!isSupabaseConfigured || !supabase) return
+    try {
+      const { data, error } = await supabase.from('settings').select('*').eq('id', 'delivery_config')
+      if (error || !data || data.length === 0) return
+      const row = data[0]
+      if (row.tagline) {
+        const config = JSON.parse(row.tagline)
+        setDb((prev) => ({
+          ...prev,
+          deliveryZones: Array.isArray(config.zones) ? config.zones : prev.deliveryZones,
+          deliverySettings: config.deliverySettings ? { ...prev.deliverySettings, ...config.deliverySettings } : prev.deliverySettings,
+        }))
+      }
+    } catch (e) {
+      console.error('Failed to refresh delivery config:', e)
+    }
+  }
+
+  const saveDeliveryZones = async (zones) => {
+    const currentSettings = db.deliverySettings || {}
+    patch(() => ({ deliveryZones: zones }))
+    await syncDeliveryConfigToSupabase(zones, currentSettings)
     notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح 🗺️')
   }
 
-  const saveDeliveryZone = (zone) => {
-    patch((d) => {
-      const current = Array.isArray(d.deliveryZones) ? d.deliveryZones : []
-      const idx = current.findIndex((x) => x.id === zone.id)
-      const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
-      syncDeliveryConfigToSupabase(updated, d.deliverySettings)
-      return { deliveryZones: updated }
-    })
+  const saveDeliveryZone = async (zone) => {
+    const current = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
+    const idx = current.findIndex((x) => x.id === zone.id)
+    const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
+    const currentSettings = db.deliverySettings || {}
+    patch(() => ({ deliveryZones: updated }))
+    await syncDeliveryConfigToSupabase(updated, currentSettings)
     notify(`تم حفظ نطاق: ${zone.name} بنجاح 📍`)
   }
 
-  const deleteDeliveryZone = (id) => {
-    patch((d) => {
-      const updated = (Array.isArray(d.deliveryZones) ? d.deliveryZones : []).filter((x) => x.id !== id)
-      syncDeliveryConfigToSupabase(updated, d.deliverySettings)
-      return { deliveryZones: updated }
-    })
+  const deleteDeliveryZone = async (id) => {
+    const current = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
+    const updated = current.filter((x) => x.id !== id)
+    const currentSettings = db.deliverySettings || {}
+    patch(() => ({ deliveryZones: updated }))
+    await syncDeliveryConfigToSupabase(updated, currentSettings)
     notify('تم حذف نطاق التوصيل بنجاح')
   }
 
-  const saveDeliverySettings = (newSettings) => {
-    patch((d) => {
-      const updated = { ...(d.deliverySettings || {}), ...newSettings }
-      syncDeliveryConfigToSupabase(d.deliveryZones || [], updated)
-      return { deliverySettings: updated }
-    })
-    notify('تم حفظ إعدادات التوصيل الجغرافي بنجاح')
+  const saveDeliverySettings = async (newSettings) => {
+    const updated = { ...(db.deliverySettings || {}), ...newSettings }
+    const currentZones = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
+    patch(() => ({ deliverySettings: updated }))
+    await syncDeliveryConfigToSupabase(currentZones, updated)
+    notify('تم حفظ وتثبيت موقع الفرع وإعدادات التوصيل بنجاح ☕📍')
   }
 
   const resetAll = () => {
@@ -1227,7 +1269,7 @@ export function StoreProvider({ children }) {
     addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, applyCoupon, placeOrder, whatsappLink, reservationLink,
     setOrderStatus, addReservation, api, saveSettings, resetAll, notify,
     getProductAvailability, produceProductBatch, consumeIngredientsDirectly,
-    saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings,
+    saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

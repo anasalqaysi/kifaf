@@ -389,7 +389,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
 function CartDrawer() {
   const s = useStore()
   const nav = useNavigate()
-  const { db, user, cartLines, cartSubtotal, setQty, setCartOpen } = s
+  const { db, user, cartLines, cartSubtotal, setQty, setCartOpen, refreshDeliveryConfig } = s
   const name = user?.name || ''
   const phone = user?.phone || ''
   const [type, setType] = useState('pickup')
@@ -400,6 +400,13 @@ function CartDrawer() {
   const [usePts, setUsePts] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+
+  // جلب أحدث نطاقات وإعدادات التوصيل وموقع الفرع مباشرة من السيرفر
+  useEffect(() => {
+    if (typeof refreshDeliveryConfig === 'function') {
+      refreshDeliveryConfig()
+    }
+  }, [type]) // eslint-disable-line
 
   // بيانات الموقع ونطاق التوصيل الجغرافي
   const [address, setAddress] = useState('')
