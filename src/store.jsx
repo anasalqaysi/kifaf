@@ -363,6 +363,13 @@ export function StoreProvider({ children }) {
     setTimeout(() => setToast(null), 2800)
   }, [])
 
+  const user = db.customers.find((c) => c.id === sessionId) || null
+  const isAdmin = user?.role === 'admin'
+  const userRef = useRef(user)
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
+
   const patch = useCallback((fn) => setDb((d) => ({ ...d, ...fn(d) })), [])
 
   // حفظ محلي فوري عند أي تغيير
@@ -393,10 +400,6 @@ export function StoreProvider({ children }) {
   const lastOrderCountRef = useRef(0)
   const pendingStatusUpdatesRef = useRef({})
   const liveChannelRef = useRef(null)
-  const userRef = useRef(user)
-  useEffect(() => {
-    userRef.current = user
-  }, [user])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -663,9 +666,6 @@ export function StoreProvider({ children }) {
       supabase.removeChannel(channel)
     }
   }, [notify])
-
-  const user = db.customers.find((c) => c.id === sessionId) || null
-  const isAdmin = user?.role === 'admin'
 
   // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام
   const getProductAvailability = useCallback((p) => {
