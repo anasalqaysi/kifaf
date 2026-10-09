@@ -28,14 +28,14 @@ test('calculateDistanceKm calculates approximate distance correctly', () => {
 })
 
 test('findMatchingZone picks the cheapest matching zone when points overlap', () => {
-  const insideNearZone = { lat: 24.780, lng: 46.650 }
+  const insideNearZone = { lat: 16.955, lng: 42.545 }
   const matched = findMatchingZone(insideNearZone, DEFAULT_DELIVERY_ZONES)
   assert.ok(matched)
   assert.equal(matched.price, 10)
 })
 
 test('evaluateDeliveryForLocation returns unsupported when outside zones and outside not allowed', () => {
-  const farAway = { lat: 24.500, lng: 46.400 } // Far south Riyadh
+  const farAway = { lat: 16.500, lng: 42.000 } // Far outside Jazan
   const res = evaluateDeliveryForLocation(farAway, DEFAULT_DELIVERY_ZONES, { allowOutsideDelivery: false })
   assert.equal(res.isCovered, false)
   assert.equal(res.fee, null)
@@ -43,7 +43,7 @@ test('evaluateDeliveryForLocation returns unsupported when outside zones and out
 })
 
 test('evaluateDeliveryForLocation allows fallback fee if outside delivery is enabled', () => {
-  const farAway = { lat: 24.500, lng: 46.400 }
+  const farAway = { lat: 16.500, lng: 42.000 }
   const res = evaluateDeliveryForLocation(farAway, DEFAULT_DELIVERY_ZONES, {
     allowOutsideDelivery: true,
     outsideDeliveryFee: 30,

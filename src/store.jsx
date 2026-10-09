@@ -347,7 +347,7 @@ export function StoreProvider({ children }) {
           supabase.from('ingredients').select('*'),
           supabase.from('customers').select('*'),
           supabase.from('coupons').select('*'),
-          supabase.from('settings').select('*').limit(1),
+          supabase.from('settings').select('*'),
         ])
 
         if (!isMounted) return
@@ -379,8 +379,26 @@ export function StoreProvider({ children }) {
           if (couponsRes.data && couponsRes.data.length > 0 && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
           }
-          if (settingsRes.data && settingsRes.data[0] && !settingsRes.error) {
-            next.settings = { ...prev.settings, ...mapDbSettings(settingsRes.data[0]) }
+          if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
+            const defaultRow = settingsRes.data.find((r) => r.id === 'default') || settingsRes.data[0]
+            if (defaultRow) {
+              next.settings = { ...prev.settings, ...mapDbSettings(defaultRow) }
+            }
+
+            const deliveryRow = settingsRes.data.find((r) => r.id === 'delivery_config')
+            if (deliveryRow && deliveryRow.tagline) {
+              try {
+                const config = JSON.parse(deliveryRow.tagline)
+                if (config.zones && Array.isArray(config.zones)) {
+                  next.deliveryZones = config.zones
+                }
+                if (config.deliverySettings) {
+                  next.deliverySettings = { ...prev.deliverySettings, ...config.deliverySettings }
+                }
+              } catch (e) {
+                console.error('Error parsing delivery config from Supabase:', e)
+              }
+            }
           }
 
           return next
@@ -421,6 +439,21 @@ export function StoreProvider({ children }) {
             ...prev,
             orders: prev.orders.filter((x) => x.id !== String(payload.old.id)),
           }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
+        if (!isMounted) return
+        if (payload.new?.id === 'delivery_config' && payload.new?.tagline) {
+          try {
+            const config = JSON.parse(payload.new.tagline)
+            setDb((prev) => ({
+              ...prev,
+              deliveryZones: Array.isArray(config.zones) ? config.zones : prev.deliveryZones,
+              deliverySettings: config.deliverySettings ? { ...prev.deliverySettings, ...config.deliverySettings } : prev.deliverySettings,
+            }))
+          } catch (e) {
+            console.error('Error handling realtime delivery config:', e)
+          }
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, (payload) => {
@@ -1120,8 +1153,29 @@ export function StoreProvider({ children }) {
     }
   }
 
+  const syncDeliveryConfigToSupabase = (zones, dSettings) => {
+    if (!isSupabaseConfigured) return
+    try {
+      const payload = JSON.stringify({
+        zones,
+        deliverySettings: dSettings,
+        updatedAt: Date.now(),
+      })
+      supabase.from('settings').upsert({
+        id: 'delivery_config',
+        name: 'delivery_config',
+        tagline: payload,
+      }).catch(console.error)
+    } catch (e) {
+      console.error('Failed to sync delivery config to Supabase:', e)
+    }
+  }
+
   const saveDeliveryZones = (zones) => {
-    patch(() => ({ deliveryZones: zones }))
+    patch((d) => {
+      syncDeliveryConfigToSupabase(zones, d.deliverySettings)
+      return { deliveryZones: zones }
+    })
     notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح 🗺️')
   }
 
@@ -1130,22 +1184,27 @@ export function StoreProvider({ children }) {
       const current = Array.isArray(d.deliveryZones) ? d.deliveryZones : []
       const idx = current.findIndex((x) => x.id === zone.id)
       const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
+      syncDeliveryConfigToSupabase(updated, d.deliverySettings)
       return { deliveryZones: updated }
     })
     notify(`تم حفظ نطاق: ${zone.name} بنجاح 📍`)
   }
 
   const deleteDeliveryZone = (id) => {
-    patch((d) => ({
-      deliveryZones: (Array.isArray(d.deliveryZones) ? d.deliveryZones : []).filter((x) => x.id !== id),
-    }))
+    patch((d) => {
+      const updated = (Array.isArray(d.deliveryZones) ? d.deliveryZones : []).filter((x) => x.id !== id)
+      syncDeliveryConfigToSupabase(updated, d.deliverySettings)
+      return { deliveryZones: updated }
+    })
     notify('تم حذف نطاق التوصيل بنجاح')
   }
 
-  const saveDeliverySettings = (settings) => {
-    patch((d) => ({
-      deliverySettings: { ...(d.deliverySettings || {}), ...settings },
-    }))
+  const saveDeliverySettings = (newSettings) => {
+    patch((d) => {
+      const updated = { ...(d.deliverySettings || {}), ...newSettings }
+      syncDeliveryConfigToSupabase(d.deliveryZones || [], updated)
+      return { deliverySettings: updated }
+    })
     notify('تم حفظ إعدادات التوصيل الجغرافي بنجاح')
   }
 
