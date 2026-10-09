@@ -2,15 +2,6 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
-import {
-  getCustomerNotifSettings,
-  saveCustomerNotifSettings,
-  isNotificationSupported,
-  getNotificationPermission,
-  requestCustomerNotificationPermission,
-  sendCustomerNotification,
-} from './notifications.js'
-import { playCustomerChime } from './audio.js'
 import { isSupabaseConfigured } from './supabase.js'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 
@@ -93,244 +84,8 @@ export function Reserve() {
   )
 }
 
-/* ---------------- قسم تفضيلات وإعدادات الإشعارات للعميل ---------------- */
-export function CustomerNotificationPreferences() {
-  const { notify } = useStore()
-  const [settings, setSettings] = useState(getCustomerNotifSettings)
-  const [permission, setPermission] = useState(getNotificationPermission)
 
-  const handleToggleEnabled = async (val) => {
-    const updated = { ...settings, enabled: val }
-    setSettings(updated)
-    saveCustomerNotifSettings(updated)
 
-    if (val) {
-      if (isNotificationSupported() && permission === 'default') {
-        const p = await requestCustomerNotificationPermission()
-        setPermission(p)
-      }
-      sendCustomerNotification({
-        title: 'كفاف | تم تفعيل الإشعارات 🔔',
-        body: 'سنقوم بتنبيهك فوراً بصوت وإشعار عند تحديث وتجهيز طلباتك.',
-      })
-      notify('تم تفعيل إشعارات الطلب بنجاح 🔔')
-    } else {
-      notify('تم إلغاء تفعيل الإشعارات 🔕')
-    }
-  }
-
-  const handleToggleSound = (val) => {
-    const updated = { ...settings, sound: val }
-    setSettings(updated)
-    saveCustomerNotifSettings(updated)
-    if (val) {
-      playCustomerChime()
-      notify('تم تفعيل صوت التنبيه 🔊')
-    } else {
-      notify('تم كتم صوت التنبيه 🔇')
-    }
-  }
-
-  return (
-    <section className="account-notif-section" aria-labelledby="notif-title">
-      <div className="account-section-heading">
-        <div>
-          <h2 id="notif-title">إعدادات الإشعارات والتنبيهات 🔔</h2>
-          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>
-            تحكّم في استلام تنبيهات جاهزية طلباتك على جهازك، مع إمكانية الإلغاء في أي وقت.
-          </p>
-        </div>
-      </div>
-
-      <div className="notif-cards-list">
-        <div className="notif-setting-row">
-          <div>
-            <strong>تنبيهات حالة الطلب</strong>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              إرسال إشعار فوري عند بدء التحضير وعندما تصبح قهوتك جاهزة للاستلام
-            </div>
-          </div>
-          <button
-            type="button"
-            className={`switch ${settings.enabled ? 'on' : ''}`}
-            onClick={() => handleToggleEnabled(!settings.enabled)}
-            role="switch"
-            aria-checked={settings.enabled}
-          />
-        </div>
-
-        <div className="notif-setting-row">
-          <div>
-            <strong>صوت التنبيه</strong>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              تشغيل نغمة لطيفة ومريحة عند اكتمال تجهيز طلبك
-            </div>
-          </div>
-          <button
-            type="button"
-            className={`switch ${settings.sound ? 'on' : ''}`}
-            onClick={() => handleToggleSound(!settings.sound)}
-            role="switch"
-            aria-checked={settings.sound}
-            disabled={!settings.enabled}
-          />
-        </div>
-
-        <div className="notif-status-bar">
-          <div className="notif-status-indicator">
-            <span
-              className="notif-status-dot"
-              style={{
-                background: !settings.enabled
-                  ? '#9ca3af'
-                  : permission === 'granted'
-                  ? '#25d366'
-                  : '#f59e0b',
-              }}
-            />
-            <span style={{ fontSize: 13 }}>
-              الحالة:{' '}
-              <b>
-                {!settings.enabled
-                  ? 'الإشعارات متوقفة بناءً على رغبتك'
-                  : permission === 'granted'
-                  ? 'مفعّلة وتعمل بنجاح في جهازك ✓'
-                  : permission === 'denied'
-                  ? 'محظورة من المتصفح (يمكنك السماح بها من قفل الأمان بجانب الرابط)'
-                  : 'جاهزة للعمل'}
-              </b>
-            </span>
-          </div>
-
-          {permission !== 'granted' && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-gold btn-sm"
-                onClick={async () => {
-                  const p = await requestCustomerNotificationPermission()
-                  setPermission(p)
-                  if (p === 'granted') {
-                    notify('تم تفعيل التنبيهات بنجاح 🔔')
-                  }
-                }}
-              >
-                🔔 تفعيل التنبيهات على هذا الجهاز
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-export function CustomerNotificationsInbox() {
-  const { db, user } = useStore()
-  if (!user) return null
-
-  const myNotifs = (db.notifications || []).filter((n) => {
-    if (n.targetType === 'all') return true
-    if (n.customerId && user.id && String(n.customerId) === String(user.id)) return true
-    if (n.customerPhone && user.phone) {
-      const cleanA = String(n.customerPhone).replace(/\D/g, '')
-      const cleanB = String(user.phone).replace(/\D/g, '')
-      if (cleanA.endsWith(cleanB) || cleanB.endsWith(cleanA)) return true
-    }
-    return false
-  })
-
-  return (
-    <section className="account-orders" aria-labelledby="inbox-title" style={{ marginTop: 16 }}>
-      <div className="account-section-heading">
-        <div>
-          <h2 id="inbox-title">صندوق الرسائل والتنبيهات 📬</h2>
-          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
-            رسائل كفاف الموجهة لك شخصياً والإعلانات العامة
-          </p>
-        </div>
-        <span style={{ background: 'var(--bg-2)', padding: '3px 12px', borderRadius: 12, fontSize: 12, color: 'var(--gold-2)', fontWeight: 600 }}>
-          {myNotifs.length} {myNotifs.length === 1 ? 'رسالة' : 'رسائل'}
-        </span>
-      </div>
-
-      {myNotifs.length === 0 ? (
-        <div className="empty" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
-          لا توجد رسائل أو تنبيهات واردة حالياً. ستظهر هنا أي رسائل وإشعارات خاصة يرسلها لك مقهى كفاف ☕
-        </div>
-      ) : (
-        <ul className="customer-inbox-list" style={{ listStyle: 'none', padding: 0, margin: '14px 0 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {myNotifs.map((n) => {
-            const isDirect = n.targetType !== 'all'
-            const dateStr = n.createdAt
-              ? new Date(n.createdAt).toLocaleDateString('ar-SA', {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : ''
-
-            return (
-              <li
-                key={n.id}
-                className="customer-inbox-item"
-                style={{
-                  background: isDirect ? 'linear-gradient(135deg, rgba(214,167,106,0.08) 0%, rgba(20,18,17,0.85) 100%)' : 'var(--bg-2)',
-                  border: isDirect ? '1px solid rgba(214,167,106,0.3)' : '1px solid var(--line)',
-                  borderRadius: 14,
-                  padding: '14px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        padding: '2px 8px',
-                        borderRadius: 20,
-                        fontWeight: 600,
-                        background: isDirect ? 'rgba(214,167,106,0.18)' : 'rgba(255,255,255,0.08)',
-                        color: isDirect ? 'var(--gold-2)' : 'var(--cream)',
-                      }}
-                    >
-                      {isDirect ? '🌟 إشعار خاص لك' : '📢 إشعار عام للكل'}
-                    </span>
-                    <strong style={{ fontSize: 14, color: 'var(--cream)' }}>{n.title}</strong>
-                  </div>
-                  {dateStr && (
-                    <span style={{ fontSize: 11.5, color: 'var(--muted)' }} dir="rtl">
-                      {dateStr}
-                    </span>
-                  )}
-                </div>
-
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--cream)', opacity: 0.9, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                  {n.body}
-                </p>
-
-                {n.url && (
-                  <div style={{ marginTop: 2, display: 'flex', justifyContent: 'flex-start' }}>
-                    <Link
-                      to={n.url}
-                      className="btn btn-ghost btn-sm"
-                      style={{ fontSize: 12, padding: '4px 10px', height: 'auto', color: 'var(--gold-2)' }}
-                    >
-                      🔗 الانتقال إلى الرابط المرفق
-                    </Link>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
-}
 
 function CustomerOrderCard({ o, whatsappNumber }) {
   const { db } = useStore()
@@ -606,39 +361,49 @@ export function Account() {
   const [passSuccess, setPassSuccess] = useState('')
   const [passLoading, setPassLoading] = useState(false)
 
-  const handleUpdatePassword = (e) => {
+  const handleUpdatePassword = async (e) => {
     e.preventDefault()
     setPassErr('')
     setPassSuccess('')
-    if (!passData.current) {
+    const curP = String(passData.current || '').trim()
+    const nextP = String(passData.next || '').trim()
+    const confP = String(passData.confirm || '').trim()
+
+    if (!curP) {
       setPassErr('يرجى إدخال كلمة المرور الحالية')
       return
     }
-    if (!passData.next || passData.next.length < 4) {
+    if (!nextP || nextP.length < 4) {
       setPassErr('كلمة المرور الجديدة يجب ألا تقل عن 4 خانات')
       return
     }
-    if (passData.next !== passData.confirm) {
+    if (nextP !== confP) {
       setPassErr('كلمتا المرور غير متطابقتين')
       return
     }
     setPassLoading(true)
-    const errorMsg = updateCustomerPassword({
-      customerId: user.id,
-      currentPass: passData.current,
-      newPass: passData.next,
-      isForced: false,
-    })
-    setPassLoading(false)
-    if (errorMsg) {
-      setPassErr(errorMsg)
-    } else {
-      setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك ✓')
-      setPassData({ current: '', next: '', confirm: '' })
-      setTimeout(() => {
-        setShowPassModal(false)
-        setPassSuccess('')
-      }, 2200)
+    try {
+      const errorMsg = updateCustomerPassword({
+        customerId: user?.id,
+        currentPass: curP,
+        newPass: nextP,
+        isForced: false,
+      })
+      if (errorMsg) {
+        setPassErr(errorMsg)
+      } else {
+        setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك ✓')
+        setPassData({ current: '', next: '', confirm: '' })
+        setTimeout(() => {
+          setShowPassModal(false)
+          setPassSuccess('')
+        }, 1800)
+      }
+    } catch (err) {
+      console.error('Password update error:', err)
+      setPassErr('حدث خطأ أثناء تحديث كلمة المرور، يرجى المحاولة مرة أخرى')
+    } finally {
+      setPassLoading(false)
     }
   }
 
@@ -884,11 +649,7 @@ export function Account() {
           <Link to="/" className="account-order-now">اطلب الآن</Link>
         </section>
 
-        {/* صندوق رسائل وتنبيهات كفاف الموجهة للعميل أو العامة */}
-        <CustomerNotificationsInbox />
 
-        {/* قسم تفضيلات وإلغاء الإشعارات للعميل */}
-        <CustomerNotificationPreferences />
 
         {/* قسم أمان الحساب وتغيير كلمة المرور */}
         <section className="account-orders" style={{ marginTop: 16 }}>

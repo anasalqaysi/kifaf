@@ -752,8 +752,8 @@ export function StoreProvider({ children }) {
     notify('مرحباً بك! حصلت على 20 نقطة ترحيبية')
 
     // حفظ العميل في Supabase
-    if (isSupabaseConfigured) {
-      supabase.from('customers').upsert({
+    if (isSupabaseConfigured && supabase) {
+      safeSb(supabase.from('customers').upsert({
         id: c.id,
         name: c.name,
         phone: c.phone,
@@ -761,7 +761,7 @@ export function StoreProvider({ children }) {
         points: c.points,
         role: c.role,
         needs_password_change: false,
-      }).catch(console.error)
+      }))
     }
 
     return null
@@ -821,53 +821,68 @@ export function StoreProvider({ children }) {
   }
 
   const updateCustomerPassword = ({ customerId, currentPass, newPass, isForced = false }) => {
-    const cust = db.customers.find((c) => c.id === customerId)
-    if (!cust) return 'المستخدم غير موجود'
-    if (!isForced && (!currentPass || String(cust.pass) !== String(currentPass))) {
-      return 'كلمة المرور الحالية غير صحيحة'
-    }
-    if (!newPass || String(newPass).length < 4) {
-      return 'كلمة المرور الجديدة يجب ألا تقل عن 4 خانات'
-    }
-    if (!isForced && String(cust.pass) === String(newPass)) {
-      return 'كلمة المرور الجديدة يجب أن تكون مختلفة عن الحالية'
-    }
-    patch((d) => ({
-      customers: d.customers.map((c) =>
-        c.id === customerId ? { ...c, pass: String(newPass), needsPasswordChange: false } : c
-      ),
-    }))
+    try {
+      const cust = db.customers.find((c) => c.id === customerId)
+      if (!cust) return 'المستخدم غير موجود'
+      const curP = String(currentPass || '').trim()
+      const newP = String(newPass || '').trim()
+      const custP = String(cust.pass || '').trim()
 
-    if (isSupabaseConfigured) {
-      supabase.from('customers').update({
-        password_hash: String(newPass),
-        needs_password_change: false,
-      }).eq('id', customerId).catch(console.error)
-    }
+      if (!isForced && (!curP || custP !== curP)) {
+        return 'كلمة المرور الحالية غير صحيحة'
+      }
+      if (!newP || newP.length < 4) {
+        return 'كلمة المرور الجديدة يجب ألا تقل عن 4 خانات'
+      }
+      if (!isForced && custP === newP) {
+        return 'كلمة المرور الجديدة يجب أن تكون مختلفة عن الحالية'
+      }
+      patch((d) => ({
+        customers: d.customers.map((c) =>
+          c.id === customerId ? { ...c, pass: newP, needsPasswordChange: false } : c
+        ),
+      }))
 
-    notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح ✓')
-    return null
+      if (isSupabaseConfigured && supabase) {
+        safeSb(supabase.from('customers').update({
+          password_hash: newP,
+          needs_password_change: false,
+        }).eq('id', customerId))
+      }
+
+      notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح ✓')
+      return null
+    } catch (err) {
+      console.error('[updateCustomerPassword error]', err)
+      return 'حدث خطأ أثناء حفظ كلمة المرور'
+    }
   }
 
   const resetPassword = ({ phone, pass }) => {
-    const cleanPhone = formatSaudiPhone(phone)
-    const custIndex = db.customers.findIndex((x) => x.phone === cleanPhone)
-    if (custIndex === -1) return 'رقم الجوال غير مسجل لدينا'
-    if (!pass || String(pass).length < 4) return 'كلمة المرور يجب ألا تقل عن 4 خانات'
+    try {
+      const cleanPhone = formatSaudiPhone(phone)
+      const custIndex = db.customers.findIndex((x) => x.phone === cleanPhone)
+      if (custIndex === -1) return 'رقم الجوال غير مسجل لدينا'
+      const p = String(pass || '').trim()
+      if (!p || p.length < 4) return 'كلمة المرور يجب ألا تقل عن 4 خانات'
 
-    patch((d) => ({
-      customers: d.customers.map((c, i) => i === custIndex ? { ...c, pass: String(pass), needsPasswordChange: true } : c),
-    }))
+      patch((d) => ({
+        customers: d.customers.map((c, i) => i === custIndex ? { ...c, pass: p, needsPasswordChange: true } : c),
+      }))
 
-    if (isSupabaseConfigured) {
-      supabase.from('customers').update({
-        password_hash: String(pass),
-        needs_password_change: true,
-      }).eq('phone', cleanPhone).catch(console.error)
+      if (isSupabaseConfigured && supabase) {
+        safeSb(supabase.from('customers').update({
+          password_hash: p,
+          needs_password_change: true,
+        }).eq('phone', cleanPhone))
+      }
+
+      notify('تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول')
+      return null
+    } catch (err) {
+      console.error('[resetPassword error]', err)
+      return 'حدث خطأ أثناء إعادة تعيين كلمة المرور'
     }
-
-    notify('تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول')
-    return null
   }
 
   // ---------- Coupons ----------
@@ -1053,8 +1068,8 @@ export function StoreProvider({ children }) {
       patch((d) => ({
         products: d.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x)),
       }))
-      if (isSupabaseConfigured) {
-        supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId).catch(console.error)
+      if (isSupabaseConfigured && supabase) {
+        safeSb(supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId))
       }
       notify(`تمت إضافة ${quantity} قطعة إلى مخزون ${p.name}`)
       return { success: true }
@@ -1189,8 +1204,8 @@ export function StoreProvider({ children }) {
   const addReservation = (r) => {
     const res = { ...r, id: uid(), status: 'بانتظار التأكيد', createdAt: Date.now() }
     patch((d) => ({ reservations: [res, ...d.reservations] }))
-    if (isSupabaseConfigured) {
-      supabase.from('reservations').insert({
+    if (isSupabaseConfigured && supabase) {
+      safeSb(supabase.from('reservations').insert({
         id: res.id,
         name: res.name,
         phone: res.phone,
@@ -1199,7 +1214,7 @@ export function StoreProvider({ children }) {
         guests: res.guests || 2,
         notes: res.notes || '',
         status: res.status,
-      }).catch(console.error)
+      }))
     }
     return res
   }

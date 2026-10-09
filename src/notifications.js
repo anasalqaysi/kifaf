@@ -279,7 +279,7 @@ export function getOrderStatusNotification(order, status) {
 }
 
 /**
- * إرسال إشعار للعميل (محلي + Push عبر OneSignal إذا لزم الأمر)
+ * إرسال إشعار للعميل (يظهر فقط في شريط التنبيهات المنزلق أعلى الشاشة + نغمة لطيفة)
  */
 export async function sendCustomerNotification({
   title,
@@ -291,16 +291,13 @@ export async function sendCustomerNotification({
   push = false,
   order = null,
 }) {
-  const prefs = getCustomerNotifSettings()
-  if (!prefs.enabled) return { delivered: false, reason: 'disabled_by_user' }
-
-  // تشغيل نغمة لطيفة إذا كان الصوت مفعلاً
-  if (prefs.sound) {
+  // تشغيل نغمة لطيفة
+  try {
     unlockAudio()
     playCustomerChime()
-  }
+  } catch {}
 
-  // إرسال حدث مرئي فوري داخل الموقع لعرض إشعار كفاف العلوي الفخم على الشاشة
+  // إرسال حدث مرئي فوري داخل الموقع لعرض شريط إشعار كفاف العلوي الفخم على الشاشة
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent('kifaf:notification', {
@@ -309,7 +306,6 @@ export async function sendCustomerNotification({
     )
   }
 
-  // الإشعار الداخلي الفاخر داخل الموقع + الصوت (بدون إشعارات منبثقة مزعجة من المتصفح أو كروم)
   return { delivered: true, native: false, inApp: true }
 }
 

@@ -1407,25 +1407,26 @@ function Customers() {
 
   const handleSavePassword = (sendWa = false) => {
     if (!resetCust) return
-    if (!newPass || String(newPass).length < 4) {
-      alert('كلمة المرور يجب ألا تقل عن 4 خانات')
+    const p = String(newPass || '').trim()
+    if (!p || p.length < 4) {
+      alert('كلمة المرور المؤقتة يجب ألا تقل عن 4 خانات')
       return
     }
     // يتم حفظ كلمة المرور مع وسم needsPasswordChange ليجبر العميل على تغييرها فور الدخول
-    api.customers.save({ ...resetCust, pass: String(newPass), needsPasswordChange: true })
-    notify(`تم حفظ كلمة المرور المؤقتة للعميل (${resetCust.name}) بنجاح ✓`)
+    api.customers.save({ ...resetCust, pass: p, needsPasswordChange: true })
+    notify(`تم إنشاء كلمة المرور المؤقتة للعميل (${resetCust.name}) بنجاح ✓`)
 
     if (sendWa) {
       const cleanPhone = resetCust.phone.replace(/^0/, '966')
       const origin = window.location.origin
       const msg = [
         `أهلاً بك عميلنا العزيز ${resetCust.name} في مقهى كفاف ☕`,
-        'تمت إعادة تعيين كلمة مرور مؤقتة لحسابك بناءً على طلبك.',
+        'تم إنشاء كلمة مرور مؤقتة لحسابك لمساعدتك في تسجيل الدخول.',
         '',
         `📱 رقم الجوال: ${resetCust.phone}`,
-        `🔑 كلمة المرور المؤقتة: ${newPass}`,
+        `🔑 كلمة المرور المؤقتة: ${p}`,
         '',
-        '🔒 لحماية خصوصيتك وأمان حسابك، سيطلب منك النظام فور تسجيل الدخول تعيين كلمة مرور جديدة خاصة بك.',
+        '🔒 لحماية خصوصيتك التامة، سيطلب منك النظام فور تسجيل الدخول تعيين كلمة مرور جديدة وسرية خاصة بك لن تظهر لأحد.',
         '',
         `رابط الدخول السريع: ${origin}/account`,
       ].join('\n')
@@ -1457,7 +1458,7 @@ function Customers() {
               <th>الطلبات</th>
               <th>الإنفاق</th>
               <th>النقاط</th>
-              <th>كلمة المرور الحالية</th>
+              <th>أمان الحساب والخصوصية</th>
               <th>إجراءات الحساب والإشعارات</th>
               <th>تعديل النقاط / حذف</th>
             </tr>
@@ -1471,9 +1472,17 @@ function Customers() {
                 <td>{money(spent(c.id))}</td>
                 <td><b style={{ color: 'var(--gold-2)' }}>{c.points}</b></td>
                 <td>
-                  <span style={{ fontFamily: 'monospace', fontSize: 13, background: 'var(--bg-2)', padding: '2px 8px', borderRadius: 6 }}>
-                    {c.pass || '••••'}
-                  </span>
+                  {c.needsPasswordChange ? (
+                    <span style={{ fontSize: 12, padding: '4px 9px', borderRadius: 6, background: 'rgba(230, 126, 34, 0.15)', color: '#e67e22', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+                      <span>⏳</span>
+                      <span>مؤقتة (بانتظار التعيين)</span>
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: 12, padding: '4px 9px', borderRadius: 6, background: 'rgba(46, 204, 113, 0.12)', color: '#2ecc71', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+                      <span>🔒</span>
+                      <span>مشفرة وخاصة بالعميل</span>
+                    </span>
+                  )}
                 </td>
                 <td>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1491,9 +1500,9 @@ function Customers() {
                       className="btn btn-sm btn-ghost"
                       style={{ color: 'var(--gold-2)', borderColor: 'var(--gold-2)', gap: 4 }}
                       onClick={() => openResetModal(c)}
-                      title="إعادة تعيين كلمة المرور ومساعدة العميل"
+                      title="إنشاء كلمة مرور مؤقتة لمساعدة العميل في تسجيل الدخول"
                     >
-                      🔑 كلمة المرور
+                      🔑 إنشاء كلمة مؤقتة
                     </button>
                     <a
                       className="btn btn-wa btn-sm"
@@ -1634,18 +1643,19 @@ function Customers() {
       )}
 
       {resetCust && (
-        <Modal title={`مساعدة واستعادة حساب: ${resetCust.name}`} onClose={() => setResetCust(null)}>
+        <Modal title={`إنشاء كلمة مرور مؤقتة للعميل: ${resetCust.name}`} onClose={() => setResetCust(null)}>
           <div className="form">
             <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px solid var(--line)', marginBottom: 12 }}>
               <div style={{ marginBottom: 6 }}><strong>العميل:</strong> {resetCust.name}</div>
               <div style={{ marginBottom: 6 }}><strong>رقم الجوال:</strong> <span dir="ltr">{resetCust.phone}</span></div>
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                كلمة المرور الحالية المسجلة: <code style={{ color: 'var(--gold-2)', fontWeight: 600 }}>{resetCust.pass || 'غير محددة'}</code>
+              <div style={{ fontSize: 13, color: '#2ecc71', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontWeight: 600 }}>
+                <span>🔒</span>
+                <span>كلمة المرور الحالية: سرية ومشفرة للعميل ولا يمكن لأحد الاطلاع عليها</span>
               </div>
             </div>
 
-            <div style={{ background: '#58101a12', border: '1px dashed var(--gold-2)', padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.6, color: 'var(--cream)', marginBottom: 12 }}>
-              🔒 <strong>حماية خصوصية العميل:</strong> كلمة المرور هذه مؤقتة للاستعادة فقط. بمجرد أن يسجل العميل دخوله بها، سيمنعه النظام تلقائياً حتى يضع كلمة المرور السرية الخاصة به، وبذلك لا يعرف كلمة مروره الدائمة أحد.
+            <div style={{ background: 'rgba(214, 167, 106, 0.1)', border: '1px dashed var(--gold-2)', padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.6, color: 'var(--cream)', marginBottom: 12 }}>
+              🔑 <strong>حماية خصوصية العميل:</strong> كمدير للنظام يمكنك فقط إنشاء كلمة مرور مؤقتة لمساعدة العميل على تسجيل الدخول. بمجرد دخوله، سيُطلب منه تعيين كلمة مرور جديدة وسرية خاصة به ولن تظهر هنا أبداً.
             </div>
 
             <Field label="كلمة المرور المؤقتة للعميل">
@@ -1692,7 +1702,7 @@ function Customers() {
                 onClick={() => handleSavePassword(false)}
                 style={{ flex: 1, justifyContent: 'center' }}
               >
-                💾 حفظ كلمة المرور فقط
+                💾 حفظ كلمة المرور المؤقتة
               </button>
               <button
                 type="button"
