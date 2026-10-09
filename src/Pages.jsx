@@ -12,6 +12,7 @@ import {
 } from './notifications.js'
 import { playCustomerChime } from './audio.js'
 import { isSupabaseConfigured } from './supabase.js'
+import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 
 
 export function ProductCard({ p }) {
@@ -228,6 +229,8 @@ export function CustomerNotificationPreferences() {
 }
 
 function CustomerOrderCard({ o, whatsappNumber }) {
+  const { db } = useStore()
+  const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
   const isDelivery = o.type === 'delivery'
   const isCancelled = o.status === 'ملغي'
   const isCompleted = o.status === 'مكتمل'
@@ -406,6 +409,45 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           {o.address && isDelivery && (
             <div style={{ fontSize: 11, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
               📍 {o.address} {o.deliveryZone?.name ? `(${o.deliveryZone.name})` : ''}
+            </div>
+          )}
+          {isDelivery && (o.mapLink || o.deliveryLocation) && (
+            <div style={{ marginTop: 4 }}>
+              <a
+                href={o.mapLink || `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: 11, color: '#1f8a4c', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+              >
+                🗺️ موقع التوصيل على Google Maps ↗
+              </a>
+            </div>
+          )}
+          {!isDelivery && (
+            <div style={{ marginTop: 6, padding: '6px 10px', background: 'rgba(214,167,106,0.1)', borderRadius: 8, border: '1px solid rgba(214,167,106,0.25)' }}>
+              <div style={{ fontSize: 11.5, color: 'var(--gold-2, #d6a76a)', fontWeight: 600 }}>
+                ☕ استلام من الفرع: {branchCoords.name || 'كفاف — فرع جازان'}
+              </div>
+              <a
+                href={`https://maps.google.com/?q=${branchCoords.lat},${branchCoords.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 11,
+                  color: 'var(--cream, #eadbc8)',
+                  marginTop: 4,
+                  textDecoration: 'none',
+                  background: 'rgba(214,167,106,0.2)',
+                  padding: '3px 8px',
+                  borderRadius: 6,
+                  fontWeight: 600,
+                }}
+              >
+                🗺️ فتح موقع الفرع في Google Maps (للاستلام) ↗
+              </a>
             </div>
           )}
         </div>
@@ -833,11 +875,28 @@ export function Account() {
 /* ---------------- صفحة تتبع الطلب المباشرة (Live Order Tracking) ---------------- */
 export function OrderTracking() {
   const { id } = useParams()
-  const { db, notify } = useStore()
+  const { db, user, notify } = useStore()
   const [notifSettings, setNotifSettings] = useState(getCustomerNotifSettings)
   const [permission, setPermission] = useState(getNotificationPermission)
 
   const o = db.orders.find((x) => x.id === id || String(x.no) === id)
+
+  // البحث عن جميع طلبات هذا العميل لتمكينه من التبديل بينها ومتابعتها إذا كان لديه أكثر من طلب
+  let savedLocalOrderIds = []
+  try {
+    savedLocalOrderIds = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+  } catch {}
+
+  const myOrders = db.orders.filter((x) => {
+    if (x.id === o?.id || String(x.no) === id) return true
+    if (user && (x.customerId === user.id || (user.phone && x.phone === user.phone))) return true
+    if (o?.phone && x.phone === o.phone) return true
+    if (savedLocalOrderIds.includes(x.id)) return true
+    return false
+  }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+
+  const myActiveOrders = myOrders.filter((x) => x.status !== 'مكتمل' && x.status !== 'ملغي')
+  const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
 
   const handleToggleTrackingNotifs = async () => {
     const nextState = !notifSettings.enabled
@@ -914,6 +973,42 @@ export function OrderTracking() {
 
   return (
     <div className="container kifaf-page-container order-track-page">
+      {/* شريط التبديل بين طلبات العميل إذا كان لديه أكثر من طلب نشط */}
+      {myOrders.length > 1 && (
+        <div className="multi-order-switcher-box">
+          <div className="multi-order-switcher-header">
+            <div className="multi-order-switcher-title">
+              <span className="live-dot" />
+              <strong>
+                لديك {myOrders.length} طلبات مسجلة
+                {myActiveOrders.length > 1 ? ` (منها ${myActiveOrders.length} قيد المتابعة الحية 🔔)` : ''}:
+              </strong>
+            </div>
+            <Link to="/account" className="multi-order-view-all">
+              عرض جميع الطلبات في حسابي ←
+            </Link>
+          </div>
+          <div className="multi-order-tabs-scroll">
+            {myOrders.slice(0, 8).map((ao) => {
+              const isSelected = ao.id === o.id
+              return (
+                <Link
+                  key={ao.id}
+                  to={`/order/${ao.id}`}
+                  className={`multi-order-tab ${isSelected ? 'active' : ''}`}
+                >
+                  <span className="tab-order-num">طلب #{ao.no}</span>
+                  <span className={`pill s-${ao.status?.split(' ')[0]} tab-order-status`}>
+                    {ao.status}
+                  </span>
+                  {isSelected && <span className="tab-active-indicator">المعروض حالياً ✓</span>}
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* رأس صفحة التتبع */}
       <div className="order-track-header">
         <div className="order-track-title-wrap">
@@ -974,6 +1069,89 @@ export function OrderTracking() {
           </div>
         )}
       </div>
+
+      {/* بطاقة موقع استلام الفرع (إذا كان استلام) أو موقع التوصيل المحدد (إذا كان توصيل) */}
+      {!isCancelled && (
+        o.type === 'pickup' ? (
+          <div className="order-location-showcase-card pickup">
+            <div className="location-showcase-header">
+              <div className="location-showcase-icon">🏪</div>
+              <div>
+                <h3>موقع استلام طلبك من الفرع</h3>
+                <p>تفضل بزيارتنا لاستلام طلبك عندما تصبح الحالة «جاهز للاستلام» ☕</p>
+              </div>
+            </div>
+
+            <div className="location-showcase-body">
+              <div className="location-info-row">
+                <span className="info-label">اسم الفرع:</span>
+                <strong className="info-value">{branchCoords.name || 'كفاف — فرع جازان'}</strong>
+              </div>
+              <div className="location-info-row">
+                <span className="info-label">ساعات العمل:</span>
+                <span className="info-value">{db.settings?.hours || 'يومياً 6:00 ص - 2:00 ص'}</span>
+              </div>
+              {db.settings?.phone && (
+                <div className="location-info-row">
+                  <span className="info-label">هاتف الفرع:</span>
+                  <span className="info-value" dir="ltr">{db.settings.phone}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="location-showcase-footer">
+              <a
+                href={`https://maps.google.com/?q=${branchCoords.lat},${branchCoords.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-gold"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+              >
+                <span>🗺️</span>
+                <span>فتح موقع الفرع في Google Maps (للوصول والاستلام)</span>
+                <span>↗</span>
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="order-location-showcase-card delivery">
+            <div className="location-showcase-header">
+              <div className="location-showcase-icon">🛵</div>
+              <div>
+                <h3>موقع توصيل الطلب</h3>
+                <p>عنوان التوصيل المحدد لكابتن كفاف</p>
+              </div>
+            </div>
+
+            <div className="location-showcase-body">
+              <div className="location-info-row">
+                <span className="info-label">العنوان:</span>
+                <strong className="info-value">{o.address || 'موقع العميل المحدد على الخريطة'}</strong>
+              </div>
+              {o.deliveryZone?.name && (
+                <div className="location-info-row">
+                  <span className="info-label">نطاق التوصيل:</span>
+                  <span className="info-value">{o.deliveryZone.name}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="location-showcase-footer">
+              <a
+                href={o.mapLink || (o.deliveryLocation ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}` : `https://maps.google.com/?q=16.9555,42.5445`)}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-ghost"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+              >
+                <span>🗺️</span>
+                <span>عرض موقع التوصيل في Google Maps</span>
+                <span>↗</span>
+              </a>
+            </div>
+          </div>
+        )
+      )}
 
       {/* بطاقة التحكم في استلام الإشعارات والتنبيهات لهذا الطلب */}
       {!isCancelled && o.status !== 'مكتمل' && (

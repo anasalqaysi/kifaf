@@ -497,6 +497,11 @@ function CartDrawer() {
     try {
       localStorage.setItem('kifaf.last_active_order_id', o.id)
       sessionStorage.setItem('last_active_order_id', o.id)
+      const existing = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+      if (!existing.includes(o.id)) {
+        existing.unshift(o.id)
+        localStorage.setItem('kifaf.customer_order_ids', JSON.stringify(existing.slice(0, 30)))
+      }
     } catch {}
 
     setShowPaymentModal(false)
@@ -556,6 +561,32 @@ function CartDrawer() {
                   </button>
                 ))}
               </div>
+
+              {type === 'pickup' && (
+                <div className="cart-pickup-box" style={{ margin: '8px 0', padding: '12px 14px', borderRadius: 12, background: 'rgba(214,167,106,0.08)', border: '1px solid var(--gold-line)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gold-2)' }}>
+                      <span>☕</span>
+                      <span>موقع استلام طلبك من الفرع</span>
+                    </div>
+                    <a
+                      href={`https://maps.google.com/?q=${db.deliverySettings?.branchCoords?.lat || 16.9555},${db.deliverySettings?.branchCoords?.lng || 42.5445}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-ghost btn-xs"
+                      style={{ padding: '2px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                    >
+                      🗺️ فتح بالخريطة ↗
+                    </a>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--cream)', fontWeight: 600 }}>
+                    {db.deliverySettings?.branchCoords?.name || 'كفاف — فرع جازان'}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+                    تفضل بزيارة الفرع لاستلام طلبك طازجاً فور اكتمال التحضير.
+                  </div>
+                </div>
+              )}
 
               {type === 'delivery' && (
                 <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -714,9 +745,16 @@ export function FloralBackground() {
 }
 
 /* ---------------- شريط تتبع الطلب النشط العائم أسفل الشاشة (Hungerstation Style) ---------------- */
-function FloatingActiveOrderBar({ order }) {
+function FloatingActiveOrderBar({ orders, order: singleOrder }) {
   const nav = useNavigate()
+  const orderList = Array.isArray(orders) && orders.length > 0 ? orders : (singleOrder ? [singleOrder] : [])
+  const [activeTabIdx, setActiveTabIdx] = useState(0)
+
+  const order = orderList[activeTabIdx] || orderList[0]
+  if (!order) return null
+
   const isDelivery = order.type === 'delivery'
+  const hasMultiple = orderList.length > 1
 
   const steps = [
     { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
@@ -746,6 +784,54 @@ function FloatingActiveOrderBar({ order }) {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') nav(`/order/${order.id}`) }}
     >
       <div className="floating-order-content">
+        {/* أزرار التبديل إذا كان للعميل أكثر من طلب نشط في نفس الوقت */}
+        {hasMultiple && (
+          <div
+            className="floating-multi-orders-nav"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 8,
+              borderBottom: '1px solid rgba(214,167,106,0.18)',
+              paddingBottom: 6,
+              overflowX: 'auto',
+            }}
+          >
+            <span style={{ fontSize: 11, color: 'var(--gold-2)', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              🔔 لديك {orderList.length} طلبات نشطة:
+            </span>
+            {orderList.map((o, idx) => {
+              const isSelected = idx === activeTabIdx
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setActiveTabIdx(idx)}
+                  style={{
+                    border: isSelected ? '1px solid var(--gold-2)' : '1px solid var(--line)',
+                    background: isSelected ? 'rgba(214,167,106,0.22)' : 'var(--bg-2)',
+                    color: isSelected ? 'var(--gold-2)' : 'var(--muted)',
+                    borderRadius: 8,
+                    padding: '2px 8px',
+                    fontSize: 11,
+                    fontWeight: isSelected ? 700 : 500,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <span>طلب #{o.no}</span>
+                  <span style={{ fontSize: 10, opacity: 0.85 }}>({o.status})</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         <div className="floating-order-header-row">
           <div className="floating-order-status-badge">
             <span className="live-dot" />
@@ -939,13 +1025,19 @@ export default function Layout() {
 
   const isTrackingPage = location.pathname.startsWith('/order') || location.pathname.startsWith('/track')
 
-  // التحقق من وجود طلب نشط حالياً (لم يكتمل ولم يُلغَ)
-  const activeOrder = !isTrackingPage ? db.orders.find((o) => {
+  // استرجاع كافة الطلبات النشطة للعميل (لم تكتمل ولم تُلغَ)
+  let savedLocalOrderIds = []
+  try {
+    savedLocalOrderIds = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+  } catch {}
+
+  const activeOrders = !isTrackingPage ? db.orders.filter((o) => {
     const isCustomerMatch = user && (o.customerId === user.id || o.phone === user.phone)
     const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
     const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
-    return (isCustomerMatch || isRecentSession || isLocalRecent) && o.status !== 'مكتمل' && o.status !== 'ملغي'
-  }) : null
+    const isSavedLocal = savedLocalOrderIds.includes(o.id)
+    return (isCustomerMatch || isRecentSession || isLocalRecent || isSavedLocal) && o.status !== 'مكتمل' && o.status !== 'ملغي'
+  }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
   return (
     <div className="site-wrapper">
@@ -973,8 +1065,8 @@ export default function Layout() {
         </div>
       </footer>
 
-      {/* شريط تتبع الطلب النشط العائم أسفل الشاشة (زي هنقرستيشن) */}
-      {activeOrder && <FloatingActiveOrderBar order={activeOrder} />}
+      {/* شريط تتبع الطلب النشط العائم أسفل الشاشة (يدعم طلبات متعددة) */}
+      {activeOrders.length > 0 && <FloatingActiveOrderBar orders={activeOrders} />}
 
       <nav className="bottom-nav" aria-label="التنقل السفلي">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>
