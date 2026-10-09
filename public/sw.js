@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-globals */
 // Kifaf Coffee - Web Push & Background Notifications Service Worker
-const SW_VERSION = 'kifaf-sw-v1'
+const SW_VERSION = 'kifaf-sw-v2'
 
 self.addEventListener('install', (event) => {
   // تفعيل ملف الخدمة فوراً دون انتظار إغلاق الصفحات السابقة
@@ -17,8 +17,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'كفاف | تحديث جديد للطلب ☕',
     body: 'هناك تحديث جديد بخصوص طلبك في كفاف.',
-    icon: '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: '/icon-192.png',
+    badge: '/badge-96.png',
     tag: 'kifaf-order-update',
     url: '/',
   }
@@ -34,8 +34,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/favicon.svg',
-    badge: data.badge || '/favicon.svg',
+    icon: data.icon || '/icon-192.png',
+    badge: data.badge || '/badge-96.png',
     tag: data.tag || 'kifaf-notif',
     dir: 'rtl',
     lang: 'ar',

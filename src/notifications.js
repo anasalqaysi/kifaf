@@ -194,8 +194,9 @@ export async function sendOneSignalPush({
     return { success: false, reason: 'missing_keys' }
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const fullUrl = origin && url.startsWith('/') ? `${origin}${url}` : url
+  const logoIconUrl = origin ? `${origin}/icon-256.png` : 'https://kifaf.vercel.app/icon-256.png'
+  const badgeIconUrl = origin ? `${origin}/badge-96.png` : 'https://kifaf.vercel.app/badge-96.png'
+  const coffeeImageUrl = origin ? `${origin}/img/v60.jpg` : 'https://kifaf.vercel.app/img/v60.jpg'
 
   const payload = {
     app_id: ONESIGNAL_APP_ID,
@@ -203,9 +204,10 @@ export async function sendOneSignalPush({
     contents: { en: body, ar: body },
     url: fullUrl,
     priority: 10,
-    chrome_web_icon: origin ? `${origin}/img/hero.jpg` : 'https://kifaf.vercel.app/img/hero.jpg',
-    chrome_web_image: origin ? `${origin}/img/v60.jpg` : 'https://kifaf.vercel.app/img/v60.jpg',
-    chrome_web_badge: origin ? `${origin}/favicon.svg` : 'https://kifaf.vercel.app/favicon.svg',
+    chrome_web_icon: logoIconUrl,
+    firefox_icon: logoIconUrl,
+    chrome_web_badge: badgeIconUrl,
+    chrome_web_image: coffeeImageUrl,
   }
 
   if (subscriptionId) {
@@ -298,7 +300,8 @@ export async function sendCustomerNotification({
   body,
   tag = 'kifaf-notif',
   url = '/',
-  icon = '/favicon.svg',
+  icon = '/icon-192.png',
+  badge = '/badge-96.png',
   push = false,
   order = null,
 }) {

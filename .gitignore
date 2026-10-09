@@ -25,4 +25,5 @@ dist-ssr
 .env
 .env*.local
 server-db.json
-*.png
+/*.png
+!public/*.png
