@@ -648,6 +648,8 @@ export function OrderTracking() {
   const [notifSettings, setNotifSettings] = useState(getCustomerNotifSettings)
   const [permission, setPermission] = useState(getNotificationPermission)
 
+  const o = db.orders.find((x) => x.id === id || String(x.no) === id)
+
   const handleToggleTrackingNotifs = async () => {
     const nextState = !notifSettings.enabled
     const updated = { ...notifSettings, enabled: nextState }
@@ -662,14 +664,13 @@ export function OrderTracking() {
       sendCustomerNotification({
         title: 'كفاف | تم تفعيل الإشعارات 🔔',
         body: `سنقوم بإشعارك فور تجهيز طلبك #${o?.no || ''} ☕`,
+        url: o ? `/order/${o.id}` : '/',
       })
       notify('تم تفعيل إشعارات الطلب بنجاح 🔔')
     } else {
       notify('تم إلغاء الإشعارات لهذا الطلب 🔕')
     }
   }
-
-  const o = db.orders.find((x) => x.id === id || String(x.no) === id)
 
   if (!o) {
     return (

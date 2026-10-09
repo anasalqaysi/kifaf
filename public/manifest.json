@@ -1,0 +1,27 @@
+{
+  "name": "كفاف | مقهى سحابي",
+  "short_name": "كفاف",
+  "description": "كفاف — مقهى سحابي متخصص. تصفح القائمة، اطلب قهوتك، وتتبع طلباتك لحظة بلحظة.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120e10",
+  "theme_color": "#6e1f27",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "48x48 72x72 96x96 128x128 192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

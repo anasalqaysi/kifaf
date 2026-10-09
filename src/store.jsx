@@ -9,6 +9,12 @@ import {
 
 import { playOrderChime, unlockAudio } from './audio.js'
 import { supabase, isSupabaseConfigured } from './supabase.js'
+import {
+  sendOrderStatusPush,
+  setOneSignalCustomer,
+  setOneSignalOrderTag,
+  getOneSignalSubscriptionId,
+} from './notifications.js'
 export { playOrderChime, unlockAudio }
 
 /**
@@ -698,6 +704,20 @@ export function StoreProvider({ children }) {
       createdAt: Date.now(),
     }
 
+    // ربط الطلب والعميل بـ OneSignal لتلقي إشعارات الـ Push حتى بعد مغادرة الموقع
+    setOneSignalOrderTag(order.id, order.no)
+    if (user?.id || user?.phone || phone) {
+      setOneSignalCustomer(user?.phone || user?.id || phone)
+    }
+    getOneSignalSubscriptionId().then((subId) => {
+      if (subId) {
+        order.oneSignalSubscriptionId = subId
+        patch((d) => ({
+          orders: d.orders.map((o) => (o.id === order.id ? { ...o, oneSignalSubscriptionId: subId } : o)),
+        }))
+      }
+    }).catch(() => {})
+
     // خصم المواد الخام المستهلكة في الطلب بناءً على وصفة كل منتج
     const updatedIngredients = deductOrderIngredients(db.ingredients || [], orderItems, db.products)
 
@@ -873,6 +893,14 @@ export function StoreProvider({ children }) {
   }
 
   const setOrderStatus = async (id, status) => {
+    // إرسال Web Push إلى جهاز العميل عبر OneSignal فور تغيير الحالة
+    const targetOrder = db.orders.find((x) => x.id === id)
+    if (targetOrder && targetOrder.status !== status) {
+      sendOrderStatusPush(targetOrder, status).catch((err) => {
+        console.warn('Push notification dispatch error:', err)
+      })
+    }
+
     // قفل الحالة مؤقتاً في الذاكرة المحلية لمنع التراجع عنها أثناء المزامنة
     pendingStatusUpdatesRef.current[id] = { status, timestamp: Date.now() }
 

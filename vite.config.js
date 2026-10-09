@@ -61,5 +61,6 @@ export default defineConfig({
   plugins: [react(), localSyncPlugin()],
   server: {
     host: true,
+    allowedHosts: true,
   },
 })
