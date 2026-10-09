@@ -319,6 +319,15 @@ export async function sendCustomerNotification({
     playCustomerChime()
   }
 
+  // إرسال حدث مرئي فوري داخل الموقع لعرض إشعار كفاف العلوي الفخم على الشاشة
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('kifaf:notification', {
+        detail: { title, body, url, tag, icon },
+      })
+    )
+  }
+
   // إذا طُلب إرسال Push Notification (أو إذا كان هناك طلب نشط)
   if (push) {
     sendOneSignalPush({

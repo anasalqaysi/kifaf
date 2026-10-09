@@ -214,14 +214,26 @@ export function CustomerNotificationPreferences() {
             </span>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={handleTestNotification}
-            disabled={!settings.enabled}
-          >
-            🔔 تجربة الإشعار
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-gold btn-sm"
+              onClick={handleTestNotification}
+              disabled={!settings.enabled}
+            >
+              🔔 إرسال إشعار تجريبي الآن
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('kifaf:show_prompt'))
+                notify('تم فتح نافذة طلب الإشعارات العربية')
+              }}
+            >
+              🔁 إظهار نافذة طلب الإشعار (البانر العربي)
+            </button>
+          </div>
         </div>
       </div>
     </section>

@@ -3049,6 +3049,179 @@ button:disabled {
   z-index: -9999 !important;
 }
 
+/* ---------------- بانر طلب إذن الإشعارات العربي الفاخر لكفاف ---------------- */
+.kifaf-notif-prompt-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  z-index: 9998;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 28px;
+  animation: 0.25s fadeIn ease;
+}
+
+.kifaf-notif-prompt-card {
+  width: min(540px, calc(100% - 24px));
+  background: var(--card);
+  border: 1.5px solid var(--gold-line);
+  border-radius: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(214, 167, 106, 0.2);
+  padding: 18px 20px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  animation: 0.35s slideDown cubic-bezier(0.16, 1, 0.3, 1);
+  direction: rtl;
+  text-align: right;
+}
+
+@keyframes slideDown {
+  from {
+    transform: translateY(-40px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.notif-prompt-thumb {
+  width: 76px;
+  height: 76px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1.5px solid var(--gold-line);
+  flex-shrink: 0;
+}
+
+.notif-prompt-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-prompt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--gold-2);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.notif-prompt-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cream);
+  margin: 0 0 4px;
+}
+
+.notif-prompt-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+
+.notif-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+/* ---------------- كرت الإشعار المنزلق التفاعلي الفاخر أعلى الشاشة ---------------- */
+.in-app-push-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100% - 24px));
+  z-index: 9999;
+  background: var(--card);
+  border: 1.5px solid var(--gold-line);
+  border-radius: 16px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  animation: 0.35s slideDown cubic-bezier(0.16, 1, 0.3, 1);
+  direction: rtl;
+  user-select: none;
+}
+
+.in-app-push-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--gold-line);
+}
+
+.in-app-push-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.in-app-push-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.in-app-push-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.in-app-push-top strong {
+  font-size: 13.5px;
+  color: var(--gold-2);
+  font-weight: 700;
+}
+
+.in-app-push-top span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.in-app-push-desc {
+  font-size: 12px;
+  color: var(--cream);
+  margin: 0;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.in-app-push-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px;
+  line-height: 1;
+  transition: color 0.2s;
+}
+.in-app-push-close:hover {
+  color: var(--cream);
+}
+
 
 
 

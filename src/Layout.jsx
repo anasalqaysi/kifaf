@@ -3,7 +3,12 @@ import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-do
 import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, DELIVERY_FEE, formatAmount } from './pricing.js'
-import { getOrderStatusNotification, sendCustomerNotification } from './notifications.js'
+import {
+  getOrderStatusNotification,
+  sendCustomerNotification,
+  requestCustomerNotificationPermission,
+  getNotificationPermission,
+} from './notifications.js'
 import { isSupabaseConfigured } from './supabase.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
 
@@ -978,9 +983,124 @@ function ForceChangePasswordModal({ user }) {
   )
 }
 
+/* ---------------- بانر طلب إذن الإشعارات العربي الفاخر لكفاف ---------------- */
+function KifafNotificationPromptModal({ onClose, onAccept }) {
+  return (
+    <div className="kifaf-notif-prompt-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="kifaf-notif-prompt-card" onClick={(e) => e.stopPropagation()}>
+        <img src="/img/v60.jpg" alt="قهوة كفاف" className="notif-prompt-thumb" />
+        <div className="notif-prompt-body">
+          <div className="notif-prompt-badge">
+            <span className="live-dot" />
+            <span>إشعارات مقهى كفاف ☕</span>
+          </div>
+          <h3 className="notif-prompt-title">تفعيل تنبيهات الطلبات والعروض 🔔</h3>
+          <p className="notif-prompt-desc">
+            اشترك لتصلك تنبيهات فورية عند بدء تحضير قهوتك وجاهزيتها للاستلام، مع أحدث العروض والخصومات الحصرية. يمكنك إلغاء التفعيل في أي وقت.
+          </p>
+          <div className="notif-prompt-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+              ليس الآن
+            </button>
+            <button type="button" className="btn btn-gold btn-sm" onClick={onAccept}>
+              تفعيل الإشعارات 🔔
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- كرت الإشعار المنزلق التفاعلي الفاخر أعلى الشاشة ---------------- */
+function InAppPushNotificationToast({ notif, onClose, onClick }) {
+  if (!notif) return null
+  return (
+    <aside
+      className="in-app-push-banner"
+      onClick={() => {
+        if (onClick) onClick(notif)
+        onClose()
+      }}
+      role="alert"
+    >
+      <div className="in-app-push-icon">
+        <img src="/img/v60.jpg" alt="كفاف" />
+      </div>
+      <div className="in-app-push-content">
+        <div className="in-app-push-top">
+          <strong>{notif.title}</strong>
+          <span>الآن</span>
+        </div>
+        <p className="in-app-push-desc">{notif.body}</p>
+      </div>
+      <button
+        type="button"
+        className="in-app-push-close"
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
+        aria-label="إغلاق"
+      >
+        ×
+      </button>
+    </aside>
+  )
+}
+
 export default function Layout() {
   const { db, user, cartCount, cartOpen, setCartOpen, toast, notify } = useStore()
   const location = useLocation()
+  const nav = useNavigate()
+  const [showPromptModal, setShowPromptModal] = useState(false)
+  const [inAppNotif, setInAppNotif] = useState(null)
+
+  // الاستماع لأحداث الإشعارات وطلب إظهار نافذة الإشعارات
+  useEffect(() => {
+    const handleNotifEvent = (e) => {
+      setInAppNotif(e.detail)
+      setTimeout(() => setInAppNotif(null), 6500)
+    }
+
+    const handleShowPromptEvent = () => {
+      setShowPromptModal(true)
+    }
+
+    window.addEventListener('kifaf:notification', handleNotifEvent)
+    window.addEventListener('kifaf:show_prompt', handleShowPromptEvent)
+
+    let timer = null
+    const dismissed = localStorage.getItem('kifaf.prompt_dismissed') === 'true'
+    const perm = getNotificationPermission()
+    if (!dismissed && perm !== 'granted') {
+      timer = setTimeout(() => {
+        setShowPromptModal(true)
+      }, 2500)
+    }
+
+    return () => {
+      window.removeEventListener('kifaf:notification', handleNotifEvent)
+      window.removeEventListener('kifaf:show_prompt', handleShowPromptEvent)
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
+
+  const handleAcceptPrompt = async () => {
+    setShowPromptModal(false)
+    localStorage.setItem('kifaf.prompt_dismissed', 'true')
+    await requestCustomerNotificationPermission()
+    sendCustomerNotification({
+      title: 'كفاف | تم تفعيل الإشعارات 🔔',
+      body: 'أهلاً بك! سنقوم بإشعارك فوراً عند تجهيز وتحديث طلباتك ✨',
+    })
+    notify('تم تفعيل إشعارات كفاف بنجاح 🔔')
+  }
+
+  const handleClosePrompt = () => {
+    setShowPromptModal(false)
+    localStorage.setItem('kifaf.prompt_dismissed', 'true')
+  }
 
   // مراقبة فورية لتحديث حالة طلبات العميل وإرسال الإشعارات الصوتية والنظامية
   const prevCustomerOrdersRef = useRef({})
@@ -1081,6 +1201,25 @@ export default function Layout() {
       {cartOpen && <CartDrawer />}
       {user?.needsPasswordChange && <ForceChangePasswordModal user={user} />}
       {toast && <div className="toast" key={toast.id} role="status">{toast.msg}</div>}
+
+      {/* نافذة طلب الإشعارات العربية الفخمة لكفاف */}
+      {showPromptModal && (
+        <KifafNotificationPromptModal
+          onClose={handleClosePrompt}
+          onAccept={handleAcceptPrompt}
+        />
+      )}
+
+      {/* كرت الإشعار المنزلق التفاعلي الفاخر عند إرسال أي تنبيه */}
+      {inAppNotif && (
+        <InAppPushNotificationToast
+          notif={inAppNotif}
+          onClose={() => setInAppNotif(null)}
+          onClick={(n) => {
+            if (n.url && n.url !== '/') nav(n.url)
+          }}
+        />
+      )}
     </div>
   )
 }
