@@ -21,7 +21,6 @@ async function buildIconsFromOfficialAsset() {
     { name: 'icon-256.png', size: 256 },
     { name: 'icon-192.png', size: 192 },
     { name: 'apple-touch-icon.png', size: 180 },
-    { name: 'badge-96.png', size: 96 },
     { name: 'favicon.png', size: 64 },
   ]
 

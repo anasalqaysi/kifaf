@@ -5,7 +5,7 @@ import { calculateRecipeConsumption, getMaxServings } from './inventory.js'
 import { I } from './icons.jsx'
 import { Logo } from './Layout.jsx'
 import { DeliveryMap } from './DeliveryMap.jsx'
-import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
+import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 
 const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
 const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
@@ -992,6 +992,20 @@ function Orders() {
   const [f, setF] = useState('الكل')
   const list = db.orders.filter((o) => f === 'الكل' || o.status === f)
 
+  const changeStatusWithWhatsApp = async (event, order, status) => {
+    event.preventDefault()
+    // Open during the click so browsers don't block the window after awaiting.
+    const tab = window.open('about:blank', '_blank')
+    if (tab) tab.opener = null
+    const saved = await setOrderStatus(order.id, status)
+    if (!saved) {
+      tab?.close()
+      return
+    }
+    if (tab) tab.location.href = getOrderStatusWhatsAppUrl(order, status)
+    else notify('تم حفظ الحالة. افتح رسالة واتساب من زر إشعار الحالة')
+  }
+
   const handleTestChime = () => {
     unlockAudio()
     playOrderChime()
@@ -1119,10 +1133,9 @@ function Orders() {
                       <select
                         style={{ width: 135, padding: '6px 8px', fontSize: 12, borderRadius: 8, background: 'var(--bg-3)', color: 'var(--cream)', border: '1px solid var(--line)' }}
                         value={o.status}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const val = e.target.value
-                          setOrderStatus(o.id, val)
-                          notify(`تم تغيير حالة طلب #${o.no} إلى "${val}" ✓`)
+                          if (await setOrderStatus(o.id, val)) notify(`تم تغيير حالة طلب #${o.no} إلى "${val}" ✓`)
                         }}
                       >
                         {STATUSES.map((s) => (
@@ -1137,9 +1150,8 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-gold btn-sm quick-action-btn"
-                              onClick={() => {
-                                setOrderStatus(o.id, 'قيد التحضير')
-                                notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
                               }}
                             >
                               ☕ بدء التحضير
@@ -1149,7 +1161,7 @@ function Orders() {
                               target="_blank"
                               rel="noreferrer"
                               href={getOrderStatusWhatsAppUrl(o, 'قيد التحضير')}
-                              onClick={() => setOrderStatus(o.id, 'قيد التحضير')}
+                              onClick={(e) => changeStatusWithWhatsApp(e, o, 'قيد التحضير')}
                               title="بدء التحضير وإرسال إشعار فوري عبر واتساب"
                               style={{ padding: '6px 8px' }}
                             >
@@ -1162,10 +1174,9 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-sm quick-action-btn btn-ready"
-                              onClick={() => {
+                              onClick={async () => {
                                 const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
-                                setOrderStatus(o.id, next)
-                                notify(`طلب #${o.no} أصبح ${next}`)
+                                if (await setOrderStatus(o.id, next)) notify(`طلب #${o.no} أصبح ${next}`)
                               }}
                             >
                               {o.type === 'delivery' ? '🛵 خرج للتوصيل' : '✓ جاهز للاستلام'}
@@ -1175,9 +1186,9 @@ function Orders() {
                               target="_blank"
                               rel="noreferrer"
                               href={getOrderStatusWhatsAppUrl(o, o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام')}
-                              onClick={() => {
+                              onClick={(e) => {
                                 const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
-                                setOrderStatus(o.id, next)
+                                changeStatusWithWhatsApp(e, o, next)
                               }}
                               title={`تحديث إلى ${o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'} وإرسال واتساب`}
                               style={{ padding: '6px 8px' }}
@@ -1188,9 +1199,8 @@ function Orders() {
                               type="button"
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 11, padding: '3px 8px' }}
-                              onClick={() => {
-                                setOrderStatus(o.id, 'جديد')
-                                notify(`إعادة طلب #${o.no} إلى جديد ↩`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'جديد')) notify(`إعادة طلب #${o.no} إلى جديد ↩`)
                               }}
                               title="إعادة إلى جديد"
                             >
@@ -1203,9 +1213,8 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-gold btn-sm quick-action-btn"
-                              onClick={() => {
-                                setOrderStatus(o.id, 'مكتمل')
-                                notify(`تم إكمال وتسليم طلب #${o.no} بنجاح ✓`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'مكتمل')) notify(`تم إكمال وتسليم طلب #${o.no} بنجاح ✓`)
                               }}
                             >
                               ✅ تسليم الطلب
@@ -1215,7 +1224,7 @@ function Orders() {
                               target="_blank"
                               rel="noreferrer"
                               href={getOrderStatusWhatsAppUrl(o, 'مكتمل')}
-                              onClick={() => setOrderStatus(o.id, 'مكتمل')}
+                              onClick={(e) => changeStatusWithWhatsApp(e, o, 'مكتمل')}
                               title="تسليم الطلب وإرسال رسالة شكر عبر واتساب"
                               style={{ padding: '6px 8px' }}
                             >
@@ -1225,9 +1234,8 @@ function Orders() {
                               type="button"
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 11, padding: '3px 8px' }}
-                              onClick={() => {
-                                setOrderStatus(o.id, 'قيد التحضير')
-                                notify(`إعادة طلب #${o.no} للتحضير ☕`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`إعادة طلب #${o.no} للتحضير ☕`)
                               }}
                               title="إعادة للتحضير"
                             >
@@ -1242,9 +1250,8 @@ function Orders() {
                               type="button"
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 11, padding: '3px 8px' }}
-                              onClick={() => {
-                                setOrderStatus(o.id, 'جاهز للاستلام')
-                                notify(`إعادة طلب #${o.no} إلى جاهز للاستلام`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'جاهز للاستلام')) notify(`إعادة طلب #${o.no} إلى جاهز للاستلام`)
                               }}
                               title="تعديل الحالة"
                             >
@@ -1259,9 +1266,8 @@ function Orders() {
                               type="button"
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 11, padding: '3px 8px' }}
-                              onClick={() => {
-                                setOrderStatus(o.id, 'جديد')
-                                notify(`إعادة تنشيط طلب #${o.no}`)
+                              onClick={async () => {
+                                if (await setOrderStatus(o.id, 'جديد')) notify(`إعادة تنشيط طلب #${o.no}`)
                               }}
                               title="إعادة تفعيل"
                             >
@@ -1934,7 +1940,6 @@ export default function Admin() {
   const prevOrderIdsRef = useRef(new Set(db.orders.map((o) => o.id)))
   const isInitialMount = useRef(true)
 
-  if (!isAdmin) return <Navigate to="/account" replace />
   const newOrders = db.orders.filter((o) => o.status === 'جديد').length
 
   const toggleSound = (enabled) => {
@@ -1957,8 +1962,8 @@ export default function Admin() {
 
   // الكشف عن وصول طلب جديد فورياً وتشغيل الجرس التنبيهي للكاشير والباريستا
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
+    if (!isAdmin || isInitialMount.current) {
+      isInitialMount.current = !isAdmin
       prevOrderIdsRef.current = new Set(db.orders.map((o) => o.id))
       return
     }
@@ -1977,7 +1982,9 @@ export default function Admin() {
     }
 
     prevOrderIdsRef.current = currentIds
-  }, [db.orders, soundEnabled, notify])
+  }, [db.orders, soundEnabled, notify, isAdmin])
+
+  if (!isAdmin) return <Navigate to="/account" replace />
 
   return (
     <div className="admin admin-body">
@@ -2116,10 +2123,11 @@ export default function Admin() {
               <button
                 type="button"
                 className="btn btn-gold btn-sm"
-                onClick={() => {
-                  setOrderStatus(newOrderAlert.id, 'قيد التحضير')
-                  notify(`تم بدء تحضير طلب #${newOrderAlert.no} ☕`)
-                  setNewOrderAlert(null)
+                onClick={async () => {
+                  if (await setOrderStatus(newOrderAlert.id, 'قيد التحضير')) {
+                    notify(`تم بدء تحضير طلب #${newOrderAlert.no} ☕`)
+                    setNewOrderAlert(null)
+                  }
                 }}
               >
                 ☕ بدء التحضير فوراً

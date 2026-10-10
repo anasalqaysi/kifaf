@@ -2,12 +2,11 @@ import { useState, useEffect, useRef } from 'react'
 import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
-import { calculateOrderTotal, DELIVERY_FEE, formatAmount } from './pricing.js'
+import { calculateOrderTotal, formatAmount } from './pricing.js'
 import {
   getOrderStatusNotification,
   sendCustomerNotification,
 } from './notifications.js'
-import { isSupabaseConfigured } from './supabase.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
 
 
@@ -173,10 +172,12 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
   const [cardExpiry, setCardExpiry] = useState('')
   const [cardCvv, setCardCvv] = useState('')
   const [processing, setProcessing] = useState(false)
+  const submittingRef = useRef(false)
   const [err, setErr] = useState('')
 
-  const handlePay = (e) => {
+  const handlePay = async (e) => {
     e.preventDefault()
+    if (submittingRef.current) return
     setErr('')
     const cleanPhone = formatSaudiPhone(phoneConfirm)
     if (!isValidSaudiPhone(cleanPhone)) {
@@ -198,14 +199,20 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
       }
     }
 
+    submittingRef.current = true
     setProcessing(true)
-    setTimeout(() => {
-      onConfirm({ paymentMethod: method, confirmedPhone: cleanPhone })
-    }, 700)
+    try {
+      await onConfirm({ paymentMethod: method, confirmedPhone: cleanPhone })
+    } catch (error) {
+      setErr(error.message || 'تعذر حفظ الطلب، حاول مجدداً')
+    } finally {
+      submittingRef.current = false
+      setProcessing(false)
+    }
   }
 
   return (
-    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="modal" onClick={() => { if (!processing) onClose() }} role="dialog" aria-modal="true" aria-busy={processing}>
       <div className="box payment-modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="payment-modal-header">
           <div className="eyebrow">إتمام الطلب والدفع</div>
@@ -265,6 +272,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             {/* Apple Pay */}
             <button
               type="button"
+              disabled={processing}
               className={`payment-option-card ${method === 'apple_pay' ? 'selected' : ''}`}
               onClick={() => setMethod('apple_pay')}
             >
@@ -276,6 +284,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             {/* Mada / Card */}
             <button
               type="button"
+              disabled={processing}
               className={`payment-option-card ${method === 'card' ? 'selected' : ''}`}
               onClick={() => setMethod('card')}
             >
@@ -290,6 +299,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             {/* Cash on pickup/delivery */}
             <button
               type="button"
+              disabled={processing}
               className={`payment-option-card ${method === 'cash' ? 'selected' : ''}`}
               onClick={() => setMethod('cash')}
             >
@@ -442,7 +452,7 @@ function CartDrawer() {
     ? (hasPickedLocation && typeof customDeliveryFee === 'number' ? customDeliveryFee : 0)
     : 0
 
-  const { pointsDiscount: ptsDisc, deliveryFee, total } = calculateOrderTotal({
+  const { pointsDiscount: ptsDisc, total } = calculateOrderTotal({
     subtotal: cartSubtotal,
     type,
     deliveryFee: effectiveDeliveryFee,
@@ -479,10 +489,10 @@ function CartDrawer() {
   }
 
   // تنفيذ الطلب بعد نجاح الدفع
-  const handleCompleteOrder = ({ paymentMethod, confirmedPhone }) => {
+  const handleCompleteOrder = async ({ paymentMethod, confirmedPhone }) => {
     const currentName = user?.name || name || 'عميل كفاف'
     const finalPhone = confirmedPhone || user?.phone || phone
-    const o = s.placeOrder({
+    const o = await s.placeOrder({
       name: currentName,
       phone: finalPhone,
       type,
@@ -509,7 +519,9 @@ function CartDrawer() {
 
     setShowPaymentModal(false)
     setCartOpen(false)
-    s.notify(`تم استلام وتأكيد طلبك #${o.no} بنجاح!`)
+    s.notify(o.hasSyncWarning
+      ? `تم حفظ طلبك #${o.no}. بعض تحديثات المخزون والنقاط لم تكتمل، يرجى التواصل مع المقهى`
+      : `تم استلام وتأكيد طلبك #${o.no} بنجاح!`)
     nav(`/order/${o.id}`)
   }
 
@@ -733,9 +745,7 @@ export function Logo() {
 export function FloralBackground() {
   return (
     <div className="floral-bg" aria-hidden="true">
-      <div className="flower-petal f-top-right" />
       <div className="flower-petal f-bottom-left" />
-      <div className="flower-petal f-mid-right" />
     </div>
   )
 }
@@ -901,7 +911,7 @@ function ForceChangePasswordModal({ user }) {
       if (errorMsg) {
         setErr(errorMsg)
       }
-    } catch (err) {
+    } catch {
       setErr('حدث خطأ أثناء حفظ كلمة المرور')
     } finally {
       setLoading(false)
@@ -1098,6 +1108,7 @@ export default function Layout() {
 
   return (
     <div className="site-wrapper">
+      <FloralBackground />
       <header className="brand-banner-header">
         <div className="brand-banner-inner">
           {/* Right side: (empty or subtle spacer for perfect centering) */}
@@ -1127,14 +1138,15 @@ export default function Layout() {
 
       <nav className="bottom-nav" aria-label="التنقل السفلي">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>
-        <button type="button" id="open-cart" onClick={() => setCartOpen(true)} aria-label={cartCount ? `السلة، ${cartCount} منتجات` : 'السلة'}>
+        <Link to="/account#orders" className={location.pathname === '/account' && location.hash === '#orders' ? 'active' : ''} aria-current={location.pathname === '/account' && location.hash === '#orders' ? 'page' : undefined}>{I.list}طلباتي</Link>
+        <NavLink to="/account" className={({ isActive }) => (isActive && location.hash !== '#orders' ? 'active' : '')}>{I.user}{user ? 'حسابي' : 'تسجيل الدخول'}</NavLink>
+        <button type="button" id="open-cart" className="bottom-cart-btn" onClick={() => setCartOpen(true)} aria-label={cartCount ? `السلة، ${cartCount} منتجات` : 'السلة'}>
           <span className="bottom-cart-icon" aria-hidden="true">
             {I.cart}
             {cartCount > 0 && <span className="bottom-cart-badge">{cartCount}</span>}
           </span>
           السلة
         </button>
-        <NavLink to="/account" className={({ isActive }) => (isActive ? 'active' : '')}>{I.user}{user ? 'حسابي' : 'تسجيل الدخول'}</NavLink>
         {user?.role === 'admin' && (
           <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
             <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden="true">⚙️</span>

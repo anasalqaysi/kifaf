@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import { calculateOrderTotal, formatAmount } from './pricing.js'
 import {
   calculateRecipeConsumption,
@@ -14,6 +14,7 @@ import {
   getOrderStatusNotification,
 } from './notifications.js'
 import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
+import { persistOrder, requireQuery } from './orderPersistence.js'
 export { playOrderChime, unlockAudio }
 
 /**
@@ -256,6 +257,15 @@ function mapDbCoupon(row) {
   }
 }
 
+function mapDbReservation(row) {
+  return {
+    id: String(row.id), name: row.name, phone: row.phone,
+    date: row.res_date, time: row.res_time, guests: Number(row.guests) || 2,
+    notes: row.notes || '', status: row.status || 'بانتظار التأكيد',
+    createdAt: new Date(row.created_at).getTime(),
+  }
+}
+
 function mapDbSettings(row) {
   if (!row) return null
   return {
@@ -301,20 +311,16 @@ export const RES_STATUSES = ['بانتظار التأكيد', 'مؤكد', 'مل�
 
 // تشغيل استعلامات Supabase بأمان تام وتجنب خطأ ".catch is not a function" الخاص بـ PostgrestBuilder
 export function safeSb(promiseLike) {
-  if (!promiseLike) return Promise.resolve()
-  if (typeof promiseLike.catch === 'function') {
-    return promiseLike.catch((err) => console.error('Supabase query error:', err))
-  }
-  if (typeof promiseLike.then === 'function') {
-    return promiseLike.then(
-      (res) => {
-        if (res?.error) console.error('Supabase response error:', res.error)
-        return res
-      },
-      (err) => console.error('Supabase promise rejected:', err)
-    )
-  }
-  return Promise.resolve()
+  return Promise.resolve(promiseLike).then(
+    (res) => {
+      if (res?.error) console.error('Supabase response error:', res.error)
+      return res
+    },
+    (error) => {
+      console.error('Supabase query error:', error)
+      return { error }
+    }
+  )
 }
 
 export function StoreProvider({ children }) {
@@ -335,6 +341,7 @@ export function StoreProvider({ children }) {
     }
   })
   const [toast, setToast] = useState(null)
+  const placingOrderRef = useRef(false)
 
   // حفظ السلة وحالتها في التخزين المؤقت لتجنب فقدانها عند تحديث الصفحة
   useEffect(() => {
@@ -404,19 +411,24 @@ export function StoreProvider({ children }) {
     // 1. جلب البيانات الأولية من Supabase
     const fetchFromSupabase = async () => {
       try {
-        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes] = await Promise.all([
+        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes, reservationsRes] = await Promise.all([
           supabase.from('orders').select('*').order('created_at', { ascending: false }),
           supabase.from('products').select('*'),
           supabase.from('ingredients').select('*'),
           supabase.from('customers').select('*'),
           supabase.from('coupons').select('*'),
           supabase.from('settings').select('*'),
+          supabase.from('reservations').select('*').order('created_at', { ascending: false }),
         ])
 
         if (!isMounted) return
 
         setDb((prev) => {
           const next = { ...prev }
+
+          if (reservationsRes.data && !reservationsRes.error) {
+            next.reservations = reservationsRes.data.map(mapDbReservation)
+          }
 
           if (ordersRes.data && !ordersRes.error) {
             next.orders = ordersRes.data.map(mapDbOrder)
@@ -443,7 +455,7 @@ export function StoreProvider({ children }) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
           }
           if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
-            const defaultRow = settingsRes.data.find((r) => r.id === 'default') || settingsRes.data[0]
+            const defaultRow = settingsRes.data.find((r) => r.id === 'default')
             if (defaultRow) {
               next.settings = { ...prev.settings, ...mapDbSettings(defaultRow) }
             }
@@ -533,7 +545,7 @@ export function StoreProvider({ children }) {
         } else if (payload.eventType === 'UPDATE') {
           const updated = mapDbOrder(payload.new)
           const pending = pendingStatusUpdatesRef.current[updated.id]
-          if (pending && (Date.now() - pending.timestamp < 4000)) {
+          if (pending && (pending.saving || Date.now() - pending.timestamp < 4000)) {
             updated.status = pending.status
           }
           setDb((prev) => {
@@ -606,13 +618,47 @@ export function StoreProvider({ children }) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, (payload) => {
         if (!isMounted) return
-        if (payload.eventType === 'UPDATE') {
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, ingredients: prev.ingredients.filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const ing = mapDbIngredient(payload.new)
           setDb((prev) => ({
             ...prev,
-            ingredients: prev.ingredients.map((x) => (x.id === ing.id ? ing : x)),
+            ingredients: prev.ingredients.some((x) => x.id === ing.id)
+              ? prev.ingredients.map((x) => (x.id === ing.id ? ing : x))
+              : [...prev.ingredients, ing],
           }))
         }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
+        if (!isMounted) return
+        setDb((prev) => {
+          if (payload.eventType === 'DELETE') {
+            return { ...prev, products: prev.products.filter((p) => p.id !== String(payload.old.id)) }
+          }
+          const product = mapDbProduct(payload.new)
+          // Visibility is currently local; don't reset it on a stock event.
+          const existing = prev.products.find((p) => p.id === product.id)
+          if (existing) product.active = existing.active
+          return {
+            ...prev,
+            products: existing ? prev.products.map((p) => p.id === product.id ? product : p) : [...prev.products, product],
+          }
+        })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, (payload) => {
+        if (!isMounted) return
+        setDb((prev) => {
+          if (payload.eventType === 'DELETE') {
+            return { ...prev, reservations: prev.reservations.filter((r) => r.id !== String(payload.old.id)) }
+          }
+          const reservation = mapDbReservation(payload.new)
+          return {
+            ...prev,
+            reservations: [reservation, ...prev.reservations.filter((r) => r.id !== reservation.id)]
+              .sort((a, b) => b.createdAt - a.createdAt),
+          }
+        })
       })
       .subscribe()
 
@@ -627,7 +673,7 @@ export function StoreProvider({ children }) {
           const now = Date.now()
           const serverOrders = data.map(mapDbOrder).map((so) => {
             const pending = pendingStatusUpdatesRef.current[so.id]
-            if (pending && (now - pending.timestamp < 4000)) {
+            if (pending && (pending.saving || now - pending.timestamp < 4000)) {
               return { ...so, status: pending.status }
             }
             return so
@@ -659,6 +705,7 @@ export function StoreProvider({ children }) {
       isMounted = false
       clearInterval(pollInterval)
       supabase.removeChannel(channel)
+      liveChannelRef.current = null
     }
   }, [notify])
 
@@ -890,7 +937,7 @@ export function StoreProvider({ children }) {
   }
 
   // ---------- Orders ----------
-  const placeOrder = ({
+  const placeOrder = async ({
     name,
     phone,
     type,
@@ -905,6 +952,27 @@ export function StoreProvider({ children }) {
     deliveryZone = null,
     address = '',
   }) => {
+    if (placingOrderRef.current) throw new Error('جاري حفظ طلبك، يرجى الانتظار')
+    if (!user) throw new Error('سجّل دخولك قبل تأكيد الطلب')
+    if (!cartLines.length) throw new Error('سلتك فارغة، أضف منتجات قبل تأكيد الطلب')
+    for (const line of cartLines) {
+      const availability = getProductAvailability(line.p)
+      if (line.p.active === false || line.qty <= 0 || line.qty > availability.maxServings) {
+        throw new Error(`الكمية المطلوبة من ${line.p.name} غير متوفرة، عدّل السلة وحاول مجدداً`)
+      }
+    }
+    const ingredientUse = new Map()
+    for (const line of cartLines) {
+      for (const part of line.p.recipe || []) {
+        ingredientUse.set(part.ingredientId, (ingredientUse.get(part.ingredientId) || 0) + Number(part.amount) * line.qty)
+      }
+    }
+    for (const [id, needed] of ingredientUse) {
+      const ingredient = db.ingredients.find((item) => item.id === id)
+      if (!ingredient || Number(ingredient.stock) < needed) {
+        throw new Error('المخزون لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+      }
+    }
     const s = db.settings
     const { pointsDiscount, pointsUsed, deliveryFee, total } = calculateOrderTotal({
       subtotal: cartSubtotal,
@@ -916,7 +984,7 @@ export function StoreProvider({ children }) {
       redeemPoints: s.redeemPoints,
       redeemValue: s.redeemValue,
     })
-    const no = 1000 + db.orders.length + 1
+    const no = Math.max(1000, ...db.orders.map((o) => Number(o.no) || 0)) + 1
     const orderItems = cartLines.map((l) => ({ id: l.p.id, name: l.p.name, price: l.p.price, qty: l.qty, img: l.p.img }))
 
     const mapLink =
@@ -952,104 +1020,47 @@ export function StoreProvider({ children }) {
       createdAt: Date.now(),
     }
 
-    // ربط الطلب والعميل بـ OneSignal لتلقي إشعارات الـ Push حتى بعد مغادرة الموقع
-    setOneSignalOrderTag(order.id, order.no)
-    if (user?.id || user?.phone || phone) {
-      setOneSignalCustomer(user?.phone || user?.id || phone)
-    }
-    getOneSignalSubscriptionId().then((subId) => {
-      if (subId) {
-        order.oneSignalSubscriptionId = subId
-        patch((d) => ({
-          orders: d.orders.map((o) => (o.id === order.id ? { ...o, oneSignalSubscriptionId: subId } : o)),
-        }))
-      }
-    }).catch(() => {})
-
     // خصم المواد الخام المستهلكة في الطلب بناءً على وصفة كل منتج
     const updatedIngredients = deductOrderIngredients(db.ingredients || [], orderItems, db.products)
+    const changedIngredients = updatedIngredients.filter((ing, index) => ing.stock !== db.ingredients[index].stock)
+    const changedProducts = cartLines.map((line) => ({
+      ...line.p, stock: Math.max(0, line.p.stock - line.qty),
+    }))
+    placingOrderRef.current = true
+    try {
+      if (isSupabaseConfigured) {
+        let saved
+        try {
+          saved = await persistOrder(supabase, {
+            order, customer: user, ingredients: changedIngredients, products: changedProducts, coupon,
+          })
+        } catch (error) {
+          console.error('Order save failed:', error)
+          throw new Error('تعذر تأكيد حفظ الطلب. سلتك محفوظة، تحقق من اتصالك وحاول مجدداً')
+        }
+        order.no = saved.order_number
+        order.createdAt = new Date(saved.created_at).getTime()
+        order.hasSyncWarning = saved.hasSyncWarning
+      }
 
-    patch((d) => {
-      return {
-        orders: [order, ...d.orders],
-        ingredients: updatedIngredients,
-        products: d.products.map((p) => {
-          const l = cartLines.find((x) => x.id === p.id)
-          return l ? { ...p, stock: Math.max(0, p.stock - l.qty) } : p
+      patch((d) => ({
+        orders: [order, ...d.orders.filter((o) => o.id !== order.id)],
+        ingredients: d.ingredients.map((ing) => {
+          const changed = changedIngredients.find((item) => item.id === ing.id)
+          return changed ? { ...ing, stock: changed.stock } : ing
         }),
-        coupons: d.coupons.map((c) => (coupon && c.id === coupon.id ? { ...c, uses: c.uses + 1 } : c)),
-        customers: d.customers.map((c) => (c.id === user?.id ? { ...c, points: Math.max(0, c.points - pointsUsed + order.pointsEarned) } : c)),
-      }
-    })
-    setCart([])
-
-    // المزامنة الفورية مع قاعدة بيانات Supabase
-    if (isSupabaseConfigured) {
-      // التأكد من تسجيل أو تحديث العميل في Supabase لحماية الربط وتجنب قيود foreign key
-      const syncCustomerAndOrder = async () => {
-        let validCustomerId = null
-        if (user?.id) {
-          try {
-            await supabase.from('customers').upsert({
-              id: user.id,
-              name: user.name || name,
-              phone: user.phone || phone,
-              password_hash: user.pass || '1234',
-              points: Math.max(0, (user.points || 0) - pointsUsed + order.pointsEarned),
-              role: user.role || 'customer',
-            })
-            validCustomerId = user.id
-          } catch (err) {
-            console.warn('Customer upsert skipped:', err)
-          }
-        }
-
-        let noteContent = order.note || ''
-        const locationMeta = []
-        if (order.address) locationMeta.push(`📍 العنوان: ${order.address}`)
-        if (order.deliveryZone?.name) locationMeta.push(`🏷️ النطاق: ${order.deliveryZone.name}`)
-        if (order.mapLink) locationMeta.push(`🗺️ قوقل ماب: ${order.mapLink}`)
-        if (locationMeta.length > 0) {
-          noteContent = noteContent ? `${noteContent}\n${locationMeta.join('\n')}` : locationMeta.join('\n')
-        }
-
-        const dbOrder = {
-          id: order.id,
-          order_number: order.no,
-          customer_id: validCustomerId,
-          customer_name: order.name,
-          customer_phone: order.phone,
-          order_type: order.type,
-          table_number: order.table || null,
-          items: order.items,
-          subtotal: order.subtotal,
-          discount: order.discount || 0,
-          points_discount: order.pointsDiscount || 0,
-          points_used: order.pointsUsed || 0,
-          delivery_fee: order.deliveryFee || 0,
-          total: order.total,
-          coupon_code: order.coupon || null,
-          payment_method: order.paymentMethod,
-          status: order.status,
-          points_earned: order.pointsEarned,
-          notes: noteContent || null,
-        }
-
-        const { error: orderErr } = await supabase.from('orders').insert(dbOrder)
-        if (orderErr) {
-          console.error('Error saving order to Supabase:', orderErr)
-        }
-
-        // تحديث مخزون المواد الخام في Supabase
-        updatedIngredients.forEach((ing) => {
-          supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {})
-        })
-      }
-
-      syncCustomerAndOrder().catch(console.error)
+        products: d.products.map((p) => {
+          const changed = changedProducts.find((item) => item.id === p.id)
+          return changed ? { ...p, stock: changed.stock } : p
+        }),
+        coupons: d.coupons.map((c) => (coupon && c.id === coupon.id ? { ...c, uses: coupon.uses + 1 } : c)),
+        customers: d.customers.map((c) => (c.id === user.id ? { ...c, points: Math.max(0, user.points - pointsUsed + order.pointsEarned) } : c)),
+      }))
+      setCart([])
+      return order
+    } finally {
+      placingOrderRef.current = false
     }
-
-    return order
   }
 
   // ---------- Batch Production / Kitchen Baking ----------
@@ -1084,8 +1095,8 @@ export function StoreProvider({ children }) {
     patch(() => ({ ingredients: newIngs, products: newProds }))
 
     if (isSupabaseConfigured) {
-      newIngs.forEach((ing) => supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {}))
-      supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId).catch(() => {})
+      newIngs.forEach((ing) => safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id)))
+      safeSb(supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId))
     }
 
     notify(`تم تحضير ${quantity} قطعة من ${p.name} وخصم المواد الخام من المخزون بنجاح`)
@@ -1112,7 +1123,7 @@ export function StoreProvider({ children }) {
     patch(() => ({ ingredients: newIngs }))
 
     if (isSupabaseConfigured) {
-      newIngs.forEach((ing) => supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id).catch(() => {}))
+      newIngs.forEach((ing) => safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id)))
     }
 
     notify(`تم خصم استهلاك ${quantity} قطعة من ${p.name} من مخزون المواد الخام`)
@@ -1153,8 +1164,28 @@ export function StoreProvider({ children }) {
   }
 
   const setOrderStatus = async (id, status) => {
+    const original = db.orders.find((o) => o.id === id)
+    if (!isAdmin || !original || !STATUSES.includes(status)) return false
+    if (original.status === status) return true
+    if (pendingStatusUpdatesRef.current[id]?.saving) {
+      notify('جاري حفظ حالة الطلب، يرجى الانتظار')
+      return false
+    }
+    // Keep the displayed state unchanged until the server confirms the write.
+    pendingStatusUpdatesRef.current[id] = { status: original.status, timestamp: Date.now(), saving: true }
+    if (isSupabaseConfigured) {
+      try {
+        await requireQuery(supabase.from('orders').update({ status }).eq('id', id).select('id').single())
+      } catch (error) {
+        console.error('Order status save failed:', error)
+        delete pendingStatusUpdatesRef.current[id]
+        notify('تعذر حفظ حالة الطلب، بقيت الحالة السابقة. حاول مجدداً')
+        return false
+      }
+    }
     // قفل الحالة مؤقتاً في الذاكرة المحلية لمنع التراجع عنها أثناء المزامنة
-    pendingStatusUpdatesRef.current[id] = { status, timestamp: Date.now() }
+    const pending = { status, timestamp: Date.now(), saving: false }
+    pendingStatusUpdatesRef.current[id] = pending
 
     patch((d) => {
       const o = d.orders.find((x) => x.id === id)
@@ -1169,23 +1200,10 @@ export function StoreProvider({ children }) {
       return { orders: d.orders.map((x) => (x.id === id ? { ...x, status } : x)), customers }
     })
 
-    if (isSupabaseConfigured) {
-      try {
-        const { error } = await supabase.from('orders').update({ status }).eq('id', id)
-        if (error) {
-          console.error('Failed to update order status in Supabase:', error)
-          delete pendingStatusUpdatesRef.current[id]
-          notify('عذراً، حدث خطأ أثناء حفظ الحالة في السيرفر')
-          return
-        }
-      } catch (err) {
-        console.error('Error updating order status:', err)
-      }
-    }
-
     setTimeout(() => {
-      delete pendingStatusUpdatesRef.current[id]
+      if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
     }, 4000)
+    return true
   }
 
   const addReservation = (r) => {
@@ -1209,8 +1227,10 @@ export function StoreProvider({ children }) {
   // ---------- Generic CRUD for admin ----------
   const crud = (key) => ({
     save: (item) => {
+      // Generate once so local and cloud records always share the same ID.
+      item = { ...item, id: item.id || uid() }
       patch((d) => ({
-        [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], { ...item, id: uid() }],
+        [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], item],
       }))
       if (isSupabaseConfigured) {
         if (key === 'products') {
@@ -1254,30 +1274,39 @@ export function StoreProvider({ children }) {
             role: item.role || 'customer',
             needs_password_change: Boolean(item.needsPasswordChange),
           }))
+        } else if (key === 'reservations') {
+          safeSb(supabase.from('reservations').upsert({
+            id: item.id,
+            name: item.name,
+            phone: item.phone,
+            res_date: item.date,
+            res_time: item.time,
+            guests: Number(item.guests) || 2,
+            notes: item.notes || '',
+            status: item.status,
+          }))
         }
       }
     },
     remove: (id) => {
       patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
-      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers'].includes(key)) {
+      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers', 'reservations'].includes(key)) {
         safeSb(supabase.from(key).delete().eq('id', id))
       }
     },
     adjustStock: (id, delta) => {
-      patch((d) => {
-        const item = d[key].find((x) => x.id === id)
-        const newStock = Math.max(0, Math.round(((Number(item?.stock) || 0) + delta) * 100) / 100)
-        if (isSupabaseConfigured && ['products', 'ingredients'].includes(key)) {
-          safeSb(supabase.from(key).update({ stock: newStock }).eq('id', id))
-        }
-        return {
-          [key]: d[key].map((x) => (x.id === id ? { ...x, stock: newStock } : x)),
-        }
-      })
+      const item = db[key].find((x) => x.id === id)
+      if (!item) return
+      const newStock = Math.max(0, Math.round(((Number(item.stock) || 0) + Number(delta)) * 100) / 100)
+      patch((d) => ({ [key]: d[key].map((x) => x.id === id ? { ...x, stock: newStock } : x) }))
+      // Keep network writes outside React state updaters, which can run twice.
+      if (isSupabaseConfigured && ['products', 'ingredients'].includes(key)) {
+        safeSb(supabase.from(key).update({ stock: newStock }).eq('id', id))
+      }
     },
   })
 
-  const api = useMemo(() => ({
+  const api = {
     products: crud('products'),
     ingredients: crud('ingredients'),
     coupons: crud('coupons'),
@@ -1285,7 +1314,7 @@ export function StoreProvider({ children }) {
     categories: crud('categories'),
     customers: crud('customers'),
     reservations: crud('reservations'),
-  }), []) // eslint-disable-line
+  }
 
   const saveSettings = async (s) => {
     patch((d) => ({ settings: { ...d.settings, ...s } }))
@@ -1433,26 +1462,7 @@ export function StoreProvider({ children }) {
       console.warn('Realtime notification broadcast error:', e)
     }
 
-    // 3. إرسال Web Push عبر OneSignal إذا كان متاحاً
-    try {
-      if (targetType === 'all') {
-        sendOneSignalPush({
-          title,
-          body,
-          url,
-          broadcast: true,
-        }).catch(() => {})
-      } else if (customerPhone || customerId) {
-        sendOneSignalPush({
-          title,
-          body,
-          url,
-          externalId: customerPhone || customerId,
-        }).catch(() => {})
-      }
-    } catch {}
-
-    // 4. إرسال تنبيه في النافذة الحالية للمرسل إذا كان العميل مسجلاً بنفس الحساب
+    // إرسال تنبيه في النافذة الحالية للمرسل إذا كان العميل مسجلاً بنفس الحساب
     if (targetType === 'all' || (user && (user.id === customerId || user.phone === customerPhone))) {
       sendCustomerNotification({
         title,

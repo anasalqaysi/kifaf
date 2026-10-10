@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
-import { isSupabaseConfigured } from './supabase.js'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 
 
@@ -14,12 +13,15 @@ export function ProductCard({ p }) {
     <article className="kifaf-card">
       <div className="kifaf-card-img-wrap">
         <img src={p.img} alt={p.name} loading="lazy" />
+        <svg className="product-sparkles" viewBox="0 0 42 42" aria-hidden="true" focusable="false">
+          <path className="product-sparkle-gold" d="M14 2C14 11 11 14 2 14C11 14 14 17 14 26C14 17 17 14 26 14C17 14 14 11 14 2Z" />
+          <path className="product-sparkle-wine" d="M32 21C32 28 30 30 23 30C30 30 32 32 32 39C32 32 34 30 41 30C34 30 32 28 32 21Z" />
+        </svg>
         {out && <span className="kifaf-out-badge">نفدت الكمية</span>}
       </div>
       <div className="kifaf-card-bottom">
-        <div className="kifaf-sparkles-wrap" aria-hidden="true">
-          {I.sparkles}
-        </div>
+        <h2 className="kifaf-card-title">{p.name}</h2>
+        <div className="kifaf-card-price">{money(p.price)}</div>
         <button
           className="kifaf-add-btn"
           disabled={out}
@@ -28,7 +30,6 @@ export function ProductCard({ p }) {
         >
           {!out && <span className="kifaf-add-symbol" aria-hidden="true">+</span>}
           {out ? 'غير متوفر' : 'أضف للسلة'}
-          <span className="kifaf-card-price">{money(p.price)}</span>
         </button>
       </div>
     </article>
@@ -41,7 +42,8 @@ export function Home() {
 
   return (
     <div className="kifaf-page-container">
-      <section className="kifaf-cards-grid">
+      <h1 className="menu-heading" id="menu-heading">المشروبات</h1>
+      <section className="kifaf-cards-grid" aria-labelledby="menu-heading">
         {items.map((p) => (
           <ProductCard key={p.id} p={p} />
         ))}
@@ -714,7 +716,7 @@ export function Account() {
           )}
         </section>
 
-        <section className="account-orders" aria-labelledby="orders-title" style={{ marginTop: 20 }}>
+        <section className="account-orders" id="orders" aria-labelledby="orders-title" style={{ marginTop: 20 }}>
           <div className="account-section-heading">
             <div>
               <h2 id="orders-title">طلباتي ومتابعة المسار 🛵</h2>
@@ -743,9 +745,7 @@ export function Account() {
 /* ---------------- صفحة تتبع الطلب المباشرة (Live Order Tracking) ---------------- */
 export function OrderTracking() {
   const { id } = useParams()
-  const { db, user, notify } = useStore()
-  const [notifSettings, setNotifSettings] = useState(getCustomerNotifSettings)
-  const [permission, setPermission] = useState(getNotificationPermission)
+  const { db, user } = useStore()
 
   const o = db.orders.find((x) => x.id === id || String(x.no) === id)
 
@@ -758,35 +758,12 @@ export function OrderTracking() {
   const myOrders = db.orders.filter((x) => {
     if (x.id === o?.id || String(x.no) === id) return true
     if (user && (x.customerId === user.id || (user.phone && x.phone === user.phone))) return true
-    if (o?.phone && x.phone === o.phone) return true
     if (savedLocalOrderIds.includes(x.id)) return true
     return false
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
 
   const myActiveOrders = myOrders.filter((x) => x.status !== 'مكتمل' && x.status !== 'ملغي')
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
-
-  const handleToggleTrackingNotifs = async () => {
-    const nextState = !notifSettings.enabled
-    const updated = { ...notifSettings, enabled: nextState }
-    setNotifSettings(updated)
-    saveCustomerNotifSettings(updated)
-
-    if (nextState) {
-      if (isNotificationSupported() && permission === 'default') {
-        const p = await requestCustomerNotificationPermission()
-        setPermission(p)
-      }
-      sendCustomerNotification({
-        title: 'كفاف | تم تفعيل الإشعارات 🔔',
-        body: `سنقوم بإشعارك فور تجهيز طلبك #${o?.no || ''} ☕`,
-        url: o ? `/order/${o.id}` : '/',
-      })
-      notify('تم تفعيل إشعارات الطلب بنجاح 🔔')
-    } else {
-      notify('تم إلغاء الإشعارات لهذا الطلب 🔕')
-    }
-  }
 
   if (!o) {
     return (
@@ -1013,36 +990,6 @@ export function OrderTracking() {
             </div>
           </div>
         )
-      )}
-
-      {/* بطاقة التحكم في استلام الإشعارات والتنبيهات لهذا الطلب */}
-      {!isCancelled && o.status !== 'مكتمل' && (
-        <div className="order-notif-control-banner">
-          <div className="order-notif-control-content">
-            <span className="order-notif-bell-icon">
-              {notifSettings.enabled ? '🔔' : '🔕'}
-            </span>
-            <div>
-              <strong>
-                {notifSettings.enabled
-                  ? 'إشعارات الطلب مفعلة على جهازك'
-                  : 'تم إيقاف إشعارات هذا الطلب'}
-              </strong>
-              <p>
-                {notifSettings.enabled
-                  ? 'سنقوم بتنبيهك فوراً بنغمة لطيفة وإشعار على شاشتك عند تجهيز قهوتك ☕'
-                  : 'لن تستلم تنبيهات من المتصفح عند تجهيز الطلب، ويمكنك تفعيلها بأي لحظة.'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className={`btn btn-sm ${notifSettings.enabled ? 'btn-ghost' : 'btn-gold'}`}
-            onClick={handleToggleTrackingNotifs}
-          >
-            {notifSettings.enabled ? 'إلغاء الإشعارات 🔕' : 'تفعيل الإشعارات 🔔'}
-          </button>
-        </div>
       )}
 
       {/* تفاصيل الطلب والفاتورة */}

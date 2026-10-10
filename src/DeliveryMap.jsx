@@ -2,9 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import {
   DEFAULT_BRANCH_COORDS,
-  DEFAULT_DELIVERY_ZONES,
   evaluateDeliveryForLocation,
-  calculateDistanceKm,
 } from './deliveryZones.js'
 
 // أيقونات Leaflet مخصصة وجذابة بدون الاعتماد على صور خارجية
@@ -323,7 +321,7 @@ function DeliveryMapInner({
         setLocating(false)
         handleSelectCoords(pos.coords.latitude, pos.coords.longitude)
       },
-      (err) => {
+      () => {
         setLocating(false)
         alert('تعذر الوصول إلى موقعك تلقائياً، يرجى النقر على موقعك في الخريطة لتحديده.')
       },

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { StoreProvider } from './store.jsx'
-import Layout, { FloralBackground } from './Layout.jsx'
+import Layout from './Layout.jsx'
 import Admin from './Admin.jsx'
 import { Home, Menu, Reserve, Account, OrderTracking } from './Pages.jsx'
 
@@ -79,8 +79,12 @@ class AppErrorBoundary extends React.Component {
 }
 
 function ScrollTop() {
-  const { pathname } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const { pathname, hash } = useLocation()
+  useEffect(() => {
+    const target = hash ? document.getElementById(hash.slice(1)) : null
+    if (target) target.scrollIntoView({ block: 'start' })
+    else window.scrollTo(0, 0)
+  }, [pathname, hash])
   return null
 }
 
@@ -90,7 +94,6 @@ export default function App() {
       <StoreProvider>
         <BrowserRouter>
           <ScrollTop />
-          <FloralBackground />
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Home />} />

@@ -73,19 +73,3 @@ export async function sendCustomerNotification({
 
   return { delivered: true, inApp: true }
 }
-
-// دالات خاملة لضمان عدم حدوث أي أخطاء بدون أي اتصال خارجي
-export function initOneSignal() { return Promise.resolve(null) }
-export function registerServiceWorker() { return Promise.resolve(null) }
-export function getCustomerNotifSettings() { return { enabled: true, sound: true } }
-export function saveCustomerNotifSettings() {}
-export function isNotificationSupported() { return false }
-export function isServiceWorkerSupported() { return false }
-export function isPushSupported() { return false }
-export function getNotificationPermission() { return 'default' }
-export async function requestCustomerNotificationPermission() { return 'granted' }
-export async function getOneSignalSubscriptionId() { return null }
-export async function setOneSignalCustomer() {}
-export async function setOneSignalOrderTag() {}
-export async function sendOneSignalPush() { return { success: true } }
-export async function sendOrderStatusPush() { return { success: true } }
