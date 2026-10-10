@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, useId, cloneElement, Children, isValidElement } from 'react'
 import { NavLink, Navigate, Routes, Route, Link, useNavigate } from 'react-router-dom'
 import { useStore, money, STATUSES, RES_STATUSES, playOrderChime, unlockAudio } from './store.jsx'
 import { calculateRecipeConsumption, getMaxServings } from './inventory.js'
@@ -6,22 +6,34 @@ import { I } from './icons.jsx'
 import { Logo } from './Layout.jsx'
 import { DeliveryMap } from './DeliveryMap.jsx'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
+import { ResponsiveTable } from './ResponsiveTable.jsx'
+import { useOverlay } from './useOverlay.js'
 
 const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
 const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
 
 function Modal({ title, onClose, children }) {
+  const dialogRef = useOverlay(onClose)
+  const titleId = useId()
   return (
-    <div className="modal" onClick={onClose}>
-      <div className="box" onClick={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
+    <div className="modal admin-modal" onClick={onClose}>
+      <div className="box" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        <header className="dialog-heading"><h3 id={titleId}>{title}</h3><button type="button" className="dialog-close" onClick={onClose} aria-label="إغلاق النافذة">✕</button></header>
         {children}
       </div>
     </div>
   )
 }
-const Switch = ({ on, onChange }) => <button type="button" className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} role="switch" aria-checked={on} />
-const Field = ({ label, children }) => <div><label>{label}</label>{children}</div>
+const Switch = ({ on, onChange }) => <button type="button" className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} role="switch" aria-checked={on} aria-label="تفعيل الظهور" />
+function Field({ label, children }) {
+  const id = useId()
+  const connect = (child) => {
+    if (!isValidElement(child)) return child
+    if (['input', 'select', 'textarea'].includes(child.type)) return cloneElement(child, { id })
+    return child.props.children ? cloneElement(child, {}, Children.map(child.props.children, connect)) : child
+  }
+  return <div className="field"><label htmlFor={id}>{label}</label>{Children.map(children, connect)}</div>
+}
 
 function Head({ title, children }) {
   return <div className="atop"><h1>{title}</h1><div className="actions">{children}</div></div>
@@ -92,8 +104,8 @@ function Dashboard() {
       <div className="cols">
         <div className="panel"><h3>آخر الطلبات</h3>
           {db.orders.length === 0 ? <div className="empty">لا توجد طلبات بعد. جرّب إنشاء طلب من واجهة الزبون.</div> : (
-            <div className="tbl-wrap"><table><thead><tr><th>#</th><th>العميل</th><th>المبلغ</th><th>الحالة</th></tr></thead>
-              <tbody>{db.orders.slice(0, 6).map((o) => <tr key={o.id}><td>{o.no}</td><td>{o.name}</td><td>{money(o.total)}</td><td>{pill(o.status)}</td></tr>)}</tbody></table></div>
+            <div className="tbl-wrap"><ResponsiveTable><thead><tr><th>#</th><th>العميل</th><th>المبلغ</th><th>الحالة</th></tr></thead>
+              <tbody>{db.orders.slice(0, 6).map((o) => <tr key={o.id}><td>{o.no}</td><td>{o.name}</td><td>{money(o.total)}</td><td>{pill(o.status)}</td></tr>)}</tbody></ResponsiveTable></div>
           )}
         </div>
         <div className="panel"><h3>الأكثر مبيعاً</h3>
@@ -157,8 +169,8 @@ function Products() {
         <button className="btn btn-ghost btn-sm" onClick={() => setCatEd(true)}>التصنيفات</button>
         <button className="btn btn-gold btn-sm" onClick={() => setEd(blank)}>+ منتج جديد</button>
       </Head>
-      <div className="panel tbl-wrap"><table>
-        <thead><tr><th></th><th>الاسم</th><th>التصنيف</th><th>السعر</th><th>المكونات (الوصفة)</th><th>المخزون الجاهز</th><th>ظاهر</th><th></th></tr></thead>
+      <div className="panel tbl-wrap"><ResponsiveTable className="products-table">
+        <thead><tr><th>الصورة</th><th>الاسم</th><th>التصنيف</th><th>السعر</th><th>المكونات (الوصفة)</th><th>المخزون الجاهز</th><th>ظاهر</th><th>الإجراءات</th></tr></thead>
         <tbody>{db.products.map((p) => {
           const recipeItems = p.recipe || []
           const possible = recipeItems.length > 0 ? getMaxServings(recipeItems, db.ingredients || []).maxServings : null
@@ -176,7 +188,7 @@ function Products() {
                   <div>
                     <span className="tag-ok">{recipeItems.length} مكونات</span>
                     {possible !== null && (
-                      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
                         يكفي لتحضير: <strong style={{ color: 'var(--gold-2)' }}>{possible}</strong> قطعة
                       </div>
                     )}
@@ -190,18 +202,18 @@ function Products() {
             </tr>
           )
         })}</tbody>
-      </table></div>
+      </ResponsiveTable></div>
 
       {ed && (
         <Modal title={ed.id ? `تعديل: ${ed.name}` : 'منتج جديد'} onClose={() => setEd(null)}>
           <form className="form" onSubmit={(e) => { e.preventDefault(); api.products.save(ed); setEd(null) }}>
             <Field label="الاسم"><input required value={ed.name} onChange={set('name')} /></Field>
             <Field label="الوصف"><textarea rows="2" value={ed.desc} onChange={set('desc')} /></Field>
-            <div className="two">
+            <div className="two compact-fields">
               <Field label="السعر بالريال السعودي"><input type="number" min="0" step="0.5" required value={ed.price} onChange={set('price')} /></Field>
               <Field label="التصنيف"><select value={ed.cat} onChange={set('cat')}>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             </div>
-            <div className="two">
+            <div className="two compact-fields">
               <Field label="المخزون الجاهز (قطع)"><input type="number" min="0" value={ed.stock} onChange={set('stock')} /></Field>
               <Field label="حد التنبيه"><input type="number" min="0" value={ed.minStock} onChange={set('minStock')} /></Field>
             </div>
@@ -233,7 +245,7 @@ function Products() {
                       <div className="recipe-row" key={item.ingredientId}>
                         <div>
                           <strong style={{ fontSize: 14 }}>{ing?.name || 'مكون غير معروف'}</strong>
-                          <div style={{ fontSize: 11, color: 'var(--muted)' }}>المتوفر بالمخزون: {ing?.stock || 0} {ing?.unit}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>المتوفر بالمخزون: {ing?.stock || 0} {ing?.unit}</div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <input
@@ -365,7 +377,7 @@ function RecipeModal({ product, onClose }) {
               <div className="recipe-row" key={item.ingredientId}>
                 <div>
                   <strong style={{ fontSize: 14 }}>{ing?.name || 'مكون غير معروف'}</strong>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>المخزون المتوفر: {ing?.stock || 0} {ing?.unit}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>المخزون المتوفر: {ing?.stock || 0} {ing?.unit}</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input
@@ -478,9 +490,9 @@ function Inventory() {
       {/* شريط التبويبات الفرعية */}
       <div className="sub-tabs">
         {[
-          ['calculator', 'حاسبة استهلاك الوصفة والمخزون'],
-          ['ingredients', 'المواد الخام بالمخزون (سكر، طحين...)'],
-          ['recipes', 'دليل وصفات الأصناف'],
+          ['calculator', 'حاسبة الاستهلاك'],
+          ['ingredients', 'المواد الخام'],
+          ['recipes', 'الوصفات'],
           ['finished', 'المنتجات الجاهزة'],
         ].map(([k, label]) => (
           <button
@@ -496,7 +508,7 @@ function Inventory() {
       {/* التبويب 1: المواد الخام بالمخزون */}
       {tab === 'ingredients' && (
         <div className="panel tbl-wrap">
-          <table>
+          <ResponsiveTable>
             <thead>
               <tr>
                 <th>المادة الخام</th>
@@ -576,7 +588,7 @@ function Inventory() {
                 )
               })}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
 
@@ -684,7 +696,7 @@ function Inventory() {
                   <h3 style={{ fontSize: 17, marginBottom: 12 }}>تفاصيل استهلاك المكونات بالجرام والوحدة:</h3>
 
                   <div className="tbl-wrap" style={{ marginBottom: 20 }}>
-                    <table>
+                    <ResponsiveTable>
                       <thead>
                         <tr>
                           <th>المكون (المادة الخام)</th>
@@ -725,7 +737,7 @@ function Inventory() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </ResponsiveTable>
                   </div>
 
                   {/* إجراءات الخصم والإنتاج المباشرة */}
@@ -735,14 +747,14 @@ function Inventory() {
                       disabled={!simConsumption?.isAllSufficient}
                       onClick={() => produceProductBatch(selectedProd.id, simQty)}
                     >
-                      تحضير دفعة ({simQty} قطعة) وإضافتها للمخزون الجاهز
+                      تحضير {simQty} قطعة للمخزون
                     </button>
                     <button
                       className="btn btn-ghost"
                       disabled={!simConsumption?.isAllSufficient}
                       onClick={() => confirm(`هل تريد خصم استهلاك ${simQty} من ${selectedProd.name} من مخزون المواد الخام مباشرة؟`) && consumeIngredientsDirectly(selectedProd.id, simQty)}
                     >
-                      خصم واستهلاك المكونات من المخزون فقط
+                      خصم المكونات فقط
                     </button>
                     {!simConsumption?.isAllSufficient && (
                       <span style={{ fontSize: 13, color: 'var(--red)' }}>
@@ -759,7 +771,7 @@ function Inventory() {
 
       {/* التبويب 3: دليل وصفات الأصناف */}
       {tab === 'recipes' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
           {db.products.map((p) => {
             const recipe = p.recipe || []
             const maxServ = recipe.length > 0 ? getMaxServings(recipe, db.ingredients || []).maxServings : 0
@@ -820,7 +832,7 @@ function Inventory() {
       {/* التبويب 4: المنتجات الجاهزة */}
       {tab === 'finished' && (
         <div className="panel tbl-wrap">
-          <table>
+          <ResponsiveTable>
             <thead>
               <tr>
                 <th>المنتج</th>
@@ -867,7 +879,7 @@ function Inventory() {
                 )
               })}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
 
@@ -896,7 +908,7 @@ function Inventory() {
             <Field label="اسم المادة الخام (سكر، طحين، خميرة، حليب...)">
               <input required value={edIng.name} onChange={setIng('name')} placeholder="مثلاً: سكر أبيض ناعم" />
             </Field>
-            <div className="two">
+            <div className="two compact-fields">
               <Field label="وحدة القياس">
                 <select value={edIng.unit} onChange={setIng('unit')}>
                   <option value="جرام">جرام (g)</option>
@@ -910,7 +922,7 @@ function Inventory() {
                 <input type="number" min="0" step="any" required value={edIng.stock} onChange={setIng('stock')} />
               </Field>
             </div>
-            <div className="two">
+            <div className="two compact-fields">
               <Field label="حد التنبيه لانخفاض المخزون">
                 <input type="number" min="0" step="any" required value={edIng.minStock} onChange={setIng('minStock')} />
               </Field>
@@ -1037,8 +1049,8 @@ function Orders() {
         })}
       </div>
       {list.length === 0 ? <div className="panel empty">لا توجد طلبات في هذه الحالة</div> : (
-        <div className="panel tbl-wrap">
-          <table className="orders-table">
+        <div className="order-workspace">
+          <ResponsiveTable className="orders-table">
             <thead>
               <tr>
                 <th>#</th>
@@ -1048,7 +1060,7 @@ function Orders() {
                 <th>الإجمالي والدفع</th>
                 <th>الوقت</th>
                 <th>الحالة</th>
-                <th>إجراء وتحديث الحالة</th>
+                <th>تحديث الحالة</th>
                 <th>إشعار واتساب للعميل</th>
               </tr>
             </thead>
@@ -1065,7 +1077,7 @@ function Orders() {
                       <div style={{ fontWeight: 600 }}>{o.name}</div>
                       <div style={{ fontSize: 12, color: 'var(--muted)' }} dir="ltr">{o.phone}</div>
                     </td>
-                    <td style={{ maxWidth: 260, fontSize: 13 }}>
+                    <td className="order-card-items" style={{ fontSize: 14 }}>
                       <div style={{ fontWeight: 500 }}>
                         {o.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
                       </div>
@@ -1078,12 +1090,12 @@ function Orders() {
                       {o.type === 'delivery' && (
                         <div style={{ fontSize: 12, marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                           {o.deliveryZone?.name && (
-                            <span style={{ color: '#1f8a4c', fontWeight: 600, fontSize: 11 }}>
+                            <span style={{ color: '#1f8a4c', fontWeight: 600, fontSize: 12 }}>
                               🏷️ {o.deliveryZone.name}
                             </span>
                           )}
                           {o.address && (
-                            <div style={{ color: 'var(--muted)', fontSize: 11, maxWidth: 220, lineHeight: 1.3 }} title={o.address}>
+                            <div style={{ color: 'var(--muted)', fontSize: 12, maxWidth: 220, lineHeight: 1.3 }} title={o.address}>
                               📍 {o.address}
                             </div>
                           )}
@@ -1107,7 +1119,7 @@ function Orders() {
                               padding: '6px 12px',
                               borderRadius: 8,
                               fontWeight: 600,
-                              fontSize: 11,
+                              fontSize: 12,
                               textDecoration: 'none',
                               marginTop: 4,
                               width: 'fit-content',
@@ -1123,12 +1135,12 @@ function Orders() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{money(o.total)}</div>
-                      <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                         {{ apple_pay: 'Apple Pay', card: 'بطاقة مدى/ائتمان', cash: 'عند الاستلام' }[o.paymentMethod] || 'مدفوع'}
                       </div>
-                      {o.coupon && <div style={{ fontSize: 11, color: 'var(--gold-2)' }}>كوبون: {o.coupon}</div>}
+                      {o.coupon && <div style={{ fontSize: 12, color: 'var(--gold-2)' }}>كوبون: {o.coupon}</div>}
                     </td>
-                    <td style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmt(o.createdAt)}</td>
+                    <td className="order-card-time" style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmt(o.createdAt)}</td>
                     <td>
                       <select
                         style={{ width: 135, padding: '6px 8px', fontSize: 12, borderRadius: 8, background: 'var(--bg-3)', color: 'var(--cream)', border: '1px solid var(--line)' }}
@@ -1198,7 +1210,7 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              style={{ fontSize: 12, padding: '3px 8px' }}
                               onClick={async () => {
                                 if (await setOrderStatus(o.id, 'جديد')) notify(`إعادة طلب #${o.no} إلى جديد ↩`)
                               }}
@@ -1233,7 +1245,7 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              style={{ fontSize: 12, padding: '3px 8px' }}
                               onClick={async () => {
                                 if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`إعادة طلب #${o.no} للتحضير ☕`)
                               }}
@@ -1249,7 +1261,7 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              style={{ fontSize: 12, padding: '3px 8px' }}
                               onClick={async () => {
                                 if (await setOrderStatus(o.id, 'جاهز للاستلام')) notify(`إعادة طلب #${o.no} إلى جاهز للاستلام`)
                               }}
@@ -1265,7 +1277,7 @@ function Orders() {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ fontSize: 11, padding: '3px 8px' }}
+                              style={{ fontSize: 12, padding: '3px 8px' }}
                               onClick={async () => {
                                 if (await setOrderStatus(o.id, 'جديد')) notify(`إعادة تنشيط طلب #${o.no}`)
                               }}
@@ -1294,7 +1306,7 @@ function Orders() {
                 )
               })}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
     </>
@@ -1308,7 +1320,7 @@ function Reservations() {
     <>
       <Head title="الحجوزات" />
       {db.reservations.length === 0 ? <div className="panel empty">لا توجد حجوزات</div> : (
-        <div className="panel tbl-wrap"><table>
+        <div className="panel tbl-wrap"><ResponsiveTable>
           <thead><tr><th>الاسم</th><th>الجوال</th><th>الموعد</th><th>الأشخاص</th><th>ملاحظات</th><th>الحالة</th><th></th></tr></thead>
           <tbody>{db.reservations.map((r) => (
             <tr key={r.id}>
@@ -1317,7 +1329,7 @@ function Reservations() {
               <td><select value={r.status} onChange={(e) => api.reservations.save({ ...r, status: e.target.value })}>{RES_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
               <td><button className="btn btn-danger btn-sm" onClick={() => api.reservations.remove(r.id)}>حذف</button></td>
             </tr>))}</tbody>
-        </table></div>
+        </ResponsiveTable></div>
       )}
     </>
   )
@@ -1376,10 +1388,10 @@ function Customers() {
   return (
     <>
       <Head title="إدارة العملاء">
-        <input style={{ width: 220 }} placeholder="بحث بالاسم أو الجوال" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" aria-label="بحث عن عميل بالاسم أو الجوال" style={{ width: 220 }} placeholder="بحث بالاسم أو الجوال" value={q} onChange={(e) => setQ(e.target.value)} />
       </Head>
       <div className="panel tbl-wrap">
-        <table>
+        <ResponsiveTable emptyText="">
           <thead>
             <tr>
               <th>الاسم</th>
@@ -1429,7 +1441,7 @@ function Customers() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
         {list.length === 0 && <div className="empty">لا يوجد عملاء</div>}
       </div>
 
@@ -1441,7 +1453,7 @@ function Customers() {
               <div style={{ marginBottom: 6 }}><strong>رقم الجوال:</strong> <span dir="ltr">{resetCust.phone}</span></div>
               <div style={{ fontSize: 13, color: '#2ecc71', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontWeight: 600 }}>
                 <span>🔒</span>
-                <span>كلمة المرور الحالية: سرية ومشفرة للعميل ولا يمكن لأحد الاطلاع عليها</span>
+                <span>كلمة المرور الحالية لا تُعرض في هذه النافذة</span>
               </div>
             </div>
 
@@ -1475,7 +1487,7 @@ function Customers() {
                 className="btn btn-ghost btn-sm"
                 onClick={() => setNewPass(Math.floor(100000 + Math.random() * 900000).toString())}
               >
-                🎲 كود عشوائي آمن (6 أرقام)
+                🎲 توليد رمز مؤقت (6 أرقام)
               </button>
               <button
                 type="button"
@@ -1519,7 +1531,7 @@ function Coupons() {
   return (
     <>
       <Head title="الكوبونات"><button className="btn btn-gold btn-sm" onClick={() => setEd(blank)}>+ كوبون جديد</button></Head>
-      <div className="panel tbl-wrap"><table>
+      <div className="panel tbl-wrap"><ResponsiveTable>
         <thead><tr><th>الكود</th><th>الخصم</th><th>حد أدنى</th><th>الاستخدام</th><th>فعّال</th><th></th></tr></thead>
         <tbody>{db.coupons.map((c) => (
           <tr key={c.id}>
@@ -1530,12 +1542,12 @@ function Coupons() {
             <td className="actions"><button className="btn btn-ghost btn-sm" onClick={() => setEd(c)}>تعديل</button>
               <button className="btn btn-danger btn-sm" onClick={() => api.coupons.remove(c.id)}>حذف</button></td>
           </tr>))}</tbody>
-      </table></div>
+      </ResponsiveTable></div>
       {ed && (
         <Modal title={ed.id ? 'تعديل كوبون' : 'كوبون جديد'} onClose={() => setEd(null)}>
           <form className="form" onSubmit={(e) => { e.preventDefault(); api.coupons.save({ ...ed, code: ed.code.toUpperCase() }); setEd(null) }}>
             <Field label="الكود"><input required value={ed.code} onChange={(e) => setEd({ ...ed, code: e.target.value })} /></Field>
-            <div className="two">
+            <div className="two compact-fields">
               <Field label="النوع"><select value={ed.type} onChange={(e) => setEd({ ...ed, type: e.target.value })}><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت</option></select></Field>
               <Field label="القيمة"><input type="number" min="0" required value={ed.value} onChange={(e) => setEd({ ...ed, value: Number(e.target.value) })} /></Field>
             </div>
@@ -1557,6 +1569,7 @@ function Offers() {
   return (
     <>
       <Head title="العروض"><button className="btn btn-gold btn-sm" onClick={() => setEd(blank)}>+ عرض جديد</button></Head>
+      {db.offers.length === 0 && <div className="panel empty">لا توجد عروض بعد. أضف عرضك الأول من الزر أعلاه.</div>}
       <div className="offers">{db.offers.map((o) => (
         <div className="offer" key={o.id} style={{ opacity: o.active ? 1 : 0.5 }}>
           <span className="b">{o.badge}</span>
@@ -1590,14 +1603,14 @@ function Settings() {
     <>
       <Head title="الإعدادات" />
       <form className="panel form" style={{ maxWidth: 640 }} onSubmit={(e) => { e.preventDefault(); saveSettings(s); notify('تم حفظ الإعدادات') }}>
-        <div className="two">
+        <div className="two compact-fields">
           <Field label="اسم المقهى"><input value={s.name} onChange={set('name')} /></Field>
           <Field label="رقم واتساب (بصيغة دولية بدون +)"><input value={s.whatsapp} onChange={set('whatsapp')} dir="ltr" /></Field>
         </div>
         <Field label="العنوان"><input value={s.address} onChange={set('address')} /></Field>
         <Field label="ساعات العمل"><input value={s.hours} onChange={set('hours')} /></Field>
         <h3 style={{ marginTop: 8 }}>نظام الولاء</h3>
-        <div className="two">
+        <div className="two compact-fields">
           <Field label="نقاط لكل ريال"><input type="number" min="0" step="0.1" value={s.pointsPerRiyal} onChange={set('pointsPerRiyal', true)} /></Field>
           <Field label="نقاط الاستبدال"><input type="number" min="1" value={s.redeemPoints} onChange={set('redeemPoints', true)} /></Field>
         </div>
@@ -1739,7 +1752,7 @@ function DeliveryZonesManager() {
         />
       </div>
 
-      <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
         {/* قائمة النطاقات الحالية */}
         <div className="panel">
           <h3 style={{ marginBottom: 12 }}>النطاقات الجغرافية المسجلة ({zones.length})</h3>
@@ -1841,7 +1854,7 @@ function DeliveryZonesManager() {
                   تطبيق
                 </button>
               </div>
-              <p style={{ margin: 0, fontSize: 11, color: 'var(--muted)' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
                 💡 يمكنك أيضاً النقر على زر «☕ تحديد مكان الفرع على الخريطة» بالأعلى أو سحب علامة الكوب ☕ لنقله في ثانية واحدة!
               </p>
             </div>
@@ -1937,6 +1950,13 @@ export default function Admin() {
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('kifaf.admin_sound') !== 'false')
   const [newOrderAlert, setNewOrderAlert] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useOverlay(() => setMenuOpen(false), menuOpen)
+  useEffect(() => {
+    const wideScreen = window.matchMedia('(min-width: 1400px)')
+    const closeOnWideScreen = (event) => { if (event.matches) setMenuOpen(false) }
+    wideScreen.addEventListener('change', closeOnWideScreen)
+    return () => wideScreen.removeEventListener('change', closeOnWideScreen)
+  }, [])
   const prevOrderIdsRef = useRef(new Set(db.orders.map((o) => o.id)))
   const isInitialMount = useRef(true)
 
@@ -1978,11 +1998,10 @@ export default function Admin() {
         unlockAudio()
         playOrderChime()
       }
-      notify(`🔔 طلب جديد وصل: #${latest.no} (${latest.name})`)
     }
 
     prevOrderIdsRef.current = currentIds
-  }, [db.orders, soundEnabled, notify, isAdmin])
+  }, [db.orders, soundEnabled, isAdmin])
 
   if (!isAdmin) return <Navigate to="/account" replace />
 
@@ -1991,7 +2010,7 @@ export default function Admin() {
       {/* خلفية معتمة تظهر عند فتح القائمة بالآيباد والجوال */}
       {menuOpen && <div className="admin-drawer-overlay" onClick={() => setMenuOpen(false)} />}
 
-      <aside className={`side ${menuOpen ? 'open' : ''}`}>
+      <aside ref={menuRef} id="admin-menu" tabIndex={-1} aria-label="أقسام الإدارة" className={`side ${menuOpen ? 'open' : ''}`}>
         <div className="side-drawer-header">
           <Logo />
           <button
@@ -2013,6 +2032,7 @@ export default function Admin() {
               type="button"
               className={`sound-switch-btn ${soundEnabled ? 'on' : 'off'}`}
               onClick={() => toggleSound(!soundEnabled)}
+              aria-label={soundEnabled ? 'كتم صوت الطلبات' : 'تشغيل صوت الطلبات'}
               title={soundEnabled ? 'كتم الصوت' : 'تشغيل الصوت'}
             >
               {soundEnabled ? '🔊 مفعّل' : '🔇 مكتوم'}
@@ -2051,6 +2071,8 @@ export default function Admin() {
             className="admin-hamburger-btn"
             onClick={() => setMenuOpen(true)}
             aria-label="فتح القائمة الجانبية"
+            aria-expanded={menuOpen}
+            aria-controls="admin-menu"
             title="القائمة"
           >
             <HamburgerIcon />
@@ -2067,6 +2089,7 @@ export default function Admin() {
               type="button"
               className={`sound-switch-btn ${soundEnabled ? 'on' : 'off'}`}
               onClick={() => toggleSound(!soundEnabled)}
+              aria-label={soundEnabled ? 'كتم صوت الطلبات' : 'تشغيل صوت الطلبات'}
               title={soundEnabled ? 'كتم الصوت' : 'تشغيل الصوت'}
               style={{ fontSize: 12, padding: '5px 10px' }}
             >
@@ -2075,12 +2098,17 @@ export default function Admin() {
           </div>
         </div>
         {/* بنر إشعار فوري عند وصول طلب جديد */}
+        <nav className="admin-work-nav" aria-label="الوصول السريع للإدارة">
+          <NavLink to="/admin/orders">{I.list}<span>الطلبات</span>{newOrders > 0 && <span className="admin-work-count">{newOrders}</span>}</NavLink>
+          <NavLink to="/admin/inventory">{I.box}<span>المخزون</span></NavLink>
+          <NavLink to="/admin/products">{I.bean}<span>المنتجات</span></NavLink>
+        </nav>
         {newOrderAlert && (
           <div className="admin-new-order-banner" role="alert">
             <div className="banner-bell">🔔</div>
             <div className="banner-content">
               <div className="banner-title">
-                <strong>وصل طلب جديد الآن للكاشير والباريستا!</strong>
+                <strong>وصل طلب جديد</strong>
                 <span className="banner-order-no">#{newOrderAlert.no}</span>
                 <span className="banner-order-type">
                   {{ pickup: 'استلام', dinein: 'محلي', delivery: 'توصيل' }[newOrderAlert.type]}
@@ -2088,9 +2116,9 @@ export default function Admin() {
               </div>
               <div className="banner-details">
                 <span>العميل: <b>{newOrderAlert.name}</b></span>
-                <span>•</span>
+                <span className="banner-detail-sep">•</span>
                 <span>المبلغ: <b style={{ color: 'var(--gold-2)' }}>{money(newOrderAlert.total)}</b></span>
-                <span>•</span>
+                <span className="banner-detail-sep">•</span>
                 <span className="banner-items-list">
                   {newOrderAlert.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
                 </span>
@@ -2104,7 +2132,7 @@ export default function Admin() {
                       color: '#ffffff',
                       padding: '3px 8px',
                       borderRadius: 6,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 600,
                       textDecoration: 'none',
                       display: 'inline-flex',
@@ -2130,7 +2158,7 @@ export default function Admin() {
                   }
                 }}
               >
-                ☕ بدء التحضير فوراً
+                ☕ بدء التحضير
               </button>
               <button
                 type="button"
@@ -2145,6 +2173,7 @@ export default function Admin() {
               <button
                 type="button"
                 className="banner-close-btn"
+                aria-label="إغلاق تنبيه الطلب"
                 onClick={() => setNewOrderAlert(null)}
                 title="إغلاق التنبيه"
               >
@@ -2167,7 +2196,7 @@ export default function Admin() {
           <Route path="settings" element={<Settings />} />
         </Routes>
       </div>
-      {toast && <div className="toast" key={toast.id}>{toast.msg}</div>}
+      {toast && <div className="toast" role="status" key={toast.id}>{toast.msg}</div>}
     </div>
   )
 }

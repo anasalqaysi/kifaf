@@ -1,9 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
+import { useOverlay } from './useOverlay.js'
 import {
   DEFAULT_BRANCH_COORDS,
   evaluateDeliveryForLocation,
 } from './deliveryZones.js'
+
+function MapDialog({ title, onClose, children }) {
+  const ref = useOverlay(onClose)
+  return <div className="modal map-dialog" onClick={onClose}>
+    <div className="box" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <header className="dialog-heading"><h3>{title}</h3><button className="dialog-close" type="button" onClick={onClose} aria-label="إغلاق النافذة">✕</button></header>
+      {children}
+    </div>
+  </div>
+}
 
 // أيقونات Leaflet مخصصة وجذابة بدون الاعتماد على صور خارجية
 const createCustomIcon = (emoji, bg = '#6e1f27') =>
@@ -13,8 +24,8 @@ const createCustomIcon = (emoji, bg = '#6e1f27') =>
       <div style="
         background: ${bg};
         color: #eadbc8;
-        width: 38px;
-        height: 38px;
+        width: 44px;
+        height: 44px;
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -26,9 +37,9 @@ const createCustomIcon = (emoji, bg = '#6e1f27') =>
         transition: transform 0.2s;
       ">${emoji}</div>
     `,
-    iconSize: [38, 38],
-    iconAnchor: [19, 19],
-    popupAnchor: [0, -20],
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -24],
   })
 
 const branchIcon = createCustomIcon('☕', '#6e1f27')
@@ -126,8 +137,11 @@ function DeliveryMapInner({
 
       branchMarkerRef.current = bMarker
       drawLayerRef.current = L.layerGroup().addTo(map)
+      const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+      resizeObserver.observe(mapContainerRef.current)
 
       return () => {
+        resizeObserver.disconnect()
         try {
           map.remove()
         } catch {}
@@ -176,6 +190,7 @@ function DeliveryMapInner({
             fillColor: z.color || '#6e1f27',
             fillOpacity: 0.22,
             weight: 2.5,
+            interactive: !isDrawing && !isRelocatingBranch,
           }).addTo(map)
 
           poly.bindTooltip(`<strong>${z.name}</strong><br/>سعر التوصيل: ${z.price} ريال`, {
@@ -191,7 +206,7 @@ function DeliveryMapInner({
         } catch {}
       })
     }
-  }, [zones, mode])
+  }, [zones, mode, isDrawing, isRelocatingBranch])
 
   // 3. تحديث موضع علامة العميل (Customer Marker)
   useEffect(() => {
@@ -385,7 +400,7 @@ function DeliveryMapInner({
   }
 
   return (
-    <div className="delivery-map-wrapper">
+    <div className="delivery-map-wrapper" data-mode={mode}>
       {/* شريط التحكم العلوي لوضع العميل */}
       {mode === 'picker' && (
         <div className="map-picker-topbar">
@@ -505,6 +520,7 @@ function DeliveryMapInner({
       {/* حاوية الخريطة التفاعلية */}
       <div
         ref={mapContainerRef}
+        className="delivery-map-canvas"
         style={{
           width: '100%',
           height: `${height}px`,
@@ -548,9 +564,7 @@ function DeliveryMapInner({
 
       {/* نافذة تفاصيل النطاق الجديد للأدمن */}
       {newZoneModalOpen && (
-        <div className="modal" onClick={() => setNewZoneModalOpen(false)}>
-          <div className="box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
-            <h3>تسمية نطاق التوصيل وتسعيره 🗺️</h3>
+        <MapDialog title="تسمية نطاق التوصيل وتسعيره" onClose={() => setNewZoneModalOpen(false)}>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
               حدد اسم المنطقة التي قمت برسمها وسعر التوصيل الخاص بها للعملاء.
             </p>
@@ -606,15 +620,12 @@ function DeliveryMapInner({
                 💾 حفظ النطاق
               </button>
             </div>
-          </div>
-        </div>
+        </MapDialog>
       )}
 
       {/* نافذة تعديل / حذف نطاق محدد للأدمن */}
       {selectedZone && mode === 'admin' && (
-        <div className="modal" onClick={() => setSelectedZone(null)}>
-          <div className="box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-            <h3>نطاق: {selectedZone.name}</h3>
+        <MapDialog title={`نطاق: ${selectedZone.name}`} onClose={() => setSelectedZone(null)}>
             <p style={{ fontSize: 13, color: 'var(--muted)', margin: '6px 0 16px' }}>
               سعر التوصيل الحالي: <strong>{selectedZone.price} ريال</strong>
             </p>
@@ -662,8 +673,7 @@ function DeliveryMapInner({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+        </MapDialog>
       )}
     </div>
   )

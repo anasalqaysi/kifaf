@@ -43,6 +43,7 @@ export function Home() {
   return (
     <div className="kifaf-page-container">
       <h1 className="menu-heading" id="menu-heading">المشروبات</h1>
+      {items.length === 0 && <div className="panel empty"><h2>المنيو قيد التحديث</h2><p>نجهّز لك خياراتنا. تفضل بزيارتنا قريبًا.</p></div>}
       <section className="kifaf-cards-grid" aria-labelledby="menu-heading">
         {items.map((p) => (
           <ProductCard key={p.id} p={p} />
@@ -142,7 +143,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
             </h3>
             <span
               style={{
-                fontSize: 11,
+                fontSize: 12,
                 padding: '3px 8px',
                 borderRadius: 999,
                 background: isDelivery ? 'rgba(31,138,76,0.12)' : 'rgba(214,167,106,0.15)',
@@ -238,7 +239,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                   </div>
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: isCurrent ? 700 : isPastOrCurrent ? 600 : 400,
                       color: isCurrent ? 'var(--gold-2, #d6a76a)' : isPastOrCurrent ? 'var(--cream, #eadbc8)' : 'var(--muted, #888)',
                       textAlign: 'center',
@@ -252,23 +253,23 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           </div>
         </div>
       ) : (
-        <div style={{ margin: '12px 0 16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: 10, color: '#fca5a5', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ margin: '12px 0 16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: 10, color: 'var(--red)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>⚠️</span>
           <span>تم إلغاء هذا الطلب. يمكنك طلب منتجات جديدة في أي وقت.</span>
         </div>
       )}
 
       {/* تفاصيل الأصناف والعنوان والمبلغ */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, fontSize: 13, borderTop: '1px solid var(--line, #eee)', paddingTop: 12 }}>
+      <div className="customer-order-details">
         <div>
-          <div style={{ color: 'var(--muted, #8e8076)', fontSize: 11, marginBottom: 4 }}>الأصناف المطلوبة:</div>
+          <div style={{ color: 'var(--muted, #8e8076)', fontSize: 12, marginBottom: 4 }}>الأصناف المطلوبة:</div>
           <div style={{ fontWeight: 500, color: 'var(--cream, #eadbc8)' }}>
             {Array.isArray(o.items) && o.items.length > 0
               ? o.items.map((i) => `${i.name} × ${i.qty}`).join('، ')
               : 'تفاصيل الأصناف'}
           </div>
           {o.address && isDelivery && (
-            <div style={{ fontSize: 11, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
               📍 {o.address}
             </div>
           )}
@@ -278,7 +279,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                 href={o.mapLink || `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ fontSize: 11, color: '#1f8a4c', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
+                style={{ fontSize: 12, color: '#1f8a4c', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
               >
                 🗺️ موقع التوصيل على Google Maps ↗
               </a>
@@ -286,7 +287,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           )}
           {!isDelivery && (
             <div style={{ marginTop: 6, padding: '6px 10px', background: 'rgba(214,167,106,0.1)', borderRadius: 8, border: '1px solid rgba(214,167,106,0.25)' }}>
-              <div style={{ fontSize: 11.5, color: 'var(--gold-2, #d6a76a)', fontWeight: 600 }}>
+              <div style={{ fontSize: 12, color: 'var(--gold-2, #d6a76a)', fontWeight: 600 }}>
                 ☕ استلام من الفرع: {branchCoords.name || 'كفاف — فرع جازان'}
               </div>
               <a
@@ -297,7 +298,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 4,
-                  fontSize: 11,
+                  fontSize: 12,
                   color: 'var(--cream, #eadbc8)',
                   marginTop: 4,
                   textDecoration: 'none',
@@ -307,30 +308,30 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                   fontWeight: 600,
                 }}
               >
-                🗺️ فتح موقع الفرع في Google Maps (للاستلام) ↗
+                🗺️ الاتجاهات إلى الفرع ↗
               </a>
             </div>
           )}
         </div>
 
         <div>
-          <div style={{ color: 'var(--muted, #8e8076)', fontSize: 11, marginBottom: 4 }}>الإجمالي والدفع:</div>
+          <div style={{ color: 'var(--muted, #8e8076)', fontSize: 12, marginBottom: 4 }}>الإجمالي والدفع:</div>
           <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-2, #d6a76a)' }}>
             {money(o.total)}
           </div>
-          <div style={{ fontSize: 11, color: 'var(--muted, #8e8076)', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted, #8e8076)', marginTop: 2 }}>
             {{ apple_pay: 'Apple Pay', card: 'بطاقة مدى/ائتمان', cash: 'عند الاستلام' }[o.paymentMethod] || 'مدفوع'}
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', justifyContent: 'flex-end' }}>
+        <div className="customer-order-actions">
           {whatsappNumber && (
             <a
               href={`https://wa.me/${whatsappNumber}?text=${waText}`}
               target="_blank"
               rel="noreferrer"
               className="btn btn-ghost btn-xs"
-              style={{ padding: '6px 12px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               💬 مساعدة الباريستا
             </a>
@@ -338,7 +339,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           <Link
             to={`/order/${o.id}`}
             className="btn btn-gold btn-xs"
-            style={{ padding: '6px 14px', fontSize: 11 }}
+            style={{ padding: '6px 14px', fontSize: 12 }}
           >
             تتبع الطلب ↗
           </Link>
@@ -461,7 +462,7 @@ export function Account() {
 
   if (!user) {
     return (
-      <div className="container" style={{ maxWidth: 480 }}>
+      <div className="container auth-page" style={{ maxWidth: 480 }}>
         <div className="page-head">
           <div className="eyebrow">حسابي</div>
           <h1>
@@ -542,7 +543,7 @@ export function Account() {
                   onChange={(e) => setF({ ...f, phone: normalizeDigits(e.target.value) })}
                 />
               </div>
-              <small style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
+              <small style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4, display: 'block' }}>
                 يجب أن يبدأ بـ 05 ومكون من 10 أرقام (أو اكتب admin)
               </small>
             </div>
@@ -654,7 +655,7 @@ export function Account() {
 
 
         {/* قسم أمان الحساب وتغيير كلمة المرور */}
-        <section className="account-orders" style={{ marginTop: 16 }}>
+        <section className="account-orders account-security" aria-labelledby="security-title">
           <div className="account-section-heading">
             <div>
               <h2 id="security-title">أمان الحساب وكلمة المرور 🔒</h2>
@@ -716,7 +717,7 @@ export function Account() {
           )}
         </section>
 
-        <section className="account-orders" id="orders" aria-labelledby="orders-title" style={{ marginTop: 20 }}>
+        <section className="account-orders" id="orders" aria-labelledby="orders-title">
           <div className="account-section-heading">
             <div>
               <h2 id="orders-title">طلباتي ومتابعة المسار 🛵</h2>
@@ -771,7 +772,7 @@ export function OrderTracking() {
         <div className="panel" style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center' }}>
           <h2>الطلب غير موجود</h2>
           <p style={{ color: 'var(--muted)', margin: '14px 0 24px' }}>تأكد من رقم الطلب أو تصفح طلباتك السابقة من حسابك</p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+          <div className="actions missing-order-actions">
             <Link to="/account" className="btn btn-gold">الذهاب إلى حسابي</Link>
             <Link to="/" className="btn btn-ghost">الصفحة الرئيسية</Link>
           </div>
@@ -953,7 +954,7 @@ export function OrderTracking() {
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
               >
                 <span>🗺️</span>
-                <span>فتح موقع الفرع في Google Maps (للوصول والاستلام)</span>
+                <span>الاتجاهات إلى الفرع</span>
                 <span>↗</span>
               </a>
             </div>

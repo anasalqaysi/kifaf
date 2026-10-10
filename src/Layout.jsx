@@ -8,10 +8,12 @@ import {
   sendCustomerNotification,
 } from './notifications.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
+import { useOverlay } from './useOverlay.js'
 
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
 function CheckoutAuthModal({ onClose, onSuccess }) {
+  const dialogRef = useOverlay(onClose)
   const { db, signup, login } = useStore()
   const [mode, setMode] = useState('signup') // 'signup' | 'login'
   const [name, setName] = useState('')
@@ -53,8 +55,9 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
   const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
 
   return (
-    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="box checkout-auth-box" onClick={(e) => e.stopPropagation()}>
+    <div className="modal" onClick={onClose} role="dialog" aria-modal="true" aria-label="تسجيل الدخول لإتمام الطلب">
+      <div className="box checkout-auth-box" ref={dialogRef} tabIndex={-1} aria-label="تسجيل الدخول لإتمام الطلب" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="dialog-close dialog-close-corner" onClick={onClose} aria-label="إغلاق النافذة">✕</button>
         <div className="checkout-auth-header">
           <div className="eyebrow">خطوة سريعة لتأكيد طلبك</div>
           <h3>{mode === 'signup' ? 'إنشاء حساب لتتبع الطلب' : 'تسجيل الدخول'}</h3>
@@ -93,8 +96,10 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
         <form onSubmit={handleSubmit} className="form">
           {mode === 'signup' && (
             <div>
-              <label>الاسم الكامل</label>
+              <label htmlFor="checkout-name">الاسم الكامل</label>
               <input
+                id="checkout-name"
+                autoComplete="name"
                 placeholder="مثال: محمد السعيد"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -104,10 +109,12 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
           )}
 
           <div>
-            <label>رقم الجوال السعودي (للتواصل والتسليم)</label>
+            <label htmlFor="checkout-phone">رقم الجوال السعودي (للتواصل والتسليم)</label>
             <div className="saudi-phone-input-wrap">
               <span className="saudi-flag-prefix">🇸🇦 +966</span>
               <input
+                id="checkout-phone"
+                autoComplete="tel-national"
                 type="tel"
                 inputMode="numeric"
                 dir="ltr"
@@ -119,14 +126,16 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
                 }}
               />
             </div>
-            <small style={{ color: 'var(--muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
+            <small style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4, display: 'block' }}>
               يجب أن يبدأ بـ 05 ومكون من 10 أرقام
             </small>
           </div>
 
           <div>
-            <label>كلمة المرور (لحفظ حسابك)</label>
+            <label htmlFor="checkout-password">كلمة المرور (لحفظ حسابك)</label>
             <input
+              id="checkout-password"
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               type="password"
               placeholder="••••••••"
               value={pass}
@@ -211,9 +220,12 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
     }
   }
 
+  const dialogRef = useOverlay(() => { if (!submittingRef.current) onClose() })
+
   return (
-    <div className="modal" onClick={() => { if (!processing) onClose() }} role="dialog" aria-modal="true" aria-busy={processing}>
-      <div className="box payment-modal-box" onClick={(e) => e.stopPropagation()}>
+    <div className="modal" onClick={() => { if (!processing) onClose() }} role="dialog" aria-modal="true" aria-label="إتمام الطلب والدفع" aria-busy={processing}>
+      <div className="box payment-modal-box" ref={dialogRef} tabIndex={-1} aria-label="إتمام الطلب والدفع" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="dialog-close dialog-close-corner" disabled={processing} onClick={onClose} aria-label="إغلاق النافذة">✕</button>
         <div className="payment-modal-header">
           <div className="eyebrow">إتمام الطلب والدفع</div>
           <h3>بوابة الدفع الإلكتروني</h3>
@@ -232,7 +244,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  style={{ padding: '2px 8px', fontSize: 11 }}
+                  style={{ padding: '2px 8px', fontSize: 12 }}
                   onClick={() => setIsEditingPhone(true)}
                 >
                   تعديل الرقم
@@ -241,6 +253,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             ) : (
               <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                 <input
+                  aria-label="تعديل رقم جوال المستلم"
                   type="tel"
                   dir="ltr"
                   value={phoneConfirm}
@@ -258,7 +271,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
                 </button>
               </div>
             )}
-            <small style={{ color: 'var(--muted)', fontSize: 11 }}>
+            <small style={{ color: 'var(--muted)', fontSize: 12 }}>
               سيتواصل معك الباريستا / الكابتن عبر هذا الرقم عند جاهزية الطلب
             </small>
           </div>
@@ -315,9 +328,10 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
           {method === 'card' && (
             <div className="card-form-embedded">
               <div>
-                <label>رقم البطاقة (مدى / فيزا / ماستركارد)</label>
+                <label htmlFor="payment-card-number">رقم البطاقة (مدى / فيزا / ماستركارد)</label>
                 <div style={{ position: 'relative' }}>
                   <input
+                    id="payment-card-number"
                     type="tel"
                     dir="ltr"
                     maxLength={19}
@@ -337,10 +351,11 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
                   <span style={{ position: 'absolute', left: 12, top: 11, opacity: .7 }}>{I.card}</span>
                 </div>
               </div>
-              <div className="two" style={{ marginTop: 10 }}>
+              <div className="two compact-fields" style={{ marginTop: 10 }}>
                 <div>
-                  <label>تاريخ الانتهاء</label>
+                  <label htmlFor="payment-card-expiry">تاريخ الانتهاء</label>
                   <input
+                    id="payment-card-expiry"
                     type="tel"
                     dir="ltr"
                     maxLength={5}
@@ -354,8 +369,9 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
                   />
                 </div>
                 <div>
-                  <label>رمز الأمان (CVV)</label>
+                  <label htmlFor="payment-card-cvv">رمز الأمان (CVV)</label>
                   <input
+                    id="payment-card-cvv"
                     type="password"
                     dir="ltr"
                     maxLength={4}
@@ -403,6 +419,7 @@ function CartDrawer() {
   const s = useStore()
   const nav = useNavigate()
   const { db, user, cartLines, cartSubtotal, setQty, setCartOpen, refreshDeliveryConfig } = s
+  const drawerRef = useOverlay(() => setCartOpen(false))
   const name = user?.name || ''
   const phone = user?.phone || ''
   const [type, setType] = useState('pickup')
@@ -528,7 +545,7 @@ function CartDrawer() {
   return (
     <>
       <div className="overlay" onClick={() => setCartOpen(false)} />
-      <aside className="drawer" aria-label="سلة الطلب">
+      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label="سلة الطلب">
         <header>
           <h3>سلة الطلب</h3>
           <button onClick={() => setCartOpen(false)} aria-label="إغلاق">{I.x}</button>
@@ -549,9 +566,9 @@ function CartDrawer() {
                     <div style={{ color: 'var(--gold-2)', fontSize: 13 }}>{money(l.p.price * l.qty)}</div>
                   </div>
                   <div className="qty">
-                    <button type="button" onClick={() => setQty(l.id, l.qty - 1)}>−</button>
+                    <button type="button" aria-label={`تقليل كمية ${l.p.name}`} onClick={() => setQty(l.id, l.qty - 1)}>−</button>
                     <span style={{ minWidth: 18, textAlign: 'center' }}>{l.qty}</span>
-                    <button type="button" onClick={() => l.qty < l.p.stock && setQty(l.id, l.qty + 1)}>+</button>
+                    <button type="button" aria-label={`زيادة كمية ${l.p.name}`} onClick={() => l.qty < l.p.stock && setQty(l.id, l.qty + 1)}>+</button>
                   </div>
                 </div>
               ))}
@@ -589,7 +606,7 @@ function CartDrawer() {
                       target="_blank"
                       rel="noreferrer"
                       className="btn btn-ghost btn-xs"
-                      style={{ padding: '2px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                      style={{ padding: '2px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
                     >
                       🗺️ فتح بالخريطة ↗
                     </a>
@@ -597,7 +614,7 @@ function CartDrawer() {
                   <div style={{ fontSize: 12.5, color: 'var(--cream)', fontWeight: 600 }}>
                     {db.deliverySettings?.branchCoords?.name || 'كفاف — فرع جازان'}
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
                     تفضل بزيارة الفرع لاستلام طلبك طازجاً فور اكتمال التحضير.
                   </div>
                 </div>
@@ -635,8 +652,8 @@ function CartDrawer() {
                 onChange={(e) => setNote(e.target.value)}
               />
 
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input placeholder="كوبون خصم" value={code} onChange={(e) => setCode(e.target.value)} />
+              <div className="coupon-entry" style={{ display: 'flex', gap: 8 }}>
+                <input aria-label="كوبون خصم" placeholder="كوبون خصم" value={code} onChange={(e) => setCode(e.target.value)} />
                 <button type="button" className="btn btn-ghost btn-sm" onClick={checkCoupon}>تطبيق</button>
               </div>
 
@@ -651,13 +668,13 @@ function CartDrawer() {
               )}
 
               {!user && (
-                <div className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
+                <button type="button" className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
                   <span style={{ fontSize: 16 }}>✨</span>
-                  <div>
+                  <span className="guest-login-copy">
                     <strong>سجّل لتكسب 20 نقطة وتتبع طلبك مباشرة</strong>
-                    <p>انقر هنا لتسجيل الدخول السريع</p>
-                  </div>
-                </div>
+                    <span>انقر هنا لتسجيل الدخول السريع</span>
+                  </span>
+                </button>
               )}
             </div>
 
@@ -805,7 +822,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
               overflowX: 'auto',
             }}
           >
-            <span style={{ fontSize: 11, color: 'var(--gold-2)', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 12, color: 'var(--gold-2)', fontWeight: 700, whiteSpace: 'nowrap' }}>
               🔔 لديك {orderList.length} طلبات نشطة:
             </span>
             {orderList.map((o, idx) => {
@@ -821,7 +838,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
                     color: isSelected ? 'var(--gold-2)' : 'var(--muted)',
                     borderRadius: 8,
                     padding: '2px 8px',
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: isSelected ? 700 : 500,
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
@@ -831,7 +848,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
                   }}
                 >
                   <span>طلب #{o.no}</span>
-                  <span style={{ fontSize: 10, opacity: 0.85 }}>({o.status})</span>
+                  <span style={{ fontSize: 12, opacity: 0.85 }}>({o.status})</span>
                 </button>
               )
             })}
@@ -883,6 +900,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
 /* ---------------- نافذة إلزامية لتغيير كلمة المرور المؤقتة لحماية خصوصية العميل ---------------- */
 function ForceChangePasswordModal({ user }) {
   const { updateCustomerPassword, logout } = useStore()
+  const dialogRef = useOverlay()
   const [newPass, setNewPass] = useState('')
   const [confirmPass, setConfirmPass] = useState('')
   const [err, setErr] = useState('')
@@ -932,7 +950,7 @@ function ForceChangePasswordModal({ user }) {
       role="dialog"
       aria-modal="true"
     >
-      <div className="box" style={{ maxWidth: 440, width: '92%' }}>
+      <div ref={dialogRef} tabIndex={-1} className="box" aria-label="تعيين كلمة مرور جديدة" style={{ maxWidth: 440, width: '100%' }}>
         <div style={{ textAlign: 'center', marginBottom: 16 }}>
           <div style={{ fontSize: 40, marginBottom: 8 }}>🔒</div>
           <h3 style={{ fontSize: 18, marginBottom: 8, color: 'var(--cream)' }}>
@@ -1134,7 +1152,7 @@ export default function Layout() {
       </footer>
 
       {/* شريط تتبع الطلب النشط العائم أسفل الشاشة (يدعم طلبات متعددة) */}
-      {activeOrders.length > 0 && <FloatingActiveOrderBar orders={activeOrders} />}
+      {activeOrders.length > 0 && !['/account', '/reserve'].includes(location.pathname) && !/^\/(order|track)\//.test(location.pathname) && <FloatingActiveOrderBar orders={activeOrders} />}
 
       <nav className="bottom-nav" aria-label="التنقل السفلي">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>

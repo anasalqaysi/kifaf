@@ -88,11 +88,37 @@ function ScrollTop() {
   return null
 }
 
+function VisibleViewport() {
+  useEffect(() => {
+    const viewport = window.visualViewport
+    let frame
+    const update = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        document.documentElement.style.setProperty('--visible-height', `${viewport?.height || window.innerHeight}px`)
+        document.documentElement.style.setProperty('--viewport-top', `${viewport?.offsetTop || 0}px`)
+      })
+    }
+    update()
+    window.addEventListener('resize', update)
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize', update)
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+    }
+  }, [])
+  return null
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
       <StoreProvider>
         <BrowserRouter>
+          <VisibleViewport />
           <ScrollTop />
           <Routes>
             <Route element={<Layout />}>
