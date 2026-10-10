@@ -10,13 +10,8 @@ import {
 import { playOrderChime, unlockAudio } from './audio.js'
 import { supabase, isSupabaseConfigured } from './supabase.js'
 import {
-  sendOrderStatusPush,
-  sendOneSignalPush,
   sendCustomerNotification,
   getOrderStatusNotification,
-  setOneSignalCustomer,
-  setOneSignalOrderTag,
-  getOneSignalSubscriptionId,
 } from './notifications.js'
 import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 export { playOrderChime, unlockAudio }
@@ -1158,14 +1153,6 @@ export function StoreProvider({ children }) {
   }
 
   const setOrderStatus = async (id, status) => {
-    // إرسال Web Push إلى جهاز العميل عبر OneSignal فور تغيير الحالة
-    const targetOrder = db.orders.find((x) => x.id === id)
-    if (targetOrder && targetOrder.status !== status) {
-      sendOrderStatusPush(targetOrder, status).catch((err) => {
-        console.warn('Push notification dispatch error:', err)
-      })
-    }
-
     // قفل الحالة مؤقتاً في الذاكرة المحلية لمنع التراجع عنها أثناء المزامنة
     pendingStatusUpdatesRef.current[id] = { status, timestamp: Date.now() }
 
