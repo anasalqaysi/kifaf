@@ -9,6 +9,7 @@ import {
 } from './notifications.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
+import { isActiveOrder } from './orderStatus.js'
 
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
@@ -769,11 +770,10 @@ export function FloralBackground() {
 
 /* ---------------- شريط تتبع الطلب النشط العائم أسفل الشاشة (Hungerstation Style) ---------------- */
 function FloatingActiveOrderBar({ orders, order: singleOrder }) {
-  const nav = useNavigate()
   const orderList = Array.isArray(orders) && orders.length > 0 ? orders : (singleOrder ? [singleOrder] : [])
-  const [activeTabIdx, setActiveTabIdx] = useState(0)
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
 
-  const order = orderList[activeTabIdx] || orderList[0]
+  const order = orderList.find((item) => item.id === selectedOrderId) || orderList[0]
   if (!order) return null
 
   const isDelivery = order.type === 'delivery'
@@ -800,18 +800,13 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
   return (
     <aside
       className="floating-active-order-bar"
-      onClick={() => nav(`/order/${order.id}`)}
-      role="button"
-      tabIndex={0}
-      aria-label={`تتبع طلبك #${order.no} - ${steps[activeIdx]?.label || order.status}`}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') nav(`/order/${order.id}`) }}
+      aria-label="متابعة طلباتك القائمة"
     >
       <div className="floating-order-content">
         {/* أزرار التبديل إذا كان للعميل أكثر من طلب نشط في نفس الوقت */}
         {hasMultiple && (
           <div
             className="floating-multi-orders-nav"
-            onClick={(e) => e.stopPropagation()}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -825,13 +820,15 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
             <span style={{ fontSize: 12, color: 'var(--gold-2)', fontWeight: 700, whiteSpace: 'nowrap' }}>
               🔔 لديك {orderList.length} طلبات نشطة:
             </span>
-            {orderList.map((o, idx) => {
-              const isSelected = idx === activeTabIdx
+            {orderList.map((o) => {
+              const isSelected = o.id === order.id
               return (
                 <button
                   key={o.id}
                   type="button"
-                  onClick={() => setActiveTabIdx(idx)}
+                  onClick={() => setSelectedOrderId(o.id)}
+                  aria-pressed={isSelected}
+                  aria-label={`عرض حالة الطلب #${o.no}: ${o.status}`}
                   style={{
                     border: isSelected ? '1px solid var(--gold-2)' : '1px solid var(--line)',
                     background: isSelected ? 'rgba(214,167,106,0.22)' : 'var(--bg-2)',
@@ -855,43 +852,45 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
           </div>
         )}
 
-        <div className="floating-order-header-row">
-          <div className="floating-order-status-badge">
-            <span className="live-dot" />
-            <strong>طلبك النشط <bdi>#{order.no}</bdi></strong>
-            <span className="floating-status-sep">•</span>
-            <span className="floating-active-step-title">{steps[activeIdx]?.label || order.status}</span>
-          </div>
-          <div className="floating-order-cta">
-            <span>عرض تفاصيل الطلب</span>
-            <span className="floating-order-cta-arrow" aria-hidden="true">←</span>
-          </div>
-        </div>
-
-        {/* شريط التقدم المرئي المصغر المطابق لشريط التتبع */}
-        <div className="floating-order-stepper-track-wrap">
-          <div className="floating-stepper-line-bg">
-            <div className="floating-stepper-line-fill" style={{ width: `${percent}%` }} />
+        <Link to={`/order/${order.id}`} className="floating-order-link" aria-label={`تتبع طلبك #${order.no} - ${steps[activeIdx]?.label || order.status}`}>
+          <div className="floating-order-header-row">
+            <div className="floating-order-status-badge">
+              <span className="live-dot" />
+              <strong>طلبك النشط <bdi>#{order.no}</bdi></strong>
+              <span className="floating-status-sep">•</span>
+              <span className="floating-active-step-title">{steps[activeIdx]?.label || order.status}</span>
+            </div>
+            <div className="floating-order-cta">
+              <span>عرض تفاصيل الطلب</span>
+              <span className="floating-order-cta-arrow" aria-hidden="true">←</span>
+            </div>
           </div>
 
-          <div className="floating-order-nodes-row">
-            {steps.map((s, idx) => {
-              const isPassed = idx < activeIdx
-              const isCurrent = idx === activeIdx
-              return (
-                <div
-                  key={s.key}
-                  className={`floating-step-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
-                >
-                  <div className="floating-node-circle">
-                    {isPassed ? I.check : s.icon}
+          {/* شريط التقدم المرئي المصغر المطابق لشريط التتبع */}
+          <div className="floating-order-stepper-track-wrap">
+            <div className="floating-stepper-line-bg">
+              <div className="floating-stepper-line-fill" style={{ width: `${percent}%` }} />
+            </div>
+
+            <div className="floating-order-nodes-row">
+              {steps.map((s, idx) => {
+                const isPassed = idx < activeIdx
+                const isCurrent = idx === activeIdx
+                return (
+                  <div
+                    key={s.key}
+                    className={`floating-step-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
+                  >
+                    <div className="floating-node-circle">
+                      {isPassed ? I.check : s.icon}
+                    </div>
+                    <span className="floating-node-name">{s.label}</span>
                   </div>
-                  <span className="floating-node-name">{s.label}</span>
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
-        </div>
+        </Link>
       </div>
     </aside>
   )
@@ -1121,7 +1120,7 @@ export default function Layout() {
     const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
     const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
     const isSavedLocal = savedLocalOrderIds.includes(o.id)
-    return (isCustomerMatch || isRecentSession || isLocalRecent || isSavedLocal) && o.status !== 'مكتمل' && o.status !== 'ملغي'
+    return (isCustomerMatch || isRecentSession || isLocalRecent || isSavedLocal) && isActiveOrder(o)
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
   return (

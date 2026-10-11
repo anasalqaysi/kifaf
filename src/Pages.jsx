@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
 import { I } from './icons.jsx'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
+import { isActiveOrder } from './orderStatus.js'
 
 
 export function ProductCard({ p }) {
@@ -349,6 +350,44 @@ function CustomerOrderCard({ o, whatsappNumber }) {
   )
 }
 
+function ArchivedOrder({ order }) {
+  const type = { pickup: 'استلام من الفرع', delivery: 'توصيل', dinein: 'داخل المقهى' }[order.type] || order.type
+  const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA', {
+    year: 'numeric', month: 'short', day: 'numeric',
+  }) : ''
+  const payment = { apple_pay: 'Apple Pay', card: 'بطاقة مدى / ائتمان', cash: 'عند الاستلام' }[order.paymentMethod] || 'غير محدد'
+
+  return (
+    <li className="archived-order">
+      <details>
+        <summary>
+          <span className="archive-order-identity">
+            <strong>طلب <bdi>#{order.no}</bdi></strong>
+            <span>{date}{date && type ? ' · ' : ''}{type}</span>
+          </span>
+          <span className={`pill s-${order.status?.split(' ')[0]}`}>{order.status}</span>
+          <strong className="archive-order-total">{money(order.total)}</strong>
+          <span className="archive-order-toggle"><span className="archive-show-label">التفاصيل</span><span className="archive-hide-label">إغلاق</span><span className="archive-chevron" aria-hidden="true">⌄</span></span>
+        </summary>
+        <div className="archive-order-details">
+          <div className="archive-order-items">
+            <h4>الأصناف</h4>
+            {order.items?.length ? (
+              <ul>{order.items.map((item, index) => <li key={`${item.id || item.name}-${index}`}><span>{item.name}</span><bdi>× {item.qty}</bdi></li>)}</ul>
+            ) : <p>لا توجد تفاصيل أصناف مسجلة</p>}
+          </div>
+          <dl>
+            <div><dt>طريقة الدفع</dt><dd>{payment}</dd></div>
+            {order.createdAt && <div><dt>وقت الطلب</dt><dd>{new Date(order.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}</dd></div>}
+            {order.address && order.type === 'delivery' && <div><dt>عنوان التوصيل</dt><dd>{order.address}</dd></div>}
+            {order.note && <div><dt>ملاحظات الطلب</dt><dd>{order.note}</dd></div>}
+          </dl>
+        </div>
+      </details>
+    </li>
+  )
+}
+
 export function Account() {
   const { db, user, signup, login, logout, updateCustomerPassword } = useStore()
   const nav = useNavigate()
@@ -356,6 +395,7 @@ export function Account() {
   const [f, setF] = useState({ name: '', phone: '', pass: '' })
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+  const [archiveLimit, setArchiveLimit] = useState(8)
 
   // حالة تحديث كلمة المرور من إعدادات الحساب
   const [showPassModal, setShowPassModal] = useState(false)
@@ -624,6 +664,8 @@ export function Account() {
   const mine = db.orders
     .filter((o) => o.customerId === user.id || (user.phone && o.phone === user.phone))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  const activeOrders = mine.filter(isActiveOrder)
+  const archivedOrders = mine.filter((order) => !isActiveOrder(order))
   const s = db.settings || {}
   const userPts = Number(user?.points) || 0
   const redeemPointsVal = Math.max(1, Number(s.redeemPoints) || 100)
@@ -720,23 +762,39 @@ export function Account() {
         <section className="account-orders" id="orders" aria-labelledby="orders-title">
           <div className="account-section-heading">
             <div>
-              <h2 id="orders-title">طلباتي ومتابعة المسار 🛵</h2>
+              <h2 id="orders-title">طلباتي القائمة 🛵</h2>
               <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
-                تتبع حالة كل طلب على حدة لحظة بلحظة
+                تابع تجهيز طلباتك الحالية واستلامها لحظة بلحظة
               </p>
             </div>
-            <span>{mine.length} طلب</span>
+            <span>{activeOrders.length} طلب قائم</span>
           </div>
 
-          {mine.length === 0 ? (
-            <div className="empty">لا توجد طلبات بعد. ابدأ بتجربة قهوتك المفضلة!</div>
+          {activeOrders.length === 0 ? (
+            <div className="account-orders-empty">
+              <span aria-hidden="true">☕</span>
+              <div><strong>{mine.length ? 'لا توجد طلبات قائمة حالياً' : 'لم تطلب بعد'}</strong><p>{mine.length ? 'طلباتك السابقة محفوظة في الأرشيف أدناه.' : 'ابدأ بتجربة قهوتك المفضلة.'}</p></div>
+              <Link to="/" className="btn btn-ghost">اطلب الآن</Link>
+            </div>
           ) : (
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-              {mine.map((o) => (
+            <ul className="account-active-orders">
+              {activeOrders.map((o) => (
                 <CustomerOrderCard key={o.id} o={o} whatsappNumber={s.whatsapp} />
               ))}
             </ul>
           )}
+        </section>
+        <section className="account-orders account-archive" id="order-archive" aria-labelledby="archive-title">
+          <div className="account-section-heading">
+            <div><h2 id="archive-title">أرشيف الطلبات</h2><p>طلباتك المكتملة والملغاة، اضغط على الطلب لعرض تفاصيله</p></div>
+            <span>{archivedOrders.length} طلب سابق</span>
+          </div>
+          {archivedOrders.length ? (
+            <>
+              <ul className="account-archive-list">{archivedOrders.slice(0, archiveLimit).map((order) => <ArchivedOrder key={order.id} order={order} />)}</ul>
+              {archivedOrders.length > archiveLimit && <button type="button" className="btn btn-ghost archive-load-more" onClick={() => setArchiveLimit((limit) => limit + 8)}>عرض طلبات أقدم ({archivedOrders.length - archiveLimit})</button>}
+            </>
+          ) : <p className="archive-empty">ستظهر طلباتك هنا بعد اكتمالها أو إلغائها.</p>}
         </section>
       </div>
     </div>
@@ -763,7 +821,7 @@ export function OrderTracking() {
     return false
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
 
-  const myActiveOrders = myOrders.filter((x) => x.status !== 'مكتمل' && x.status !== 'ملغي')
+  const myActiveOrders = myOrders.filter(isActiveOrder)
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
 
   if (!o) {
@@ -820,22 +878,21 @@ export function OrderTracking() {
   return (
     <div className="container kifaf-page-container order-track-page">
       {/* شريط التبديل بين طلبات العميل إذا كان لديه أكثر من طلب نشط */}
-      {myOrders.length > 1 && (
+      {myActiveOrders.length > 0 && (myActiveOrders.length > 1 || !isActiveOrder(o)) && (
         <div className="multi-order-switcher-box">
           <div className="multi-order-switcher-header">
             <div className="multi-order-switcher-title">
               <span className="live-dot" />
               <strong>
-                لديك {myOrders.length} طلبات مسجلة
-                {myActiveOrders.length > 1 ? ` (منها ${myActiveOrders.length} قيد المتابعة الحية 🔔)` : ''}:
+                طلباتك القائمة ({myActiveOrders.length})
               </strong>
             </div>
-            <Link to="/account" className="multi-order-view-all">
+            <Link to="/account#orders" className="multi-order-view-all">
               عرض جميع الطلبات في حسابي ←
             </Link>
           </div>
           <div className="multi-order-tabs-scroll">
-            {myOrders.slice(0, 8).map((ao) => {
+            {myActiveOrders.map((ao) => {
               const isSelected = ao.id === o.id
               return (
                 <Link

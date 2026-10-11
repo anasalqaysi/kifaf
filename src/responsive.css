@@ -118,9 +118,42 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 
 /* Customer account has a compact overview and a full width order history. */
 .account-overview { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px; }
-.account-overview > #orders { grid-column: 1 / -1; }
+.account-overview > #orders, .account-overview > .account-archive { grid-column: 1 / -1; }
 .account-section-heading { flex-wrap: wrap; }
-.account-overview #orders > ul { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-active-orders { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-orders-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 18px; border: 1px dashed var(--line); border-radius: 16px; }
+.account-orders-empty > span { font-size: 28px; }
+.account-orders-empty > div { flex: 1 1 160px; min-width: 0; }
+.account-orders-empty p, .account-archive .account-section-heading p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.account-archive-list { list-style: none; padding: 0; margin: 0; }
+.archived-order { border-bottom: 1px solid var(--line); }
+.archived-order:last-child { border-bottom: 0; }
+.archived-order summary { display: grid; grid-template-columns: minmax(0, 1fr) 90px 100px 85px; align-items: center; gap: 16px; padding: 18px 0; min-height: 76px; cursor: pointer; list-style: none; border-radius: 8px; }
+.archived-order summary::-webkit-details-marker { display: none; }
+.archived-order summary:focus-visible, .floating-order-link:focus-visible { outline: 2px solid var(--brand-burgundy); outline-offset: 4px; }
+.archive-order-identity { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.archive-order-identity > strong { font-size: 15px; }
+.archive-order-identity > span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.archived-order summary > .pill { justify-self: start; font-size: 12px; }
+.archive-order-total { color: var(--brand-burgundy); font-size: 16px; white-space: nowrap; }
+.archive-order-toggle { display: flex; align-items: center; justify-content: end; gap: 8px; color: var(--muted); font-size: 12px; }
+.archive-chevron { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; font-size: 20px; line-height: 1; }
+.archive-hide-label, .archived-order details[open] .archive-show-label { display: none; }
+.archived-order details[open] .archive-hide-label { display: inline; }
+.archived-order details[open] .archive-chevron { transform: rotate(180deg); }
+.archive-order-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 16px; margin-bottom: 16px; border-radius: 12px; background: var(--bg-2); font-size: 13px; }
+.archive-order-details > * { min-width: 0; overflow-wrap: anywhere; }
+.archive-order-items h4 { margin-bottom: 8px; font-size: 13px; }
+.archive-order-items ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.archive-order-items li { display: flex; justify-content: space-between; gap: 12px; }
+.archive-order-items bdi { flex: none; }
+.archive-order-details dl { margin: 0; display: grid; align-content: start; gap: 8px; }
+.archive-order-details dl > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
+.archive-order-details dt { color: var(--muted); }
+.archive-order-details dd { margin: 0; }
+.archive-load-more { display: flex; margin: 16px auto 0; }
+.archive-empty { color: var(--muted); font-size: 14px; padding-block: 12px; }
+.floating-order-link { display: block; color: inherit; border-radius: 8px; }
 .customer-order-card { margin: 0 !important; padding: 16px !important; min-width: 0; }
 .customer-order-card > div:first-child > div { min-width: 0; }
 .customer-order-card > div:first-child > div > div { flex-wrap: wrap; }
@@ -253,7 +286,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .orders-table td:nth-child(7) { grid-column: 1; }
   .orders-table td:nth-child(8) { grid-column: 2 / -1; }
   .orders-table .cell-actions:nth-child(8) { border-top: 0; padding-top: 0; }
-  .account-overview #orders > ul { grid-template-columns: minmax(0, 1fr); }
+  .account-active-orders { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 720px) {
@@ -329,6 +362,11 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .customer-order-details { grid-template-columns: minmax(0, 1fr); }
   .customer-order-details > div:nth-child(2) { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 10px 0; }
   .customer-order-actions .btn { min-width: 110px; }
+  .archived-order summary { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding-block: 16px; }
+  .archive-order-total { grid-column: 1; grid-row: 2; font-size: 14px; }
+  .archive-order-toggle { grid-column: 2; grid-row: 2; }
+  .archive-order-details { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .archive-order-identity > span { line-height: 1.7; }
   .order-track-grid { grid-template-columns: minmax(0, 1fr); }
   .stepper-node-label { font-size: 12px; line-height: 1.7; }
   .stepper-node-circle { width: 36px; height: 36px; }
