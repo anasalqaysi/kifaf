@@ -35,7 +35,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .dialog-heading h3 { margin: 8px 0 0; line-height: 1.5; font-size: 21px; }
 .dialog-close { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 18px; }
 .dialog-close-corner { position: absolute; top: 12px; left: 12px; }
-.checkout-auth-header, .payment-modal-header { padding-left: 48px; }
+.checkout-auth-header { padding-left: 48px; }
 .modal .form > .actions { position: sticky; bottom: -24px; background: var(--bg-2); padding-block: 14px; border-top: 1px solid var(--line); z-index: 2; }
 .modal .form > .actions > .btn { flex: 1 1 140px; }
 .recipe-section > div:first-child { flex-wrap: wrap; gap: 10px; }
@@ -172,7 +172,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .customer-order-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .customer-order-actions > .btn { flex: 1; }
 .sound-switch-btn, .sound-test-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.phone-review-icon, .cash-icon-wrap, .eval-icon { display: flex; align-items: center; justify-content: center; }
+.eval-icon { display: flex; align-items: center; justify-content: center; }
 .location-showcase-icon .icon, .banner-bell .icon { width: 24px; height: 24px; }
 .points-reward-icon .icon { width: 28px; height: 28px; }
 .auth-page .form button:not(.switch), .auth-page .form a { min-height: 44px; }
@@ -220,15 +220,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .guest-login-copy { display: grid; gap: 2px; }
 .guest-login-copy > span { font-size: 12px; color: var(--muted); }
 .coupon-entry input { flex: 1; width: 0; }
-.phone-review-details { min-width: 0; }
-.phone-review-number-row { flex-wrap: wrap; gap: 8px; }
-.phone-review-details input { font-size: 16px !important; min-width: 0; }
-.payment-option-card { min-width: 0; min-height: 120px; }
-.payment-option-name { overflow-wrap: anywhere; font-size: 14px; }
-@media (max-width: 360px) { .payment-cards-icons { flex-direction: column; gap: 4px; } }
-.card-form-embedded #payment-card-number { padding-left: 44px; }
-.payment-checkout-footer { position: sticky; bottom: -24px; background: var(--bg-2); padding-block: 14px; z-index: 2; }
-.payment-total-row { gap: 12px; flex-wrap: wrap; }
 
 /* Map controls share a toolbar; the map uses the device's available height. */
 .delivery-map-canvas { height: clamp(280px, 48dvh, 480px) !important; }
@@ -342,9 +333,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .stepper-nodes { gap: 8px; }
   .order-item-row { gap: 10px; }
   .location-showcase-footer .btn { width: 100%; }
-  .payment-options-grid { gap: 8px; }
-  .payment-option-card { padding: 12px 6px; }
-  .payment-option-name { font-size: 12px; }
   .brand-banner-inner .banner-admin-link { min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 13px; }
   .admin-new-order-banner { padding: 16px; gap: 12px; grid-template-columns: 28px minmax(0, 1fr); }
   .banner-actions { width: 100%; grid-column: 1 / -1; }
@@ -360,7 +348,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .two label { min-height: 0; }
   .modal { padding: 12px; }
   .modal .box { padding: 18px; border-radius: 20px; max-height: calc(var(--visible-height, 100dvh) - 24px); scrollbar-gutter: auto; }
-  .modal .form > .actions, .payment-checkout-footer { bottom: -18px; }
+  .modal .form > .actions { bottom: -18px; }
   .dialog-heading h3 { font-size: 19px; }
   .recipe-row { grid-template-columns: minmax(0, 1fr) 44px; }
   .recipe-row > div:first-child { grid-column: 1 / -1; }
@@ -385,13 +373,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .stepper-node-label { font-size: 12px; line-height: 1.7; }
   .stepper-node-circle { width: 36px; height: 36px; }
   .stepper-track-bar { top: 18px; right: 12.5%; left: 12.5%; }
-  .payment-options-grid { grid-template-columns: minmax(0, 1fr); }
-  .payment-option-card { flex-direction: row; justify-content: start; min-height: 68px; gap: 12px; padding: 12px; }
-  .payment-option-radio { position: static; flex: none; }
-  .payment-option-name { font-size: 14px; text-align: right; }
-  .payment-option-card > div:nth-child(2) { flex: none; min-width: 60px; }
-  .phone-review-card { padding: 12px; gap: 8px; }
-  .phone-review-icon { display: none; }
   .saudi-flag-prefix { padding: 10px 8px; font-size: 13px; }
   .map-admin-toolbar .btn { font-size: 14px; }
   .admin-quick-templates > .btn { flex: 1; }
@@ -413,8 +394,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .drawer { width: min(580px, 100%); }
   .drawer footer { max-height: calc(var(--visible-height, 100dvh) * .48); }
   .drawer .body { min-height: 100px; }
-  .payment-options-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .payment-option-card { flex-direction: column; }
 }
 
 @media (prefers-reduced-motion: reduce) {

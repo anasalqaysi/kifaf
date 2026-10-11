@@ -10,6 +10,7 @@ import {
 import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
 import { isActiveOrder } from './orderStatus.js'
+import PaymentModal from './Checkout.jsx'
 
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
@@ -172,249 +173,6 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
   )
 }
 
-/* ---------------- نافذة بوابة الدفع وتأكيد الطلب (Payment Gateway Modal) ---------------- */
-function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onClose }) {
-  const [method, setMethod] = useState('apple_pay') // 'apple_pay' | 'card' | 'cash'
-  const [phoneConfirm, setPhoneConfirm] = useState(customerPhone)
-  const [isEditingPhone, setIsEditingPhone] = useState(false)
-  const [cardNumber, setCardNumber] = useState('')
-  const [cardExpiry, setCardExpiry] = useState('')
-  const [cardCvv, setCardCvv] = useState('')
-  const [processing, setProcessing] = useState(false)
-  const submittingRef = useRef(false)
-  const [err, setErr] = useState('')
-
-  const handlePay = async (e) => {
-    e.preventDefault()
-    if (submittingRef.current) return
-    setErr('')
-    const cleanPhone = formatSaudiPhone(phoneConfirm)
-    if (!isValidSaudiPhone(cleanPhone)) {
-      setErr('تأكد من صحة رقم الجوال (يجب أن يبدأ بـ 05 و10 أرقام)')
-      return
-    }
-    if (method === 'card') {
-      if (cardNumber.replace(/\s/g, '').length < 16) {
-        setErr('أدخل رقم بطاقة مدى أو البطاقة الائتمانية المكون من 16 رقماً')
-        return
-      }
-      if (!cardExpiry || !cardExpiry.includes('/')) {
-        setErr('أدخل تاريخ انتهاء البطاقة (شهر/سنة)')
-        return
-      }
-      if (cardCvv.length < 3) {
-        setErr('أدخل رمز الأمان CVV خلف البطاقة')
-        return
-      }
-    }
-
-    submittingRef.current = true
-    setProcessing(true)
-    try {
-      await onConfirm({ paymentMethod: method, confirmedPhone: cleanPhone })
-    } catch (error) {
-      setErr(error.message || 'تعذر حفظ الطلب، حاول مجدداً')
-    } finally {
-      submittingRef.current = false
-      setProcessing(false)
-    }
-  }
-
-  const dialogRef = useOverlay(() => { if (!submittingRef.current) onClose() })
-
-  return (
-    <div className="modal" onClick={() => { if (!processing) onClose() }} role="dialog" aria-modal="true" aria-label="إتمام الطلب والدفع" aria-busy={processing}>
-      <div className="box payment-modal-box" ref={dialogRef} tabIndex={-1} aria-label="إتمام الطلب والدفع" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="dialog-close dialog-close-corner" disabled={processing} onClick={onClose} aria-label="إغلاق النافذة">✕</button>
-        <div className="payment-modal-header">
-          <div className="eyebrow">إتمام الطلب والدفع</div>
-          <h3>بوابة الدفع الإلكتروني</h3>
-        </div>
-
-        {/* مراجعة رقم التواصل للتسليم لمنع الأخطاء المطبعية */}
-        <div className="phone-review-card">
-          <div className="phone-review-icon">{I.phone}</div>
-          <div className="phone-review-details">
-            <span className="phone-review-label">
-              المستلم: <strong>{customerName}</strong> — رقم التواصل والتسليم:
-            </span>
-            {!isEditingPhone ? (
-              <div className="phone-review-number-row">
-                <strong dir="ltr">{phoneConfirm}</strong>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ padding: '2px 8px', fontSize: 12 }}
-                  onClick={() => setIsEditingPhone(true)}
-                >
-                  تعديل الرقم
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                <input
-                  aria-label="تعديل رقم جوال المستلم"
-                  type="tel"
-                  dir="ltr"
-                  value={phoneConfirm}
-                  onChange={(e) => setPhoneConfirm(e.target.value)}
-                  style={{ padding: '4px 8px', fontSize: 13 }}
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="btn btn-gold btn-sm"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
-                  onClick={() => setIsEditingPhone(false)}
-                >
-                  حفظ
-                </button>
-              </div>
-            )}
-            <small style={{ color: 'var(--muted)', fontSize: 12 }}>
-              سيتواصل معك الباريستا / الكابتن عبر هذا الرقم عند جاهزية الطلب
-            </small>
-          </div>
-        </div>
-
-        {/* اختيار وسيلة الدفع */}
-        <div className="payment-methods-section">
-          <label style={{ fontWeight: 600, marginBottom: 10, color: 'var(--cream)' }}>اختر وسيلة الدفع:</label>
-
-          <div className="payment-options-grid">
-            {/* Apple Pay */}
-            <button
-              type="button"
-              disabled={processing}
-              className={`payment-option-card ${method === 'apple_pay' ? 'selected' : ''}`}
-              onClick={() => setMethod('apple_pay')}
-            >
-              <div className="payment-option-radio"><span /></div>
-              <img className="payment-brand-logo payment-brand-apple" src="/payment/apple-pay.svg" alt="" width="80" height="51" />
-              <span className="payment-option-name">Apple Pay</span>
-            </button>
-
-            {/* Mada / Card */}
-            <button
-              type="button"
-              disabled={processing}
-              className={`payment-option-card ${method === 'card' ? 'selected' : ''}`}
-              onClick={() => setMethod('card')}
-            >
-              <div className="payment-option-radio"><span /></div>
-              <div className="payment-cards-icons">
-                <img className="payment-brand-logo payment-brand-mada" src="/payment/mada.svg" alt="مدى" width="54" height="18" />
-                <img className="payment-brand-logo payment-brand-visa" src="/payment/visa.svg" alt="Visa" width="70" height="43" />
-              </div>
-              <span className="payment-option-name">بطاقة بنكية / مدى</span>
-            </button>
-
-            {/* Cash on pickup/delivery */}
-            <button
-              type="button"
-              disabled={processing}
-              className={`payment-option-card ${method === 'cash' ? 'selected' : ''}`}
-              onClick={() => setMethod('cash')}
-            >
-              <div className="payment-option-radio"><span /></div>
-              <div className="cash-icon-wrap">{I.cash}</div>
-              <span className="payment-option-name">
-                {type === 'delivery' ? 'الدفع عند الاستلام' : 'الدفع عند الوصول للفرع'}
-              </span>
-            </button>
-          </div>
-
-          {/* نموذج إدخال البطاقة في حال اختيار البطاقة البنكية */}
-          {method === 'card' && (
-            <div className="card-form-embedded">
-              <div>
-                <label htmlFor="payment-card-number">رقم البطاقة (مدى / فيزا / ماستركارد)</label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    id="payment-card-number"
-                    type="tel"
-                    dir="ltr"
-                    maxLength={19}
-                    placeholder="0000 0000 0000 0000"
-                    value={cardNumber}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\s+/g, '').replace(/[^0-9]/gi, '')
-                      const matches = v.match(/\d{4,16}/g)
-                      const match = (matches && matches[0]) || ''
-                      const parts = []
-                      for (let i = 0, len = match.length; i < len; i += 4) {
-                        parts.push(match.substring(i, i + 4))
-                      }
-                      setCardNumber(parts.length ? parts.join(' ') : v)
-                    }}
-                  />
-                  <span style={{ position: 'absolute', left: 12, top: 11, opacity: .7 }}>{I.card}</span>
-                </div>
-              </div>
-              <div className="two compact-fields" style={{ marginTop: 10 }}>
-                <div>
-                  <label htmlFor="payment-card-expiry">تاريخ الانتهاء</label>
-                  <input
-                    id="payment-card-expiry"
-                    type="tel"
-                    dir="ltr"
-                    maxLength={5}
-                    placeholder="MM/YY"
-                    value={cardExpiry}
-                    onChange={(e) => {
-                      let v = e.target.value.replace(/[^0-9]/g, '')
-                      if (v.length > 2) v = v.substring(0, 2) + '/' + v.substring(2, 4)
-                      setCardExpiry(v)
-                    }}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="payment-card-cvv">رمز الأمان (CVV)</label>
-                  <input
-                    id="payment-card-cvv"
-                    type="password"
-                    dir="ltr"
-                    maxLength={4}
-                    placeholder="123"
-                    value={cardCvv}
-                    onChange={(e) => setCardCvv(e.target.value.replace(/[^0-9]/g, ''))}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8, marginTop: 12 }}>{err}</div>}
-
-        {/* إجمالي الدفع والزر النهائي */}
-        <div className="payment-checkout-footer">
-          <div className="payment-total-row">
-            <span>المبلغ الإجمالي للدفع:</span>
-            <strong>{money(total)}</strong>
-          </div>
-
-          <button
-            type="button"
-            className={`btn ${method === 'apple_pay' ? 'btn-apple-pay' : 'btn-gold'}`}
-            disabled={processing}
-            onClick={handlePay}
-            style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
-          >
-            {processing ? (
-              <span>جاري تأكيد الدفع والطلب...</span>
-            ) : method === 'apple_pay' ? (
-              <span>الدفع باستخدام <bdi>Apple Pay</bdi></span>
-            ) : (
-              <span>تأكيد الدفع ({money(total)})</span>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function CartDrawer() {
   const s = useStore()
   const nav = useNavigate()
@@ -505,7 +263,7 @@ function CartDrawer() {
     }
   }
 
-  // تنفيذ الطلب بعد نجاح الدفع
+  // تأكيد الطلب؛ تنفيذ الدفع الإلكتروني يُضاف عند ربط مزود الدفع.
   const handleCompleteOrder = async ({ paymentMethod, confirmedPhone }) => {
     const currentName = user?.name || name || 'عميل كفاف'
     const finalPhone = confirmedPhone || user?.phone || phone
@@ -737,6 +495,13 @@ function CartDrawer() {
       {showPaymentModal && (
         <PaymentModal
           total={total}
+          subtotal={cartSubtotal}
+          couponDiscount={couponDiscount}
+          pointsDiscount={ptsDisc}
+          deliveryFee={effectiveDeliveryFee}
+          items={cartLines}
+          address={address}
+          branchName={db.settings.branchCoords?.name || 'فرع كفاف'}
           customerName={user?.name || name}
           customerPhone={user?.phone || phone}
           type={type}
