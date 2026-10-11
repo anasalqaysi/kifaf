@@ -38,6 +38,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(214,167,106,.15); }
 select option { background: var(--bg-2); }
 label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+.opening-hours { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.25; }
 img { display: block; max-width: 100%; }
 .money { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; vertical-align: middle; }

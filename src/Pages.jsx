@@ -986,7 +986,7 @@ export function OrderTracking() {
               </div>
               <div className="location-info-row">
                 <span className="info-label">ساعات العمل:</span>
-                <span className="info-value">{db.settings?.hours || 'يومياً 6:00 ص - 2:00 ص'}</span>
+                <span className="info-value opening-hours">{db.settings?.hours || 'يومياً 6:00 ص - 2:00 ص'}</span>
               </div>
               {db.settings?.phone && (
                 <div className="location-info-row">

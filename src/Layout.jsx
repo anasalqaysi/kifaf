@@ -909,7 +909,7 @@ export default function Layout() {
       <footer className="footer">
         <div className="container">
           <span>© {new Date().getFullYear()} {db.settings.name} — مقهى سحابي</span>
-          <span>{db.settings.hours}</span>
+          <span className="opening-hours">{db.settings.hours}</span>
         </div>
       </footer>
 
