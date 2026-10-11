@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
+import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
 import {
   DEFAULT_BRANCH_COORDS,
@@ -16,41 +17,21 @@ function MapDialog({ title, onClose, children }) {
   </div>
 }
 
-// أيقونات Leaflet مخصصة وجذابة بدون الاعتماد على صور خارجية
-const createCustomIcon = (emoji, bg = '#6e1f27') =>
-  L.divIcon({
-    className: 'custom-map-div-icon',
-    html: `
-      <div style="
-        background: ${bg};
-        color: #eadbc8;
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 18px;
-        box-shadow: 0 4px 14px rgba(0,0,0,0.35);
-        border: 2.5px solid #ffffff;
-        cursor: pointer;
-        transition: transform 0.2s;
-      ">${emoji}</div>
-    `,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -24],
-  })
-
-const branchIcon = L.divIcon({
-  className: 'branch-map-marker',
-  html: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32" aria-hidden="true" style="display:block;margin:6px auto"><path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1Z" fill="#6e1f27" stroke="#fffaf2" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fffaf2"/></svg>',
+const createPinIcon = (className, color) => L.divIcon({
+  className,
+  html: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32" aria-hidden="true" style="display:block;margin:6px auto"><path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1Z" fill="${color}" stroke="#fffaf2" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fffaf2"/></svg>`,
   iconSize: [44, 44],
   iconAnchor: [22, 38],
   popupAnchor: [0, -32],
 })
-const customerIcon = createCustomIcon('📍', '#b4352a')
-const drawVertexIcon = createCustomIcon('●', '#1f8a4c')
+const branchIcon = createPinIcon('branch-map-marker', '#6e1f27')
+const customerIcon = createPinIcon('customer-map-marker', '#b4352a')
+const drawVertexIcon = L.divIcon({
+  className: 'draw-map-marker',
+  html: '<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="6" fill="#1f8a4c" stroke="#fffaf2" stroke-width="2"/></svg>',
+  iconSize: [44, 44],
+    iconAnchor: [22, 22],
+})
 
 /**
  * خريطة تفاعلية مجانية 100% مبنية على Leaflet و OpenStreetMap
@@ -226,6 +207,8 @@ function DeliveryMapInner({
         if (!customerMarkerRef.current) {
           const marker = L.marker([customerLocation.lat, customerLocation.lng], {
             icon: customerIcon,
+            title: 'موقع التوصيل',
+            alt: 'موقع التوصيل',
             draggable: mode === 'picker',
             zIndexOffset: 2000,
           }).addTo(map)
@@ -418,10 +401,10 @@ function DeliveryMapInner({
             onClick={handleDetectGPS}
             disabled={locating}
           >
-            {locating ? '⏳ جاري تحديد موقعك...' : '📍 تحديد موقعي الحالي تلقائياً'}
+            {locating ?'جاري تحديد موقعك...' : 'تحديد موقعي الحالي تلقائياً'}
           </button>
           <div className="map-picker-hint">
-            انقر على موقعك على الخريطة لتحديده بدقة 📍
+            انقر على موقعك على الخريطة لتحديده بدقة
           </div>
         </div>
       )}
@@ -442,7 +425,7 @@ function DeliveryMapInner({
                       setDrawPoints([])
                     }}
                   >
-                    ✏️ رسم نطاق توصيل جديد على الخريطة
+                    رسم نطاق توصيل جديد على الخريطة
                   </button>
                   <button
                     type="button"
@@ -489,7 +472,7 @@ function DeliveryMapInner({
             ) : (
               <div className="drawing-active-bar">
                 <span className="drawing-status-text">
-                  🟢 وضع الرسم مفعّل: انقر على الخريطة لتحديد أركان المربع ({drawPoints.length} نقاط محددة)
+                  وضع الرسم مفعّل: انقر على الخريطة لتحديد أركان المربع ({drawPoints.length} نقاط محددة)
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -498,7 +481,7 @@ function DeliveryMapInner({
                     onClick={handleFinishDrawing}
                     disabled={drawPoints.length < 3}
                   >
-                    ✅ حفظ النطاق والتسعير
+                    حفظ النطاق والتسعير
                   </button>
                   <button
                     type="button"
@@ -506,7 +489,7 @@ function DeliveryMapInner({
                     onClick={() => setDrawPoints((p) => p.slice(0, -1))}
                     disabled={drawPoints.length === 0}
                   >
-                    ↩️ تراجع عن نقطة
+                    ↩ تراجع عن نقطة
                   </button>
                   <button
                     type="button"
@@ -551,14 +534,14 @@ function DeliveryMapInner({
           }`}
         >
           <div className="eval-icon">
-            {!customerLocation ? '📍' : deliveryEvaluation?.isCovered ? '🛵' : '⚠️'}
+            {!customerLocation ? I.pin : deliveryEvaluation?.isCovered ? I.check : I.alert}
           </div>
           <div className="eval-content">
             <div className="eval-msg">
               {!customerLocation
-                ? 'يرجى النقر على الخريطة أو زر تحديد الموقع لمعرفة سعر التوصيل 📍'
+                ?'يرجى النقر على الخريطة أو زر تحديد الموقع لمعرفة سعر التوصيل'
                 : deliveryEvaluation?.isCovered
-                ? 'تم تحديد موقعك بنجاح ✓'
+                ?'تم تحديد موقعك بنجاح'
                 : (deliveryEvaluation?.message || 'الموقع غير مشمول بالتوصيل')}
             </div>
             {customerLocation && deliveryEvaluation?.isCovered && deliveryEvaluation?.fee != null && (
@@ -625,7 +608,7 @@ function DeliveryMapInner({
                 className="btn btn-primary"
                 onClick={handleSaveNewZone}
               >
-                💾 حفظ النطاق
+                حفظ النطاق
               </button>
             </div>
         </MapDialog>
@@ -659,7 +642,7 @@ function DeliveryMapInner({
                   }
                 }}
               >
-                🗑️ حذف النطاق
+                حذف النطاق
               </button>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
@@ -705,13 +688,13 @@ class MapErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div style={{ padding: 18, background: 'rgba(234, 219, 200, 0.1)', borderRadius: 14, textAlign: 'center', border: '1px dashed var(--line)' }}>
-          <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--cream)' }}>📍 حدث تحديث في الخريطة، انقر لإعادة تحميلها</p>
+          <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--cream)' }}>حدث تحديث في الخريطة، انقر لإعادة تحميلها</p>
           <button
             type="button"
             className="btn btn-gold btn-sm"
             onClick={() => this.setState({ hasError: false })}
           >
-            إعادة تحميل الخريطة 🔄
+            إعادة تحميل الخريطة
           </button>
         </div>
       )

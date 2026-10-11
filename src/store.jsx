@@ -15,6 +15,7 @@ import {
 } from './notifications.js'
 import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 import { persistOrder, requireQuery } from './orderPersistence.js'
+import { parseOrderNotes } from './orderNotes.js'
 export { playOrderChime, unlockAudio }
 
 /**
@@ -148,30 +149,7 @@ const load = () => {
 function mapDbOrder(row) {
   if (!row) return null
 
-  const notesText = row.notes || ''
-  const mapMatch = notesText.match(/https:\/\/(?:maps\.google\.com|www\.google\.com\/maps)[^\s]+/i)
-  const mapLink = mapMatch ? mapMatch[0] : null
-
-  let deliveryLocation = null
-  if (mapLink) {
-    const coordsMatch = mapLink.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/)
-    if (coordsMatch) {
-      deliveryLocation = { lat: Number(coordsMatch[1]), lng: Number(coordsMatch[2]) }
-    }
-  }
-
-  const addressMatch = notesText.match(/📍\s*العنوان:\s*([^\n]+)/)
-  const address = addressMatch ? addressMatch[1].trim() : ''
-
-  const zoneMatch = notesText.match(/🏷️\s*النطاق:\s*([^\n]+)/)
-  const deliveryZone = zoneMatch ? { name: zoneMatch[1].trim() } : null
-
-  // تنظيف ملاحظة العميل الأصلية للباريستا
-  const cleanNote = notesText
-    .replace(/📍\s*العنوان:[^\n]*\n?/g, '')
-    .replace(/🏷️\s*النطاق:[^\n]*\n?/g, '')
-    .replace(/🗺️\s*قوقل ماب:[^\n]*\n?/g, '')
-    .trim()
+  const { mapLink, deliveryLocation, address, deliveryZone, note: cleanNote } = parseOrderNotes(row.notes || '')
 
   return {
     id: String(row.id),
@@ -538,7 +516,7 @@ export function StoreProvider({ children }) {
           setDb((prev) => {
             if (prev.orders.some((x) => x.id === newOrder.id)) return prev
             try { playOrderChime() } catch {}
-            notify(`🔔 طلب جديد #${newOrder.no} من ${newOrder.name}`)
+            notify(`طلب جديد #${newOrder.no} من ${newOrder.name}`)
             lastOrderCountRef.current = prev.orders.length + 1
             return { ...prev, orders: [newOrder, ...prev.orders] }
           })
@@ -690,7 +668,7 @@ export function StoreProvider({ children }) {
             if (hasDelta) {
               if (serverOrders.length > (lastOrderCountRef.current || prev.orders.length)) {
                 try { playOrderChime() } catch {}
-                notify(`🔔 وصل طلب جديد!`)
+                notify(`وصل طلب جديد!`)
               }
               lastOrderCountRef.current = serverOrders.length
               return { ...prev, orders: serverOrders }
@@ -892,7 +870,7 @@ export function StoreProvider({ children }) {
         }).eq('id', customerId))
       }
 
-      notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح ✓')
+      notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح')
       return null
     } catch (err) {
       console.error('[updateCustomerPassword error]', err)
@@ -1148,7 +1126,7 @@ export function StoreProvider({ children }) {
       `نوع الطلب: ${typeLbl}`,
       o.type === 'delivery' && o.deliveryZone?.name ? `نطاق التوصيل: ${o.deliveryZone.name}` : null,
       o.type === 'delivery' && o.address ? `العنوان: ${o.address}` : null,
-      o.type === 'delivery' && o.mapLink ? `📍 الموقع على الخريطة: ${o.mapLink}` : null,
+      o.type === 'delivery' && o.mapLink ?`الموقع على الخريطة: ${o.mapLink}` : null,
       o.note ? `ملاحظات: ${o.note}` : null,
     ].filter((x) => x !== null)
     return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(lines.join('\n'))}`
@@ -1380,7 +1358,7 @@ export function StoreProvider({ children }) {
     const currentSettings = db.deliverySettings || {}
     patch(() => ({ deliveryZones: zones }))
     await syncDeliveryConfigToSupabase(zones, currentSettings)
-    notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح 🗺️')
+    notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح')
   }
 
   const saveDeliveryZone = async (zone) => {
@@ -1390,7 +1368,7 @@ export function StoreProvider({ children }) {
     const currentSettings = db.deliverySettings || {}
     patch(() => ({ deliveryZones: updated }))
     await syncDeliveryConfigToSupabase(updated, currentSettings)
-    notify(`تم حفظ نطاق: ${zone.name} بنجاح 📍`)
+    notify(`تم حفظ نطاق: ${zone.name} بنجاح`)
   }
 
   const deleteDeliveryZone = async (id) => {
@@ -1407,7 +1385,7 @@ export function StoreProvider({ children }) {
     const currentZones = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
     patch(() => ({ deliverySettings: updated }))
     await syncDeliveryConfigToSupabase(currentZones, updated)
-    notify('تم حفظ وتثبيت موقع الفرع وإعدادات التوصيل بنجاح ☕📍')
+    notify('تم حفظ وتثبيت موقع الفرع وإعدادات التوصيل بنجاح')
   }
 
   const sendAdminNotification = async ({
@@ -1476,18 +1454,18 @@ export function StoreProvider({ children }) {
       const origin = typeof window !== 'undefined' ? window.location.origin : ''
       const link = url && url !== '/' ? `${origin}${url}` : origin
       const msg = [
-        `أهلاً بك عميلنا العزيز ${customerName || ''} في مقهى كفاف ☕`,
+        `أهلاً بك عميلنا العزيز ${customerName || ''} في مقهى كفاف`,
         `*${title}*`,
         body,
-        link ? `🔗 ${link}` : '',
+        link ?`${link}` : '',
       ].filter(Boolean).join('\n\n')
       window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank')
     }
 
     notify(
       targetType === 'all'
-        ? 'تم إرسال الإشعار العام لجميع العملاء بنجاح 📢'
-        : `تم إرسال الإشعار الخاص للعميل (${customerName || customerPhone}) بنجاح 🔔`
+        ?'تم إرسال الإشعار العام لجميع العملاء بنجاح'
+        : `تم إرسال الإشعار الخاص للعميل (${customerName || customerPhone}) بنجاح`
     )
 
     return notifItem

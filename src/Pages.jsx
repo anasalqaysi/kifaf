@@ -14,10 +14,6 @@ export function ProductCard({ p }) {
     <article className="kifaf-card">
       <div className="kifaf-card-img-wrap">
         <img src={p.img} alt={p.name} loading="lazy" />
-        <svg className="product-sparkles" viewBox="0 0 42 42" aria-hidden="true" focusable="false">
-          <path className="product-sparkle-gold" d="M14 2C14 11 11 14 2 14C11 14 14 17 14 26C14 17 17 14 26 14C17 14 14 11 14 2Z" />
-          <path className="product-sparkle-wine" d="M32 21C32 28 30 30 23 30C30 30 32 32 32 39C32 32 34 30 41 30C34 30 32 28 32 21Z" />
-        </svg>
         {out && <span className="kifaf-out-badge">نفدت الكمية</span>}
       </div>
       <div className="kifaf-card-bottom">
@@ -99,10 +95,10 @@ function CustomerOrderCard({ o, whatsappNumber }) {
   const isCompleted = o.status === 'مكتمل'
 
   const steps = [
-    { key: 'جديد', label: 'تم الاستلام', icon: '🕒' },
-    { key: 'قيد التحضير', label: 'جاري التحضير', icon: '☕' },
-    { key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام', label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام', icon: isDelivery ? '🛵' : '🛍️' },
-    { key: 'مكتمل', label: 'تم التسليم', icon: '✨' },
+    { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
+    { key: 'قيد التحضير', label: 'جاري التحضير', icon: I.cup },
+    { key: isDelivery ?'خرج للتوصيل' : 'جاهز للاستلام', label: isDelivery ?'خرج للتوصيل' : 'جاهز للاستلام', icon: isDelivery ? I.truck : I.bag },
+    { key: 'مكتمل', label: 'تم التسليم', icon: I.check },
   ]
 
   let stepIdx = 0
@@ -152,7 +148,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                 fontWeight: 600,
               }}
             >
-              {isDelivery ? '🛵 توصيل للموقع' : '☕ استلام من الفرع'}
+              {isDelivery ?'توصيل للموقع' : 'استلام من الفرع'}
             </span>
           </div>
           {dateStr && (
@@ -228,7 +224,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                       borderRadius: '50%',
                       background: isPastOrCurrent ? 'var(--brand-wine, #58101a)' : 'var(--bg-3, #fff)',
                       border: isPastOrCurrent ? '2px solid var(--gold-2, #d6a76a)' : '2px solid var(--line, #ccc)',
-                      color: isPastOrCurrent ? 'var(--cream, #eadbc8)' : 'var(--muted, #999)',
+                      color: isPastOrCurrent ? 'var(--brand-cream, #eadbc8)' : 'var(--muted, #999)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -255,7 +251,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
         </div>
       ) : (
         <div style={{ margin: '12px 0 16px', padding: '10px 14px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: 10, color: 'var(--red)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span>⚠️</span>
+          {I.alert}
           <span>تم إلغاء هذا الطلب. يمكنك طلب منتجات جديدة في أي وقت.</span>
         </div>
       )}
@@ -271,7 +267,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
           </div>
           {o.address && isDelivery && (
             <div style={{ fontSize: 12, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
-              📍 {o.address}
+              {o.address}
             </div>
           )}
           {isDelivery && (o.mapLink || o.deliveryLocation) && (
@@ -282,14 +278,14 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                 rel="noreferrer"
                 style={{ fontSize: 12, color: '#1f8a4c', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}
               >
-                🗺️ موقع التوصيل على Google Maps ↗
+                موقع التوصيل على Google Maps ↗
               </a>
             </div>
           )}
           {!isDelivery && (
             <div style={{ marginTop: 6, padding: '6px 10px', background: 'rgba(214,167,106,0.1)', borderRadius: 8, border: '1px solid rgba(214,167,106,0.25)' }}>
               <div style={{ fontSize: 12, color: 'var(--gold-2, #d6a76a)', fontWeight: 600 }}>
-                ☕ استلام من الفرع: {branchCoords.name || 'كفاف — فرع جازان'}
+                استلام من الفرع: {branchCoords.name || 'كفاف — فرع جازان'}
               </div>
               <a
                 href={`https://maps.google.com/?q=${branchCoords.lat},${branchCoords.lng}`}
@@ -309,7 +305,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
                   fontWeight: 600,
                 }}
               >
-                🗺️ الاتجاهات إلى الفرع ↗
+                الاتجاهات إلى الفرع ↗
               </a>
             </div>
           )}
@@ -334,7 +330,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
               className="btn btn-ghost btn-xs"
               style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
-              💬 مساعدة الباريستا
+              مساعدة الباريستا
             </a>
           )}
           <Link
@@ -435,7 +431,7 @@ export function Account() {
       if (errorMsg) {
         setPassErr(errorMsg)
       } else {
-        setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك ✓')
+        setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك')
         setPassData({ current: '', next: '', confirm: '' })
         setTimeout(() => {
           setShowPassModal(false)
@@ -455,7 +451,7 @@ export function Account() {
   const cleanPhone = formatSaudiPhone(f.phone)
   const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
   const waForgotUrl = `https://wa.me/${cafeWa}?text=${encodeURIComponent(
-    `مرحباً مقهى كفاف ☕، نسيت كلمة المرور لحسابي وأرغب في استعادته وتعيين كلمة مرور جديدة.\nرقم جوالي المسجل هو: ${cleanPhone || '...'}`
+    `مرحباً مقهى كفاف، نسيت كلمة المرور لحسابي وأرغب في استعادته وتعيين كلمة مرور جديدة.\nرقم جوالي المسجل هو: ${cleanPhone || '...'}`
   )}`
 
   const handleSubmit = (e) => {
@@ -515,7 +511,6 @@ export function Account() {
         {mode === 'forgot' ? (
           <div className="panel form">
             <div style={{ background: 'var(--bg-2)', padding: 16, borderRadius: 14, border: '1px solid var(--line)', textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 8 }}>🔑</div>
               <h3 style={{ fontSize: 16, marginBottom: 6 }}>نسيت كلمة المرور؟</h3>
               <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: '0 0 16px' }}>
                 لا تقلق! نقاطك وحسابك في أمان تام. تواصل مع إدارة مقهى كفاف عبر واتساب لمساعدتك في إعادة تعيين كلمة المرور وتفعيل دخولك فوراً.
@@ -524,7 +519,7 @@ export function Account() {
               <div>
                 <label style={{ textAlign: 'right', display: 'block', fontSize: 12, marginBottom: 4 }}>رقم جوالك المسجل</label>
                 <div className="saudi-phone-input-wrap" style={{ marginBottom: 12 }}>
-                  <span className="saudi-flag-prefix">🇸🇦 +966</span>
+                  <span className="saudi-flag-prefix">+966</span>
                   <input
                     type="tel"
                     inputMode="numeric"
@@ -543,7 +538,7 @@ export function Account() {
                 className="btn-whatsapp"
                 style={{ width: '100%', justifyContent: 'center' }}
               >
-                <span>💬 تواصل مع الإدارة عبر واتساب لاستعادة الحساب</span>
+                <span>تواصل مع الإدارة عبر واتساب لاستعادة الحساب</span>
               </a>
             </div>
 
@@ -571,7 +566,7 @@ export function Account() {
             <div>
               <label htmlFor="ap">رقم الجوال السعودي</label>
               <div className="saudi-phone-input-wrap">
-                <span className="saudi-flag-prefix">🇸🇦 +966</span>
+                <span className="saudi-flag-prefix">+966</span>
                 <input
                   id="ap"
                   required
@@ -605,7 +600,7 @@ export function Account() {
             <button className="btn btn-gold" type="submit" disabled={loading} style={{ justifyContent: 'center' }}>
               {loading
                 ? 'جاري المعالجة...'
-                : (mode === 'login' ? 'دخول' : 'إنشاء الحساب (واكسب 20 نقطة) ✓')}
+                : (mode === 'login' ?'دخول' : 'إنشاء الحساب (واكسب 20 نقطة)')}
             </button>
 
             {mode === 'login' && (
@@ -618,7 +613,7 @@ export function Account() {
                   }}
                   style={{ background: 'none', border: 'none', color: 'var(--gold-2)', fontSize: 12.5, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
                 >
-                  ⚡ تجربة سريعة: تعبئة بيانات مدير المقهى (0500000000 / admin123)
+                  تجربة سريعة: تعبئة بيانات مدير المقهى (0500000000 / admin123)
                 </button>
               </div>
             )}
@@ -700,7 +695,7 @@ export function Account() {
         <section className="account-orders account-security" aria-labelledby="security-title">
           <div className="account-section-heading">
             <div>
-              <h2 id="security-title">أمان الحساب وكلمة المرور 🔒</h2>
+              <h2 id="security-title">أمان الحساب وكلمة المرور</h2>
               <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
                 رقم الجوال: <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
               </p>
@@ -710,7 +705,7 @@ export function Account() {
               className="btn btn-ghost btn-sm"
               onClick={() => { setShowPassModal(!showPassModal); setPassErr(''); setPassSuccess('') }}
             >
-              {showPassModal ? 'إلغاء' : '🔑 تعديل كلمة المرور'}
+              {showPassModal ?'إلغاء' : 'تعديل كلمة المرور'}
             </button>
           </div>
 
@@ -753,7 +748,7 @@ export function Account() {
               {passSuccess && <div style={{ color: 'var(--green)', fontSize: 13, background: 'rgba(46, 204, 113, 0.1)', padding: '8px 12px', borderRadius: 8 }}>{passSuccess}</div>}
 
               <button className="btn btn-gold" type="submit" disabled={passLoading} style={{ marginTop: 6, justifyContent: 'center' }}>
-                {passLoading ? 'جاري التحديث...' : 'حفظ كلمة المرور الجديدة ✓'}
+                {passLoading ?'جاري التحديث...' : 'حفظ كلمة المرور الجديدة'}
               </button>
             </form>
           )}
@@ -762,7 +757,7 @@ export function Account() {
         <section className="account-orders" id="orders" aria-labelledby="orders-title">
           <div className="account-section-heading">
             <div>
-              <h2 id="orders-title">طلباتي القائمة 🛵</h2>
+              <h2 id="orders-title">طلباتي القائمة</h2>
               <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
                 تابع تجهيز طلباتك الحالية واستلامها لحظة بلحظة
               </p>
@@ -772,7 +767,6 @@ export function Account() {
 
           {activeOrders.length === 0 ? (
             <div className="account-orders-empty">
-              <span aria-hidden="true">☕</span>
               <div><strong>{mine.length ? 'لا توجد طلبات قائمة حالياً' : 'لم تطلب بعد'}</strong><p>{mine.length ? 'طلباتك السابقة محفوظة في الأرشيف أدناه.' : 'ابدأ بتجربة قهوتك المفضلة.'}</p></div>
               <Link to="/" className="btn btn-ghost">اطلب الآن</Link>
             </div>
@@ -844,14 +838,14 @@ export function OrderTracking() {
 
   const steps = [
     { key: 'جديد', label: 'تم استلام الطلب', desc: 'استلمنا طلبك وبانتظار بدء التجهيز', icon: I.clock },
-    { key: 'قيد التحضير', label: 'جاري التحضير', desc: 'الباريستا يجهز مشروباتك وحلاك بعناية ☕', icon: I.cup },
+    { key: 'قيد التحضير', label: 'جاري التحضير', desc: 'الباريستا يجهز مشروباتك وحلاك بعناية', icon: I.cup },
     {
       key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
       label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      desc: isDelivery ? 'كابتن التوصيل في طريقه إليك الآن 🛵' : 'طلبك جاهز ولذيذ، تفضل باستلامه من الفرع 🛍',
-      icon: isDelivery ? I.truck : I.sparkles,
+      desc: isDelivery ?'كابتن التوصيل في طريقه إليك الآن' : 'طلبك جاهز ولذيذ، تفضل باستلامه من الفرع',
+      icon: isDelivery ? I.truck : I.bag,
     },
-    { key: 'مكتمل', label: 'تم التسليم', desc: 'بالعافية عليك! تم إكمال الطلب بنجاح ✨', icon: I.check },
+    { key: 'مكتمل', label: 'تم التسليم', desc: 'بالعافية عليك! تم إكمال الطلب بنجاح', icon: I.check },
   ]
 
   let activeIdx = 0
@@ -863,8 +857,8 @@ export function OrderTracking() {
 
   const paymentLabels = {
     apple_pay: ' Apple Pay',
-    card: '💳 بطاقة مدى / ائتمانية',
-    cash: '💵 الدفع عند الاستلام',
+    card: 'بطاقة مدى / ائتمانية',
+    cash: 'الدفع عند الاستلام',
   }
 
   const typeLabels = {
@@ -904,7 +898,7 @@ export function OrderTracking() {
                   <span className={`pill s-${ao.status?.split(' ')[0]} tab-order-status`}>
                     {ao.status}
                   </span>
-                  {isSelected && <span className="tab-active-indicator">المعروض حالياً ✓</span>}
+                  {isSelected && <span className="tab-active-indicator">المعروض حالياً</span>}
                 </Link>
               )
             })}
@@ -939,7 +933,7 @@ export function OrderTracking() {
       <div className="order-stepper-card">
         {isCancelled ? (
           <div className="order-cancelled-notice">
-            <span style={{ fontSize: 24 }}>⚠️</span>
+            {I.alert}
             <div>
               <h3>تم إلغاء هذا الطلب</h3>
               <p>إذا كان لديك أي استفسار يمكنك التواصل مع إدارة المقهى عبر الواتساب.</p>
@@ -978,10 +972,10 @@ export function OrderTracking() {
         o.type === 'pickup' ? (
           <div className="order-location-showcase-card pickup">
             <div className="location-showcase-header">
-              <div className="location-showcase-icon">🏪</div>
+              <div className="location-showcase-icon">{I.pin}</div>
               <div>
                 <h3>موقع استلام طلبك من الفرع</h3>
-                <p>تفضل بزيارتنا لاستلام طلبك عندما تصبح الحالة «جاهز للاستلام» ☕</p>
+                <p>تفضل بزيارتنا لاستلام طلبك عندما تصبح الحالة «جاهز للاستلام» </p>
               </div>
             </div>
 
@@ -1010,7 +1004,7 @@ export function OrderTracking() {
                 className="btn btn-gold"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
               >
-                <span>🗺️</span>
+                {I.map}
                 <span>الاتجاهات إلى الفرع</span>
                 <span>↗</span>
               </a>
@@ -1019,7 +1013,7 @@ export function OrderTracking() {
         ) : (
           <div className="order-location-showcase-card delivery">
             <div className="location-showcase-header">
-              <div className="location-showcase-icon">🛵</div>
+              <div className="location-showcase-icon">{I.truck}</div>
               <div>
                 <h3>موقع توصيل الطلب</h3>
                 <p>عنوان التوصيل المحدد لكابتن كفاف</p>
@@ -1041,7 +1035,7 @@ export function OrderTracking() {
                 className="btn btn-ghost"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
               >
-                <span>🗺️</span>
+                {I.map}
                 <span>عرض موقع التوصيل في Google Maps</span>
                 <span>↗</span>
               </a>
@@ -1099,10 +1093,10 @@ export function OrderTracking() {
 
           {/* بطاقة مكافأة النقاط */}
           <div className="points-reward-card">
-            <div className="points-reward-icon">{I.sparkles}</div>
+            <div className="points-reward-icon">{I.gift}</div>
             <div>
               <strong>+ {o.pointsEarned} نقطة ولاء مكتسبة</strong>
-              <p>تمت إضافتها لرصيدك بنجاح فور إتمام الدفع ✨</p>
+              <p>تمت إضافتها لرصيدك بنجاح فور إتمام الدفع</p>
             </div>
           </div>
 

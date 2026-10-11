@@ -35,7 +35,6 @@ class AppErrorBoundary extends React.Component {
           direction: 'rtl',
           fontFamily: 'inherit',
         }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>☕</div>
           <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, color: 'var(--cream, #eadbc8)' }}>
             حدث تحديث طارئ في الواجهة
           </h2>
@@ -69,7 +68,7 @@ class AppErrorBoundary extends React.Component {
               window.location.reload()
             }}
           >
-            تحديث ومتابعة الطلب 🔄
+            تحديث ومتابعة الطلب
           </button>
         </div>
       )

@@ -1,3 +1,5 @@
+import { formatOrderNotes } from './orderNotes.js'
+
 // Supabase query builders are thenables, not native promises.
 export async function requireQuery(query) {
   const result = await query
@@ -20,12 +22,7 @@ export async function persistOrder(client, { order, customer, ingredients, produ
     }).select('id').single())
   }
 
-  const notes = [
-    order.note,
-    order.address ? `📍 العنوان: ${order.address}` : null,
-    order.deliveryZone?.name ? `🏷️ النطاق: ${order.deliveryZone.name}` : null,
-    order.mapLink ? `🗺️ قوقل ماب: ${order.mapLink}` : null,
-  ].filter(Boolean).join('\n')
+  const notes = formatOrderNotes(order)
 
   // Let the database assign the number, including when two devices order together.
   const saved = await requireQuery(client.from('orders').insert({

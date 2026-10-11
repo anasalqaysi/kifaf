@@ -48,7 +48,7 @@ test('confirmed order uses its database number and synchronizes stock, points an
   assert.equal(insert.body.id, 'test-order')
   assert.equal(insert.body.customer_id, 'c1')
   assert.equal('order_number' in insert.body, false)
-  assert.match(insert.body.notes, /سكر خفيف\n📍 العنوان: عنوان الاختبار/)
+  assert.match(insert.body.notes, /سكر خفيف\nالعنوان: عنوان الاختبار/)
   assert.match(insert.body.notes, /https:\/\/maps.google.com/)
   assert.equal(calls[0].body.points, 120, 'points must not change before order confirmation')
   assert.equal(calls.find((call) => call.table === 'customers' && call.method === 'PATCH').body.points, 68)

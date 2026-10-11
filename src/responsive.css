@@ -161,6 +161,10 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .customer-order-details > div { min-width: 0; overflow-wrap: anywhere; }
 .customer-order-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .customer-order-actions > .btn { flex: 1; }
+.sound-switch-btn, .sound-test-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.phone-review-icon, .cash-icon-wrap, .eval-icon { display: flex; align-items: center; justify-content: center; }
+.location-showcase-icon .icon, .banner-bell .icon { width: 24px; height: 24px; }
+.points-reward-icon .icon { width: 28px; height: 28px; }
 .auth-page .form button:not(.switch), .auth-page .form a { min-height: 44px; }
 .auth-page .page-head h1 { font-size: clamp(26px, 4vw, 36px); }
 .order-item-info { min-width: 0; }

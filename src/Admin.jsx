@@ -76,7 +76,7 @@ function Dashboard() {
         </div>
         <div className="panel">
           <h3>مواد خام ومخزون منخفض ({totalLow})</h3>
-          {totalLow === 0 ? <div className="empty">كل المواد الخام والمنتجات متوفرة ✓</div> : (
+          {totalLow === 0 ?<div className="empty">كل المواد الخام والمنتجات متوفرة</div> : (
             <div style={{ display: 'grid', gap: 10 }}>
               {lowIngs.map((ing) => (
                 <div className="stock-row" key={ing.id}>
@@ -553,7 +553,7 @@ function Inventory() {
                       ) : isLow ? (
                         <span className="tag-warn">مخزون منخفض</span>
                       ) : (
-                        <span className="tag-ok">متوفر ✓</span>
+                        <span className="tag-ok">متوفر</span>
                       )}
                     </td>
                     <td>
@@ -610,7 +610,7 @@ function Inventory() {
                 className="btn btn-gold btn-sm"
                 onClick={() => setRecipeEditingProd(selectedProd)}
               >
-                ⚙ تعديل مقادير هذه الوصفة
+                تعديل مقادير هذه الوصفة
               </button>
             )}
           </div>
@@ -665,7 +665,7 @@ function Inventory() {
                 <div className={`metric-box ${simConsumption?.isAllSufficient ? 'success' : 'danger'}`}>
                   <span>حالة المخزون لـ {simQty} قطعة</span>
                   <b style={{ fontSize: 20 }}>
-                    {simConsumption?.isAllSufficient ? 'المخزون كافٍ بالكامل ✓' : 'يوجد نقص في المواد الخام ⚠'}
+                    {simConsumption?.isAllSufficient ?'المخزون كافٍ بالكامل' : 'يوجد نقص في المواد الخام'}
                   </b>
                 </div>
                 <div className="metric-box">
@@ -727,10 +727,10 @@ function Inventory() {
                             </td>
                             <td>
                               {item.isSufficient ? (
-                                <span className="tag-ok">كافٍ ✓</span>
+                                <span className="tag-ok">كافٍ</span>
                               ) : (
                                 <span className="tag-err">
-                                  عجز {item.shortage} {item.unit} ⚠
+                                  عجز {item.shortage} {item.unit}
                                 </span>
                               )}
                             </td>
@@ -950,50 +950,43 @@ export function getOrderStatusWhatsAppUrl(order, targetStatus) {
   const orderUrl = `${origin}/order/${order.id}`
 
   let statusMsg = ''
-  let statusEmoji = '☕'
 
   switch (status) {
     case 'قيد التحضير':
-      statusEmoji = '☕'
       statusMsg = 'يقوم الباريستا بتحضير وتجهيز قهوتك الآن بكل عناية وإتقان.'
       break
     case 'جاهز للاستلام':
-      statusEmoji = '🎉'
       statusMsg = 'قهوتك اللذيذة جاهزة للاستلام الآن من فرع مقهى كفاف! تفضل بالزيارة.'
       break
     case 'خرج للتوصيل':
-      statusEmoji = '🛵'
       statusMsg = 'طلبك في الطريق إليك الآن مع كابتن التوصيل.'
       break
     case 'مكتمل':
-      statusEmoji = '✨'
       statusMsg = 'تم تسليم طلبك بنجاح، بالعافية والصحة عليك! نسعد دائماً بخدمتك.'
       break
     case 'ملغي':
-      statusEmoji = '⚠️'
       statusMsg = 'تم إلغاء الطلب. نعتذر منك، ويسعدنا تواصلك معنا دائماً.'
       break
     default:
-      statusEmoji = '☕'
       statusMsg = `حالة طلبك الآن: ${status}`
   }
 
   const lines = [
-    `أهلاً بك عميلنا العزيز ${order.name || ''} في مقهى كفاف ${statusEmoji}`,
+    `أهلاً بك عميلنا العزيز ${order.name || ''} في مقهى كفاف`,
     '',
-    `📌 *تحديث حالة الطلب #${order.no}*`,
+    `*تحديث حالة الطلب #${order.no}*`,
     `الحالة الحالية: *${status}*`,
     statusMsg,
     '',
     order.items?.length
-      ? `📋 *الأصناف:* ${order.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}`
+      ?`*الأصناف:* ${order.items.map((i) => `${i.name} × ${i.qty}`).join('،')}`
       : null,
-    order.type === 'delivery' && order.address ? `📍 *العنوان:* ${order.address}` : null,
+    order.type === 'delivery' && order.address ?`*العنوان:* ${order.address}` : null,
     '',
-    `🔗 *رابط تتبع ومتابعة الطلب مباشرة:*`,
+    `*رابط تتبع ومتابعة الطلب مباشرة:*`,
     orderUrl,
     '',
-    'نسعد بخدمتك دائماً في مقهى كفاف ☕✨',
+    'نسعد بخدمتك دائماً في مقهى كفاف',
   ].filter(Boolean)
 
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(lines.join('\n'))}`
@@ -1021,7 +1014,7 @@ function Orders() {
   const handleTestChime = () => {
     unlockAudio()
     playOrderChime()
-    notify('🔔 تم تجربة رنين جرس الطلبات بنجاح')
+    notify('تم تجربة رنين جرس الطلبات بنجاح')
   }
 
   return (
@@ -1034,7 +1027,7 @@ function Orders() {
             onClick={handleTestChime}
             title="تجربة صوت جرس التنبيه"
           >
-            🔔 تجربة رنين الجرس
+            تجربة رنين الجرس
           </button>
         </div>
       </Head>
@@ -1091,12 +1084,12 @@ function Orders() {
                         <div style={{ fontSize: 12, marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                           {o.deliveryZone?.name && (
                             <span style={{ color: '#1f8a4c', fontWeight: 600, fontSize: 12 }}>
-                              🏷️ {o.deliveryZone.name}
+                              {o.deliveryZone.name}
                             </span>
                           )}
                           {o.address && (
                             <div style={{ color: 'var(--muted)', fontSize: 12, maxWidth: 220, lineHeight: 1.3 }} title={o.address}>
-                              📍 {o.address}
+                              {o.address}
                             </div>
                           )}
                           <a
@@ -1128,7 +1121,7 @@ function Orders() {
                             }}
                             title="فتح موقع العميل مباشرة في خرائط قوقل بنقرة واحدة"
                           >
-                            🗺️ فتح في Google Maps
+                            فتح في Google Maps
                           </a>
                         </div>
                       )}
@@ -1147,7 +1140,7 @@ function Orders() {
                         value={o.status}
                         onChange={async (e) => {
                           const val = e.target.value
-                          if (await setOrderStatus(o.id, val)) notify(`تم تغيير حالة طلب #${o.no} إلى "${val}" ✓`)
+                          if (await setOrderStatus(o.id, val)) notify(`تم تغيير حالة طلب #${o.no} إلى"${val}"`)
                         }}
                       >
                         {STATUSES.map((s) => (
@@ -1163,10 +1156,10 @@ function Orders() {
                               type="button"
                               className="btn btn-gold btn-sm quick-action-btn"
                               onClick={async () => {
-                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`طلب #${o.no} أصبح قيد التحضير ☕`)
+                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`طلب #${o.no} أصبح قيد التحضير`)
                               }}
                             >
-                              ☕ بدء التحضير
+                              بدء التحضير
                             </button>
                             <a
                               className="btn btn-wa btn-sm"
@@ -1191,7 +1184,7 @@ function Orders() {
                                 if (await setOrderStatus(o.id, next)) notify(`طلب #${o.no} أصبح ${next}`)
                               }}
                             >
-                              {o.type === 'delivery' ? '🛵 خرج للتوصيل' : '✓ جاهز للاستلام'}
+                              {o.type === 'delivery' ?'خرج للتوصيل' : 'جاهز للاستلام'}
                             </button>
                             <a
                               className="btn btn-wa btn-sm"
@@ -1226,10 +1219,10 @@ function Orders() {
                               type="button"
                               className="btn btn-gold btn-sm quick-action-btn"
                               onClick={async () => {
-                                if (await setOrderStatus(o.id, 'مكتمل')) notify(`تم إكمال وتسليم طلب #${o.no} بنجاح ✓`)
+                                if (await setOrderStatus(o.id, 'مكتمل')) notify(`تم إكمال وتسليم طلب #${o.no} بنجاح`)
                               }}
                             >
-                              ✅ تسليم الطلب
+                              تسليم الطلب
                             </button>
                             <a
                               className="btn btn-wa btn-sm"
@@ -1247,7 +1240,7 @@ function Orders() {
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 12, padding: '3px 8px' }}
                               onClick={async () => {
-                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`إعادة طلب #${o.no} للتحضير ☕`)
+                                if (await setOrderStatus(o.id, 'قيد التحضير')) notify(`إعادة طلب #${o.no} للتحضير`)
                               }}
                               title="إعادة للتحضير"
                             >
@@ -1257,7 +1250,7 @@ function Orders() {
                         )}
                         {o.status === 'مكتمل' && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600 }}>مكتمل ✓</span>
+                            <span style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600 }}>مكتمل</span>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
@@ -1283,7 +1276,7 @@ function Orders() {
                               }}
                               title="إعادة تفعيل"
                             >
-                              🔄 تنشيط
+                              تنشيط
                             </button>
                           </div>
                         )}
@@ -1363,19 +1356,19 @@ function Customers() {
     }
     // يتم حفظ كلمة المرور مع وسم needsPasswordChange ليجبر العميل على تغييرها فور الدخول
     api.customers.save({ ...resetCust, pass: p, needsPasswordChange: true })
-    notify(`تم إنشاء كلمة المرور المؤقتة للعميل (${resetCust.name}) بنجاح ✓`)
+    notify(`تم إنشاء كلمة المرور المؤقتة للعميل (${resetCust.name}) بنجاح`)
 
     if (sendWa) {
       const cleanPhone = resetCust.phone.replace(/^0/, '966')
       const origin = window.location.origin
       const msg = [
-        `أهلاً بك عميلنا العزيز ${resetCust.name} في مقهى كفاف ☕`,
+        `أهلاً بك عميلنا العزيز ${resetCust.name} في مقهى كفاف`,
         'تم إنشاء كلمة مرور مؤقتة لحسابك لمساعدتك في تسجيل الدخول.',
         '',
-        `📱 رقم الجوال: ${resetCust.phone}`,
-        `🔑 كلمة المرور المؤقتة: ${p}`,
+        `رقم الجوال: ${resetCust.phone}`,
+        `كلمة المرور المؤقتة: ${p}`,
         '',
-        '🔒 لحماية خصوصيتك التامة، سيطلب منك النظام فور تسجيل الدخول تعيين كلمة مرور جديدة وسرية خاصة بك لن تظهر لأحد.',
+        'لحماية خصوصيتك التامة، سيطلب منك النظام فور تسجيل الدخول تعيين كلمة مرور جديدة وسرية خاصة بك لن تظهر لأحد.',
         '',
         `رابط الدخول السريع: ${origin}/account`,
       ].join('\n')
@@ -1420,7 +1413,7 @@ function Customers() {
                       onClick={() => openResetModal(c)}
                       title="إنشاء كلمة مرور مؤقتة لمساعدة العميل في تسجيل الدخول"
                     >
-                      🔑 إنشاء كلمة مؤقتة
+                      إنشاء كلمة مؤقتة
                     </button>
                     <a
                       className="btn btn-wa btn-sm"
@@ -1452,13 +1445,13 @@ function Customers() {
               <div style={{ marginBottom: 6 }}><strong>العميل:</strong> {resetCust.name}</div>
               <div style={{ marginBottom: 6 }}><strong>رقم الجوال:</strong> <span dir="ltr">{resetCust.phone}</span></div>
               <div style={{ fontSize: 13, color: '#2ecc71', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontWeight: 600 }}>
-                <span>🔒</span>
+                {I.lock}
                 <span>كلمة المرور الحالية لا تُعرض في هذه النافذة</span>
               </div>
             </div>
 
             <div style={{ background: 'rgba(214, 167, 106, 0.1)', border: '1px dashed var(--gold-2)', padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.6, color: 'var(--cream)', marginBottom: 12 }}>
-              🔑 <strong>حماية خصوصية العميل:</strong> كمدير للنظام يمكنك فقط إنشاء كلمة مرور مؤقتة لمساعدة العميل على تسجيل الدخول. بمجرد دخوله، سيُطلب منه تعيين كلمة مرور جديدة وسرية خاصة به ولن تظهر هنا أبداً.
+              <strong>حماية خصوصية العميل:</strong> كمدير للنظام يمكنك فقط إنشاء كلمة مرور مؤقتة لمساعدة العميل على تسجيل الدخول. بمجرد دخوله، سيُطلب منه تعيين كلمة مرور جديدة وسرية خاصة به ولن تظهر هنا أبداً.
             </div>
 
             <Field label="كلمة المرور المؤقتة للعميل">
@@ -1487,14 +1480,14 @@ function Customers() {
                 className="btn btn-ghost btn-sm"
                 onClick={() => setNewPass(Math.floor(100000 + Math.random() * 900000).toString())}
               >
-                🎲 توليد رمز مؤقت (6 أرقام)
+                توليد رمز مؤقت (6 أرقام)
               </button>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => setNewPass('1234')}
               >
-                ⚡ تعيين: 1234
+                تعيين: 1234
               </button>
             </div>
 
@@ -1505,7 +1498,7 @@ function Customers() {
                 onClick={() => handleSavePassword(false)}
                 style={{ flex: 1, justifyContent: 'center' }}
               >
-                💾 حفظ كلمة المرور المؤقتة
+                حفظ كلمة المرور المؤقتة
               </button>
               <button
                 type="button"
@@ -1513,7 +1506,7 @@ function Customers() {
                 onClick={() => handleSavePassword(true)}
                 style={{ flex: 1, justifyContent: 'center', background: '#25D366', color: '#fff' }}
               >
-                💬 حفظ وإرسال للعميل عبر واتساب
+                حفظ وإرسال للعميل عبر واتساب
               </button>
             </div>
           </div>
@@ -1669,7 +1662,7 @@ function DeliveryZonesManager() {
     saveDeliverySettings({
       branchCoords: newCoords,
     })
-    notify(`تم تثبيت موقع الفرع بنجاح ☕📍 (${newCoords.lat}, ${newCoords.lng})`)
+    notify(`تم تثبيت موقع الفرع بنجاح (${newCoords.lat}, ${newCoords.lng})`)
   }
 
   const handleParseMapLinkOrCoords = (str) => {
@@ -1725,14 +1718,14 @@ function DeliveryZonesManager() {
 
   return (
     <>
-      <Head title="خريطة ونطاقات التوصيل 🗺️" />
+      <Head title="خريطة ونطاقات التوصيل" />
 
       <div className="panel" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h3 style={{ margin: 0 }}>خريطة رسم النطاقات والتسعير الجغرافي</h3>
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '4px 0 0' }}>
-              انقر على زر «✏️ رسم نطاق توصيل جديد» ثم انقر على الخريطة لتحديد زوايا المربع أو المضلع لتحديد سعره للعملاء.
+              انقر على زر «رسم نطاق توصيل جديد» ثم انقر على الخريطة لتحديد زوايا المربع أو المضلع لتحديد سعره للعملاء.
             </p>
           </div>
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>
@@ -1816,7 +1809,7 @@ function DeliveryZonesManager() {
 
         {/* سياسة وإعدادات التوصيل العامة */}
         <div className="panel">
-          <h3 style={{ marginBottom: 12 }}>سياسة التسعير العامة ⚙️</h3>
+          <h3 style={{ marginBottom: 12 }}>سياسة التسعير العامة</h3>
           <form onSubmit={handleSaveGeneralSettings} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Field label="اسم وموقع الفرع على الخريطة:">
               <input
@@ -1829,13 +1822,13 @@ function DeliveryZonesManager() {
 
             <div style={{ background: 'var(--bg-2)', padding: 12, borderRadius: 10, border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--gold-2)' }}>☕ تحديد ونقل موقع الفرع:</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--gold-2)' }}>تحديد ونقل موقع الفرع:</span>
                 <button
                   type="button"
                   className="btn btn-outline btn-xs"
                   onClick={handleDetectBranchGPS}
                 >
-                  📍 جلب موقعي الحالي كفرع (GPS)
+                  جلب موقعي الحالي كفرع (GPS)
                 </button>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -1855,7 +1848,7 @@ function DeliveryZonesManager() {
                 </button>
               </div>
               <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
-                💡 يمكنك أيضاً النقر على زر «☕ تحديد مكان الفرع على الخريطة» بالأعلى أو سحب علامة الكوب ☕ لنقله في ثانية واحدة!
+                يمكنك أيضاً النقر على زر «تحديد مكان الفرع على الخريطة» بالأعلى أو سحب علامة موقع الفرع لنقله.
               </p>
             </div>
 
@@ -1928,7 +1921,7 @@ const NAV = [
   ['products', 'المنتجات والمنيو', I.bean],
   ['inventory', 'المخزون والمكونات', I.box],
   ['orders', 'الطلبات', I.list],
-  ['delivery-zones', 'نطاقات وخريطة التوصيل', <span key="map-icon" style={{ fontSize: 16 }}>🗺️</span>],
+  ['delivery-zones', 'نطاقات وخريطة التوصيل', I.map],
   ['reservations', 'الحجوزات', I.cal],
   ['customers', 'العملاء', I.users],
   ['coupons', 'الكوبونات', I.tag],
@@ -1968,16 +1961,16 @@ export default function Admin() {
     if (enabled) {
       unlockAudio()
       playOrderChime()
-      notify('🔊 تم تفعيل جرس تنبيه الطلبات الجديدة')
+      notify('تم تفعيل جرس تنبيه الطلبات الجديدة')
     } else {
-      notify('🔇 تم كتم صوت التنبيه')
+      notify('تم كتم صوت التنبيه')
     }
   }
 
   const handleTestSound = () => {
     unlockAudio()
     playOrderChime()
-    notify('🔔 صوت جرس التنبيه (يعمل بنجاح!)')
+    notify('صوت جرس التنبيه (يعمل بنجاح!)')
   }
 
   // الكشف عن وصول طلب جديد فورياً وتشغيل الجرس التنبيهي للكاشير والباريستا
@@ -2035,7 +2028,7 @@ export default function Admin() {
               aria-label={soundEnabled ? 'كتم صوت الطلبات' : 'تشغيل صوت الطلبات'}
               title={soundEnabled ? 'كتم الصوت' : 'تشغيل الصوت'}
             >
-              {soundEnabled ? '🔊 مفعّل' : '🔇 مكتوم'}
+              {soundEnabled ? I.volume : I.volumeOff}<span>{soundEnabled ?'مفعّل' : 'مكتوم'}</span>
             </button>
           </div>
           <button
@@ -2043,7 +2036,7 @@ export default function Admin() {
             className="sound-test-link"
             onClick={handleTestSound}
           >
-            🔔 تجربة رنين الجرس
+            تجربة رنين الجرس
           </button>
         </div>
 
@@ -2093,7 +2086,7 @@ export default function Admin() {
               title={soundEnabled ? 'كتم الصوت' : 'تشغيل الصوت'}
               style={{ fontSize: 12, padding: '5px 10px' }}
             >
-              {soundEnabled ? '🔊' : '🔇'}
+              {soundEnabled ? I.volume : I.volumeOff}
             </button>
           </div>
         </div>
@@ -2105,7 +2098,7 @@ export default function Admin() {
         </nav>
         {newOrderAlert && (
           <div className="admin-new-order-banner" role="alert">
-            <div className="banner-bell">🔔</div>
+            <div className="banner-bell">{I.bell}</div>
             <div className="banner-content">
               <div className="banner-title">
                 <strong>وصل طلب جديد</strong>
@@ -2142,7 +2135,7 @@ export default function Admin() {
                     }}
                     title="فتح موقع العميل مباشرة في خرائط قوقل"
                   >
-                    🗺️ موقع التوصيل في Google Maps
+                    موقع التوصيل في Google Maps
                   </a>
                 )}
               </div>
@@ -2153,12 +2146,12 @@ export default function Admin() {
                 className="btn btn-gold btn-sm"
                 onClick={async () => {
                   if (await setOrderStatus(newOrderAlert.id, 'قيد التحضير')) {
-                    notify(`تم بدء تحضير طلب #${newOrderAlert.no} ☕`)
+                    notify(`تم بدء تحضير طلب #${newOrderAlert.no} `)
                     setNewOrderAlert(null)
                   }
                 }}
               >
-                ☕ بدء التحضير
+                بدء التحضير
               </button>
               <button
                 type="button"

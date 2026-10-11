@@ -69,7 +69,6 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
 
         {mode === 'signup' && (
           <div className="signup-perk-banner">
-            <span style={{ fontSize: 20 }}>🎁</span>
             <div>
               <strong>20 نقطة ترحيبية مجاناً!</strong>
               <p>ستُضاف لحسابك فوراً لتستفيد منها في خصومات طلباتك القادمة.</p>
@@ -112,7 +111,7 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
           <div>
             <label htmlFor="checkout-phone">رقم الجوال السعودي (للتواصل والتسليم)</label>
             <div className="saudi-phone-input-wrap">
-              <span className="saudi-flag-prefix">🇸🇦 +966</span>
+              <span className="saudi-flag-prefix">+966</span>
               <input
                 id="checkout-phone"
                 autoComplete="tel-national"
@@ -149,7 +148,7 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
           {mode === 'login' && (
             <div style={{ textAlign: 'center', marginTop: -4 }}>
               <a
-                href={`https://wa.me/${cafeWa}?text=${encodeURIComponent('مرحباً مقهى كفاف ☕، نسيت كلمة المرور لحسابي وأرغب في استعادته.')}`}
+                href={`https://wa.me/${cafeWa}?text=${encodeURIComponent('مرحباً مقهى كفاف، نسيت كلمة المرور لحسابي وأرغب في استعادته.')}`}
                 target="_blank"
                 rel="noreferrer"
                 style={{ fontSize: 12.5, color: 'var(--muted)', textDecoration: 'underline' }}
@@ -234,7 +233,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
 
         {/* مراجعة رقم التواصل للتسليم لمنع الأخطاء المطبعية */}
         <div className="phone-review-card">
-          <div className="phone-review-icon">📱</div>
+          <div className="phone-review-icon">{I.phone}</div>
           <div className="phone-review-details">
             <span className="phone-review-label">
               المستلم: <strong>{customerName}</strong> — رقم التواصل والتسليم:
@@ -318,7 +317,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
               onClick={() => setMethod('cash')}
             >
               <div className="payment-option-radio"><span /></div>
-              <div className="cash-icon-wrap">💵</div>
+              <div className="cash-icon-wrap">{I.cash}</div>
               <span className="payment-option-name">
                 {type === 'delivery' ? 'الدفع عند الاستلام' : 'الدفع عند الوصول للفرع'}
               </span>
@@ -491,7 +490,7 @@ function CartDrawer() {
     if (cartLines.length === 0) return
     if (type === 'delivery') {
       if (!hasPickedLocation) {
-        s.notify('يرجى تحديد موقع التوصيل على الخريطة أولاً 📍')
+        s.notify('يرجى تحديد موقع التوصيل على الخريطة أولاً')
         return
       }
       if (!isDeliveryCovered) {
@@ -554,7 +553,7 @@ function CartDrawer() {
 
         {cartLines.length === 0 ? (
           <div className="body">
-            <div className="empty">سلتك فارغة ☕<br />ابدأ بإضافة مشروبك المفضل</div>
+            <div className="empty">سلتك فارغة<br />ابدأ بإضافة مشروبك المفضل</div>
           </div>
         ) : (
           <div style={{ display: 'contents' }}>
@@ -588,7 +587,7 @@ function CartDrawer() {
                       <span className="delivery-option-fee">
                         {hasPickedLocation && typeof customDeliveryFee === 'number'
                           ? `+ ${formatAmount(customDeliveryFee)} ريال`
-                          : 'يُحدد بالخريطة 📍'}
+                          : 'يُحدد بالخريطة'}
                       </span>
                     )}
                   </button>
@@ -599,7 +598,7 @@ function CartDrawer() {
                 <div className="cart-pickup-box" style={{ margin: '8px 0', padding: '12px 14px', borderRadius: 12, background: 'rgba(214,167,106,0.08)', border: '1px solid var(--gold-line)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gold-2)' }}>
-                      <span>☕</span>
+                      {I.pin}
                       <span>موقع استلام طلبك من الفرع</span>
                     </div>
                     <a
@@ -609,7 +608,7 @@ function CartDrawer() {
                       className="btn btn-ghost btn-xs"
                       style={{ padding: '2px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
                     >
-                      🗺️ فتح بالخريطة ↗
+                      فتح بالخريطة ↗
                     </a>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--cream)', fontWeight: 600 }}>
@@ -624,7 +623,7 @@ function CartDrawer() {
               {type === 'delivery' && (
                 <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)' }}>
-                    <span>📍 موقع وعنوان التوصيل:</span>
+                    <span>موقع وعنوان التوصيل:</span>
                   </label>
                   <input
                     type="text"
@@ -670,7 +669,7 @@ function CartDrawer() {
 
               {!user && (
                 <button type="button" className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
-                  <span style={{ fontSize: 16 }}>✨</span>
+                  {I.user}
                   <span className="guest-login-copy">
                     <strong>سجّل لتكسب 20 نقطة وتتبع طلبك مباشرة</strong>
                     <span>انقر هنا لتسجيل الدخول السريع</span>
@@ -688,11 +687,11 @@ function CartDrawer() {
                   <span>رسوم التوصيل</span>
                   <span>
                     {!hasPickedLocation ? (
-                      <span style={{ color: 'var(--amber)', fontSize: 13, fontWeight: 600 }}>يُحدد بعد اختيار موقعك 📍</span>
+                      <span style={{ color: 'var(--amber)', fontSize: 13, fontWeight: 600 }}>يُحدد بعد اختيار موقعك</span>
                     ) : isDeliveryCovered ? (
                       money(effectiveDeliveryFee)
                     ) : (
-                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>الموقع غير مدعوم للتوصيل ⚠️</span>
+                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>الموقع غير مدعوم للتوصيل</span>
                     )}
                   </span>
                 </div>
@@ -707,9 +706,9 @@ function CartDrawer() {
                 style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
               >
                 {type === 'delivery' && !hasPickedLocation ? (
-                  '📍 حدد موقع التوصيل على الخريطة أولاً'
+                  'حدد موقع التوصيل على الخريطة أولاً'
                 ) : type === 'delivery' && !isDeliveryCovered ? (
-                  '⚠️ الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
+                  'الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
                     {I.card}
@@ -785,7 +784,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
     {
       key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
       label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      icon: isDelivery ? I.truck : I.sparkles,
+      icon: isDelivery ? I.truck : I.bag,
     },
     { key: 'مكتمل', label: 'تم التسليم', icon: I.check },
   ]
@@ -818,7 +817,7 @@ function FloatingActiveOrderBar({ orders, order: singleOrder }) {
             }}
           >
             <span style={{ fontSize: 12, color: 'var(--gold-2)', fontWeight: 700, whiteSpace: 'nowrap' }}>
-              🔔 لديك {orderList.length} طلبات نشطة:
+              لديك {orderList.length} طلبات نشطة:
             </span>
             {orderList.map((o) => {
               const isSelected = o.id === order.id
@@ -951,7 +950,6 @@ function ForceChangePasswordModal({ user }) {
     >
       <div ref={dialogRef} tabIndex={-1} className="box" aria-label="تعيين كلمة مرور جديدة" style={{ maxWidth: 440, width: '100%' }}>
         <div style={{ textAlign: 'center', marginBottom: 16 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>🔒</div>
           <h3 style={{ fontSize: 18, marginBottom: 8, color: 'var(--cream)' }}>
             تعيين كلمة مرور جديدة وخاصة بك
           </h3>
@@ -998,7 +996,7 @@ function ForceChangePasswordModal({ user }) {
               disabled={loading}
               style={{ width: '100%', justifyContent: 'center' }}
             >
-              {loading ? 'جاري الحفظ...' : 'حفظ كلمة المرور ومتابعة التصفح ✓'}
+              {loading ?'جاري الحفظ...' : 'حفظ كلمة المرور ومتابعة التصفح'}
             </button>
             <button
               type="button"
@@ -1100,7 +1098,7 @@ export default function Layout() {
         const notifData = getOrderStatusNotification(o, o.status)
         if (notifData) {
           sendCustomerNotification(notifData)
-          notify(`🔔 ${notifData.title} — ${notifData.body}`)
+          notify(`${notifData.title} — ${notifData.body}`)
         }
       }
       prevCustomerOrdersRef.current[o.id] = o.status
@@ -1166,7 +1164,7 @@ export default function Layout() {
         </button>
         {user?.role === 'admin' && (
           <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden="true">⚙️</span>
+            {I.gear}
             الإدارة
           </NavLink>
         )}

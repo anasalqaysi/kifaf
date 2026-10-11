@@ -138,7 +138,7 @@ export function evaluateDeliveryForLocation(coords, zones = [], settings = {}) {
       zone: null,
       fee: null,
       reason: 'no_coords',
-      message: 'حدد موقعك على الخريطة لمعرفة إمكانية وسعر التوصيل 📍',
+      message: 'حدد موقعك على الخريطة لمعرفة إمكانية وسعر التوصيل',
     }
   }
 
@@ -164,7 +164,7 @@ export function evaluateDeliveryForLocation(coords, zones = [], settings = {}) {
       fee: Number(matched.price),
       distanceKm,
       reason: 'in_zone',
-      message: `تم تحديد موقعك بنجاح ✓ (المسافة: ~${distanceKm} كم)`,
+      message: `تم تحديد موقعك بنجاح (المسافة: ~${distanceKm} كم)`,
     }
   }
 
