@@ -46,10 +46,18 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .recipe-add-box > button { grid-column: 1 / -1; }
 
 /* Admin workspace: full canvas on tablets, persistent shortcuts for daily work. */
-.admin { min-height: 100dvh; }
+.admin { min-height: 100dvh; grid-template-columns: 280px minmax(0, 1fr); }
 .amain { padding: 28px 28px 60px; }
-.side { height: 100dvh; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
-.side a { min-height: 48px; }
+.side { min-width: 0; height: 100dvh; overflow-x: hidden; overflow-y: auto; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.side > a { min-height: 48px; }
+.side > a .icon, .side > a .pill { flex-shrink: 0; }
+.side-drawer-header { gap: 12px; }
+.side .brand-header-center { flex: 1; min-width: 0; padding-block: 8px 16px; }
+.side .brand-logo-group { width: min(184px, 100%); min-width: 0; }
+.side .brand-svg-logo { width: 100%; max-width: 100%; height: auto; }
+.side .brand-tagline { font-size: 12px; letter-spacing: .15em; }
+.side-close-btn { flex-shrink: 0; }
+.admin-sound-widget-row { gap: 8px; flex-wrap: wrap; }
 .admin-work-nav { display: none; }
 .admin-drawer-overlay { display: none; }
 .side-close-btn, .sound-switch-btn, .sound-test-link, .banner-close-btn { min-width: 44px; min-height: 44px; }
@@ -248,7 +256,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 88vw); z-index: 1000; transform: translateX(105%); visibility: hidden; transition: transform .25s ease, visibility .25s; padding-top: max(20px, env(safe-area-inset-top)); }
   .side.open { visibility: visible; transform: translateX(0); }
   .side-close-btn { display: grid; }
-  .side .logo { padding: 0; }
   .admin-drawer-overlay { display: block; position: fixed; inset: 0; background: #2b0f128c; z-index: 999; backdrop-filter: blur(4px); }
   .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cols .panel { padding: 20px; }

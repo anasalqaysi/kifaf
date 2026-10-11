@@ -149,10 +149,9 @@ img { display: block; max-width: 100%; }
 /* ================= ADMIN ================= */
 .admin { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100vh; }
 .side { background: linear-gradient(180deg, #2b1f16, #1a120d); border-left: 1px solid var(--line); padding: 22px 14px; position: sticky; top: 0; height: 100vh; overflow: auto; }
-.side .logo { padding: 0 12px 22px; }
-.side a { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; color: var(--muted); margin-bottom: 3px; transition: .2s; font-size: 15px; }
-.side a:hover { color: var(--cream); background: rgba(255,255,255,.04); }
-.side a.active { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #2a1a0c; font-weight: 600; }
+.side > a { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; color: var(--muted); margin-bottom: 3px; transition: .2s; font-size: 15px; }
+.side > a:hover { color: var(--cream); background: rgba(255,255,255,.04); }
+.side > a.active { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #2a1a0c; font-weight: 600; }
 .side .sep { height: 1px; background: var(--line); margin: 14px 0; }
 .amain { padding: 28px 34px 60px; min-width: 0; }
 .atop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; gap: 14px; flex-wrap: wrap; }
@@ -321,8 +320,8 @@ td { border-bottom-color: rgba(110,31,39,.08); }
 .pass .btn-danger { background: rgba(234,219,200,.14); color: var(--brand-cream); }
 .pass .btn-ghost { color: var(--brand-cream); }
 .side { background: linear-gradient(180deg, #6e1f27, #461118); border-left: 0; }
-.side a:hover { background: rgba(234,219,200,.1); }
-.side a.active { background: var(--brand-cream); color: var(--brand-wine); }
+.side > a:hover { background: rgba(234,219,200,.1); }
+.side > a.active { background: var(--brand-cream); color: var(--brand-wine); }
 .side .pill { color: var(--brand-wine); background: var(--brand-cream); }
 @media (max-width: 640px) { .side { border-bottom: 0; } }
 
