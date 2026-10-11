@@ -42,7 +42,13 @@ const createCustomIcon = (emoji, bg = '#6e1f27') =>
     popupAnchor: [0, -24],
   })
 
-const branchIcon = createCustomIcon('☕', '#6e1f27')
+const branchIcon = L.divIcon({
+  className: 'branch-map-marker',
+  html: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32" aria-hidden="true" style="display:block;margin:6px auto"><path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1Z" fill="#6e1f27" stroke="#fffaf2" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="#fffaf2"/></svg>',
+  iconSize: [44, 44],
+  iconAnchor: [22, 38],
+  popupAnchor: [0, -32],
+})
 const customerIcon = createCustomIcon('📍', '#b4352a')
 const drawVertexIcon = createCustomIcon('●', '#1f8a4c')
 
@@ -114,14 +120,16 @@ function DeliveryMapInner({
         attribution: '© OpenStreetMap contributors',
       }).addTo(map)
 
-      // علامة فرع المقهى ☕
+      // علامة موقع الفرع
       const bMarker = L.marker([safeBranchCoords.lat, safeBranchCoords.lng], {
         icon: branchIcon,
+        title: 'موقع فرع كفاف',
+        alt: 'موقع فرع كفاف',
         draggable: mode === 'admin',
         zIndexOffset: 1000,
       }).addTo(map)
 
-      bMarker.bindPopup(`<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل ☕`)
+      bMarker.bindPopup(`<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل`)
 
       if (mode === 'admin') {
         bMarker.on('dragend', (e) => {
@@ -160,7 +168,7 @@ function DeliveryMapInner({
       try {
         branchMarkerRef.current.setLatLng([safeBranchCoords.lat, safeBranchCoords.lng])
         branchMarkerRef.current.setPopupContent(
-          `<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل ☕`
+          `<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل`
         )
       } catch {}
     }
@@ -444,7 +452,7 @@ function DeliveryMapInner({
                       setIsDrawing(false)
                     }}
                   >
-                    ☕ تحديد مكان الفرع على الخريطة
+                    تحديد مكان الفرع على الخريطة
                   </button>
                 </div>
                 <div className="admin-quick-templates">
@@ -468,7 +476,7 @@ function DeliveryMapInner({
             ) : isRelocatingBranch ? (
               <div className="drawing-active-bar" style={{ borderColor: 'var(--amber)', background: 'rgba(214,167,106,0.1)' }}>
                 <span className="drawing-status-text" style={{ color: 'var(--cream)' }}>
-                  ☕ وضع نقل الفرع مفعّل: انقر على أي نقطة على الخريطة لتثبيت موقع الفرع هناك (أو اسحب أيقونة الكوب ☕).
+                  وضع نقل الفرع مفعّل: انقر على الخريطة لتثبيت موقع الفرع، أو اسحب علامة موقع الفرع.
                 </span>
                 <button
                   type="button"
