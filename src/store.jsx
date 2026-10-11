@@ -515,7 +515,7 @@ export function StoreProvider({ children }) {
           const newOrder = mapDbOrder(payload.new)
           setDb((prev) => {
             if (prev.orders.some((x) => x.id === newOrder.id)) return prev
-            try { playOrderChime() } catch {}
+            if (userRef.current?.role === 'admin') { try { playOrderChime() } catch {} }
             notify(`طلب جديد #${newOrder.no} من ${newOrder.name}`)
             lastOrderCountRef.current = prev.orders.length + 1
             return { ...prev, orders: [newOrder, ...prev.orders] }
@@ -667,7 +667,7 @@ export function StoreProvider({ children }) {
 
             if (hasDelta) {
               if (serverOrders.length > (lastOrderCountRef.current || prev.orders.length)) {
-                try { playOrderChime() } catch {}
+                if (userRef.current?.role === 'admin') { try { playOrderChime() } catch {} }
                 notify(`وصل طلب جديد!`)
               }
               lastOrderCountRef.current = serverOrders.length

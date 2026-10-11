@@ -1,5 +1,19 @@
 // Web Audio API chime synthesizer - 100% offline, zero external dependencies
+import { DEFAULT_ORDER_CHIME, getChimePreset } from './chimePresets.js'
+
 let audioCtx = null
+let selectedChime = DEFAULT_ORDER_CHIME
+let lastOrderChimeTime = -Infinity
+
+export function getOrderChime() {
+  try { return getChimePreset(localStorage.getItem('kifaf.order_chime') || selectedChime).id } catch { return selectedChime }
+}
+
+export function setOrderChime(id) {
+  selectedChime = getChimePreset(id).id
+  try { localStorage.setItem('kifaf.order_chime', selectedChime) } catch {}
+  return selectedChime
+}
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null
@@ -15,44 +29,39 @@ function getAudioContext() {
   return audioCtx
 }
 
-/**
- * تشغيل جرس تنبيه راقي ومميز (أربع نغمات متناغمة E5 -> G#5 -> C6 -> E6)
- * صوت واضح وجذاب للمقهى يلفت انتباه الباريستا والكاشير فوراً
- */
-export function playOrderChime() {
+function playTone(ctx, { freq, time, duration, gain: peakGain, type = 'sine' }, now) {
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  const start = now + time
+  osc.type = type
+  osc.frequency.setValueAtTime(freq, start)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.linearRampToValueAtTime(peakGain, start + 0.015)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+  osc.connect(gain)
+  gain.connect(ctx.destination)
+  osc.start(start)
+  osc.stop(start + duration + 0.05)
+  osc.onended = () => { osc.disconnect(); gain.disconnect() }
+}
+
+export function playOrderChime(id = getOrderChime(), { preview = false } = {}) {
   try {
+    let muted = false
+    try { muted = localStorage.getItem('kifaf.admin_sound') === 'false' } catch {}
+    if (!preview && muted) return false
     const ctx = getAudioContext()
     if (!ctx) return false
-
     const now = ctx.currentTime
-
-    // نغمات جرس واضحة وفاخرة
-    const notes = [
-      { freq: 659.25, time: 0.00, duration: 0.35, gain: 0.28 }, // E5
-      { freq: 830.61, time: 0.12, duration: 0.40, gain: 0.30 }, // G#5
-      { freq: 1046.5, time: 0.24, duration: 0.50, gain: 0.32 }, // C6
-      { freq: 1318.5, time: 0.36, duration: 0.85, gain: 0.35 }, // E6
-    ]
-
-    notes.forEach(({ freq, time, duration, gain: peakGain }) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-
-      osc.type = 'triangle' // نغمة رنانة ودافئة تشبه جرس الاستقبال الفاخر
-      osc.frequency.setValueAtTime(freq, now + time)
-
-      // هجوم سريع مع رنين تدريجي (Natural exponential decay)
-      gain.gain.setValueAtTime(0.0001, now + time)
-      gain.gain.linearRampToValueAtTime(peakGain, now + time + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + time + duration)
-
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-
-      osc.start(now + time)
-      osc.stop(now + time + duration + 0.05)
+    // Realtime and polling can report the same arrival together.
+    if (!preview && now - lastOrderChimeTime < 1.3) return false
+    if (!preview) lastOrderChimeTime = now
+    getChimePreset(id).notes.forEach((note) => {
+      playTone(ctx, note, now)
+      note.partials?.forEach(([ratio, volume]) => playTone(ctx, {
+        ...note, freq: note.freq * ratio, gain: note.gain * volume, duration: note.duration * 0.65,
+      }, now))
     })
-
     return true
   } catch (err) {
     console.warn('Audio playback error:', err)
@@ -75,23 +84,7 @@ export function playCustomerChime() {
       { freq: 783.99, time: 0.22, duration: 0.55, gain: 0.20 }, // G5
     ]
 
-    notes.forEach(({ freq, time, duration, gain: peakGain }) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-
-      osc.type = 'sine' // نغمة ناعمة ودافئة تناسب العميل
-      osc.frequency.setValueAtTime(freq, now + time)
-
-      gain.gain.setValueAtTime(0.0001, now + time)
-      gain.gain.linearRampToValueAtTime(peakGain, now + time + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + time + duration)
-
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-
-      osc.start(now + time)
-      osc.stop(now + time + duration + 0.05)
-    })
+    notes.forEach((note) => playTone(ctx, note, now))
 
     return true
   } catch {

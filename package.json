@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/pricing.test.js src/inventory.test.js src/deliveryZones.test.js src/orderPersistence.test.js src/orderNotes.test.js src/tracking.test.js",
+    "test": "node --test src/pricing.test.js src/inventory.test.js src/deliveryZones.test.js src/orderPersistence.test.js src/orderNotes.test.js src/audio.test.js src/tracking.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

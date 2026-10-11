@@ -8,6 +8,8 @@ import { DeliveryMap } from './DeliveryMap.jsx'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 import { ResponsiveTable } from './ResponsiveTable.jsx'
 import { useOverlay } from './useOverlay.js'
+import { ORDER_CHIMES } from './chimePresets.js'
+import { getOrderChime, setOrderChime } from './audio.js'
 
 const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
 const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
@@ -1013,8 +1015,7 @@ function Orders() {
 
   const handleTestChime = () => {
     unlockAudio()
-    playOrderChime()
-    notify('تم تجربة رنين جرس الطلبات بنجاح')
+    notify(playOrderChime(undefined, { preview: true }) ? 'تم تشغيل معاينة الجرس' : 'تعذر تشغيل الصوت على هذا الجهاز')
   }
 
   return (
@@ -1941,6 +1942,7 @@ export default function Admin() {
   const { isAdmin, logout, toast, db, setOrderStatus, notify } = useStore()
   const navigate = useNavigate()
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('kifaf.admin_sound') !== 'false')
+  const [chime, setChime] = useState(getOrderChime)
   const [newOrderAlert, setNewOrderAlert] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useOverlay(() => setMenuOpen(false), menuOpen)
@@ -1960,7 +1962,7 @@ export default function Admin() {
     localStorage.setItem('kifaf.admin_sound', String(enabled))
     if (enabled) {
       unlockAudio()
-      playOrderChime()
+      playOrderChime(undefined, { preview: true })
       notify('تم تفعيل جرس تنبيه الطلبات الجديدة')
     } else {
       notify('تم كتم صوت التنبيه')
@@ -1969,8 +1971,14 @@ export default function Admin() {
 
   const handleTestSound = () => {
     unlockAudio()
-    playOrderChime()
-    notify('صوت جرس التنبيه (يعمل بنجاح!)')
+    notify(playOrderChime(chime, { preview: true }) ? 'تم تشغيل معاينة الجرس' : 'تعذر تشغيل الصوت على هذا الجهاز')
+  }
+
+  const changeChime = (id) => {
+    const selected = setOrderChime(id)
+    setChime(selected)
+    unlockAudio()
+    playOrderChime(selected, { preview: true })
   }
 
   // الكشف عن وصول طلب جديد فورياً وتشغيل الجرس التنبيهي للكاشير والباريستا
@@ -2031,6 +2039,12 @@ export default function Admin() {
               {soundEnabled ? I.volume : I.volumeOff}<span>{soundEnabled ?'مفعّل' : 'مكتوم'}</span>
             </button>
           </div>
+          <label className="sound-choice" htmlFor="order-chime">
+            <span>صوت الطلبات</span>
+            <select id="order-chime" value={chime} onChange={(e) => changeChime(e.target.value)}>
+              {ORDER_CHIMES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
           <button
             type="button"
             className="sound-test-link"
