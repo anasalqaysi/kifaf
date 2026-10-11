@@ -290,7 +290,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
               onClick={() => setMethod('apple_pay')}
             >
               <div className="payment-option-radio"><span /></div>
-              <div className="payment-apple-pill"> Pay</div>
+              <img className="payment-brand-logo payment-brand-apple" src="/payment/apple-pay.svg" alt="" width="80" height="51" />
               <span className="payment-option-name">Apple Pay</span>
             </button>
 
@@ -303,8 +303,8 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             >
               <div className="payment-option-radio"><span /></div>
               <div className="payment-cards-icons">
-                <span className="mada-badge">مدى</span>
-                <span className="visa-badge">VISA</span>
+                <img className="payment-brand-logo payment-brand-mada" src="/payment/mada.svg" alt="مدى" width="54" height="18" />
+                <img className="payment-brand-logo payment-brand-visa" src="/payment/visa.svg" alt="Visa" width="70" height="43" />
               </div>
               <span className="payment-option-name">بطاقة بنكية / مدى</span>
             </button>
@@ -404,7 +404,7 @@ function PaymentModal({ total, customerName, customerPhone, type, onConfirm, onC
             {processing ? (
               <span>جاري تأكيد الدفع والطلب...</span>
             ) : method === 'apple_pay' ? (
-              <span>الدفع السريع عبر Pay</span>
+              <span>الدفع باستخدام <bdi>Apple Pay</bdi></span>
             ) : (
               <span>تأكيد الدفع ({money(total)})</span>
             )}

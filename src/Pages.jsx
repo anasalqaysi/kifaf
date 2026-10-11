@@ -856,7 +856,7 @@ export function OrderTracking() {
   const progressPercent = isCancelled ? 0 : Math.round((activeIdx / (steps.length - 1)) * 100)
 
   const paymentLabels = {
-    apple_pay: ' Apple Pay',
+    apple_pay: 'Apple Pay',
     card: 'بطاقة مدى / ائتمانية',
     cash: 'الدفع عند الاستلام',
   }
@@ -1083,7 +1083,7 @@ export function OrderTracking() {
           <div className="order-meta-badges">
             <div className="meta-badge">
               <span className="meta-badge-title">طريقة الدفع:</span>
-              <strong>{paymentLabels[o.paymentMethod] || ' Apple Pay'}</strong>
+              <strong>{paymentLabels[o.paymentMethod] || 'Apple Pay'}</strong>
             </div>
             <div className="meta-badge">
               <span className="meta-badge-title">المستلم:</span>
