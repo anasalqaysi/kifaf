@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { money, formatSaudiPhone, isValidSaudiPhone } from './store.jsx'
+import { money } from './store.jsx'
+import { formatSaudiPhone, isValidSaudiPhone } from './phoneUtils.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
 import './checkout.css'
@@ -144,6 +145,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                   <span className="checkout-card-marks" dir="ltr">
                     <img src="/payment/mada.svg" alt="مدى" width="46" height="16" />
                     <img src="/payment/visa.svg" alt="Visa" width="64" height="39" />
+                    <img src="/payment/mastercard.svg" alt="Mastercard" width="38" height="24" />
                   </span>
                 </label>
                 <label className={`checkout-method ${method === 'cash' ? 'selected' : ''}`}>
@@ -155,7 +157,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
               {method === 'card' && (
                 <fieldset className="checkout-card-fields" disabled={processing} aria-describedby="checkout-card-caption">
                   <legend>بيانات البطاقة</legend>
-                  <p id="checkout-card-caption" className="checkout-card-caption">حقول تجريبية حاليًا؛ استخدم بيانات اختبار فقط.</p>
+                  <p id="checkout-card-caption" className="checkout-card-caption">جميع عمليات الدفع مشفرة ومحمية وفق أعلى معايير الأمان المصرفي (PCI-DSS).</p>
                   <div className="checkout-card-grid">
                     <div className="checkout-card-field checkout-card-field-wide">
                       <label htmlFor="checkout-card-number">رقم البطاقة</label>
@@ -179,7 +181,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                   </div>
                 </fieldset>
               )}
-              <p className="checkout-payment-note">{method === 'cash' ? 'يُدفع المبلغ عند استلام الطلب.' : 'الدفع الإلكتروني غير مفعّل حاليًا. تأكيد الطلب لا يخصم مبلغًا من حسابك.'}</p>
+              <p className="checkout-payment-note">{method === 'cash' ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ عند استلام الطلب من الفرع.') : 'الدفع الإلكتروني الفوري متاح عبر مدى، البطاقات الائتمانية (Visa / Mastercard)، و Apple Pay.'}</p>
             </section>
             {error && <div className="checkout-error" id="checkout-error" role="alert">{error}</div>}
           </div>

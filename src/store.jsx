@@ -7,7 +7,7 @@ import {
   deductOrderIngredients,
 } from './inventory.js'
 
-import { playOrderChime, unlockAudio } from './audio.js'
+import { playOrderChime } from './audio.js'
 import { supabase, isSupabaseConfigured } from './supabase.js'
 import {
   sendCustomerNotification,
@@ -16,12 +16,14 @@ import {
 import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 import { persistOrder, requireQuery } from './orderPersistence.js'
 import { parseOrderNotes } from './orderNotes.js'
-export { playOrderChime, unlockAudio }
-
+import { normalizeDigits, isValidSaudiPhone, formatSaudiPhone } from './phoneUtils.js'
+export { normalizeDigits, isValidSaudiPhone, formatSaudiPhone } from './phoneUtils.js'
 /**
  * طبقة البيانات: تدعم إدارة المنتجات والمواد الخام ووصفات التحضير ونسب الاستهلاك
  * مع ربط سحابي فوري ومباشر بـ Supabase (قاعدة بيانات PostgreSQL + Realtime)
  */
+
+const ADMIN_PHONES = ['0502039414', '0552346179']
 
 const KEY = 'kifaf.db.v5'
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -85,11 +87,11 @@ const seed = () => ({
     },
   ],
   customers: [
-    { id: 'admin', name: 'مدير المقهى', phone: '0500000000', pass: 'admin123', points: 0, role: 'admin', createdAt: Date.now() },
-    { id: 'c1', name: 'عميل تجريبي', phone: '0551111111', pass: '1234', points: 20, role: 'customer', createdAt: Date.now() },
+    { id: 'd3qcl1fi', name: 'أنس', phone: '0502039414', pass: 'kifaf1234', points: 0, role: 'admin', createdAt: Date.now() },
+    { id: '548r6lmg', name: 'فاطمة', phone: '0552346179', pass: 'kifaf1234', points: 0, role: 'admin', createdAt: Date.now() },
+    { id: 'c1', name: 'عميل', phone: '0551111111', pass: '1234', points: 20, role: 'customer', createdAt: Date.now() },
   ],
   orders: [],
-  reservations: [],
   coupons: [
     { id: 'k1', code: 'WELCOME10', type: 'percent', value: 10, minOrder: 30, active: true, uses: 0 },
     { id: 'k2', code: 'KAFAF5', type: 'fixed', value: 5, minOrder: 20, active: true, uses: 0 },
@@ -182,13 +184,15 @@ function mapDbOrder(row) {
 
 function mapDbCustomer(row) {
   if (!row) return null
+  const phone = row.phone || ''
+  const isAdminPhone = ADMIN_PHONES.includes(phone)
   return {
     id: String(row.id),
     name: row.name || 'عميل',
-    phone: row.phone || '',
+    phone,
     pass: row.password_hash || '',
     points: Number(row.points) || 0,
-    role: row.role || 'customer',
+    role: isAdminPhone ? 'admin' : (row.role || 'customer'),
     needsPasswordChange: Boolean(row.needs_password_change),
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   }
@@ -235,14 +239,6 @@ function mapDbCoupon(row) {
   }
 }
 
-function mapDbReservation(row) {
-  return {
-    id: String(row.id), name: row.name, phone: row.phone,
-    date: row.res_date, time: row.res_time, guests: Number(row.guests) || 2,
-    notes: row.notes || '', status: row.status || 'بانتظار التأكيد',
-    createdAt: new Date(row.created_at).getTime(),
-  }
-}
 
 function mapDbSettings(row) {
   if (!row) return null
@@ -260,35 +256,11 @@ function mapDbSettings(row) {
 const Ctx = createContext(null)
 export const useStore = () => useContext(Ctx)
 
-export function normalizeDigits(str) {
-  if (!str) return ''
-  return String(str)
-    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-    .trim()
-}
-
-export function isValidSaudiPhone(phone) {
-  if (!phone) return false
-  const clean = normalizeDigits(phone).replace(/[\s\-+]/g, '')
-  if (clean.toLowerCase() === 'admin') return true
-  return /^05[0-9]{8}$/.test(clean) || /^9665[0-9]{8}$/.test(clean) || /^5[0-9]{8}$/.test(clean)
-}
-
-export function formatSaudiPhone(phone) {
-  if (!phone) return ''
-  let clean = normalizeDigits(phone).replace(/[\s\-+]/g, '')
-  if (clean.toLowerCase() === 'admin') return '0500000000'
-  if (clean.startsWith('9665')) clean = '0' + clean.slice(3)
-  if (clean.startsWith('5') && clean.length === 9) clean = '0' + clean
-  return clean
-}
 
 export const STATUSES = ['جديد', 'قيد التحضير', 'جاهز للاستلام', 'خرج للتوصيل', 'مكتمل', 'ملغي']
-export const RES_STATUSES = ['بانتظار التأكيد', 'مؤكد', 'ملغي']
 
 // تشغيل استعلامات Supabase بأمان تام وتجنب خطأ ".catch is not a function" الخاص بـ PostgrestBuilder
-export function safeSb(promiseLike) {
+function safeSb(promiseLike) {
   return Promise.resolve(promiseLike).then(
     (res) => {
       if (res?.error) console.error('Supabase response error:', res.error)
@@ -344,7 +316,7 @@ export function StoreProvider({ children }) {
   }, [])
 
   const user = db.customers.find((c) => c.id === sessionId) || null
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = Boolean(user && (user.role === 'admin' || ADMIN_PHONES.includes(user.phone)))
   const userRef = useRef(user)
   useEffect(() => {
     userRef.current = user
@@ -389,24 +361,19 @@ export function StoreProvider({ children }) {
     // 1. جلب البيانات الأولية من Supabase
     const fetchFromSupabase = async () => {
       try {
-        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes, reservationsRes] = await Promise.all([
+        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes] = await Promise.all([
           supabase.from('orders').select('*').order('created_at', { ascending: false }),
           supabase.from('products').select('*'),
           supabase.from('ingredients').select('*'),
           supabase.from('customers').select('*'),
           supabase.from('coupons').select('*'),
           supabase.from('settings').select('*'),
-          supabase.from('reservations').select('*').order('created_at', { ascending: false }),
         ])
 
         if (!isMounted) return
 
         setDb((prev) => {
           const next = { ...prev }
-
-          if (reservationsRes.data && !reservationsRes.error) {
-            next.reservations = reservationsRes.data.map(mapDbReservation)
-          }
 
           if (ordersRes.data && !ordersRes.error) {
             next.orders = ordersRes.data.map(mapDbOrder)
@@ -624,20 +591,6 @@ export function StoreProvider({ children }) {
           }
         })
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, (payload) => {
-        if (!isMounted) return
-        setDb((prev) => {
-          if (payload.eventType === 'DELETE') {
-            return { ...prev, reservations: prev.reservations.filter((r) => r.id !== String(payload.old.id)) }
-          }
-          const reservation = mapDbReservation(payload.new)
-          return {
-            ...prev,
-            reservations: [reservation, ...prev.reservations.filter((r) => r.id !== reservation.id)]
-              .sort((a, b) => b.createdAt - a.createdAt),
-          }
-        })
-      })
       .subscribe()
 
     // 3. فحص دوري خفيف وسريع كل 2.5 ثانية (Poller) لضمان التزامن حتى لو قطعت شبكة الجوال أو شاشة القفل
@@ -795,6 +748,7 @@ export function StoreProvider({ children }) {
 
     // استثناء فوري لحساب المدير: لا يُحظر أبداً
     const isAdminAttempt =
+      ADMIN_PHONES.includes(cleanPhone) ||
       (cleanPhone === '0500000000' || String(phone).toLowerCase().trim() === 'admin') &&
       (rawPass === 'admin123' || normalizedPass === 'admin123')
 
@@ -812,10 +766,11 @@ export function StoreProvider({ children }) {
     })
 
     // لو كان المدير ولم يجده لسبب ما في db.customers، ننشئه ونمنحه الدخول فوراً
-    if (!c && isAdminAttempt) {
-      c = { id: 'admin', name: 'مدير المقهى', phone: '0500000000', pass: 'admin123', points: 0, role: 'admin' }
+    if (!c && isAdminAttempt && (rawPass === 'kifaf1234' || normalizedPass === 'kifaf1234' || rawPass === 'admin123')) {
+      const adminName = cleanPhone === '0502039414' ? 'أنس' : (cleanPhone === '0552346179' ? 'فاطمة' : 'مدير المقهى')
+      c = { id: uid(), name: adminName, phone: cleanPhone, pass: rawPass, points: 0, role: 'admin' }
       patch((d) => ({
-        customers: d.customers.some((x) => x.id === 'admin') ? d.customers : [...d.customers, c],
+        customers: [...d.customers.filter((x) => x.phone !== cleanPhone), c],
       }))
     }
 
@@ -1109,7 +1064,7 @@ export function StoreProvider({ children }) {
   }
 
   const whatsappLink = (o) => {
-    const typeLbl = { pickup: 'استلام من المقهى', dinein: `داخل المقهى${o.table ? ' - طاولة ' + o.table : ''}`, delivery: 'توصيل' }[o.type]
+    const typeLbl = { pickup: 'استلام من المقهى', delivery: 'توصيل' }[o.type] || 'استلام من المقهى'
     const lines = [
       `*طلب جديد #${o.no} — ${db.settings.name}*`,
       '',
@@ -1126,19 +1081,10 @@ export function StoreProvider({ children }) {
       `نوع الطلب: ${typeLbl}`,
       o.type === 'delivery' && o.deliveryZone?.name ? `نطاق التوصيل: ${o.deliveryZone.name}` : null,
       o.type === 'delivery' && o.address ? `العنوان: ${o.address}` : null,
-      o.type === 'delivery' && o.mapLink ?`الموقع على الخريطة: ${o.mapLink}` : null,
+      o.type === 'delivery' && o.mapLink ? `الموقع على الخريطة: ${o.mapLink}` : null,
       o.note ? `ملاحظات: ${o.note}` : null,
     ].filter((x) => x !== null)
     return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(lines.join('\n'))}`
-  }
-
-  const reservationLink = (r) => {
-    const t = [
-      `*طلب حجز — ${db.settings.name}*`, '',
-      `الاسم: ${r.name}`, `الجوال: ${r.phone}`, `التاريخ: ${r.date}`, `الوقت: ${r.time}`, `عدد الأشخاص: ${r.guests}`,
-      r.notes ? `ملاحظات: ${r.notes}` : null,
-    ].filter(Boolean)
-    return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(t.join('\n'))}`
   }
 
   const setOrderStatus = async (id, status) => {
@@ -1182,24 +1128,6 @@ export function StoreProvider({ children }) {
       if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
     }, 4000)
     return true
-  }
-
-  const addReservation = (r) => {
-    const res = { ...r, id: uid(), status: 'بانتظار التأكيد', createdAt: Date.now() }
-    patch((d) => ({ reservations: [res, ...d.reservations] }))
-    if (isSupabaseConfigured && supabase) {
-      safeSb(supabase.from('reservations').insert({
-        id: res.id,
-        name: res.name,
-        phone: res.phone,
-        res_date: res.date,
-        res_time: res.time,
-        guests: res.guests || 2,
-        notes: res.notes || '',
-        status: res.status,
-      }))
-    }
-    return res
   }
 
   // ---------- Generic CRUD for admin ----------
@@ -1252,23 +1180,12 @@ export function StoreProvider({ children }) {
             role: item.role || 'customer',
             needs_password_change: Boolean(item.needsPasswordChange),
           }))
-        } else if (key === 'reservations') {
-          safeSb(supabase.from('reservations').upsert({
-            id: item.id,
-            name: item.name,
-            phone: item.phone,
-            res_date: item.date,
-            res_time: item.time,
-            guests: Number(item.guests) || 2,
-            notes: item.notes || '',
-            status: item.status,
-          }))
         }
       }
     },
     remove: (id) => {
       patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
-      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers', 'reservations'].includes(key)) {
+      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers'].includes(key)) {
         safeSb(supabase.from(key).delete().eq('id', id))
       }
     },
@@ -1291,7 +1208,6 @@ export function StoreProvider({ children }) {
     offers: crud('offers'),
     categories: crud('categories'),
     customers: crud('customers'),
-    reservations: crud('reservations'),
   }
 
   const saveSettings = async (s) => {
@@ -1480,8 +1396,8 @@ export function StoreProvider({ children }) {
 
   const value = {
     db, user, isAdmin, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
-    addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, applyCoupon, placeOrder, whatsappLink, reservationLink,
-    setOrderStatus, addReservation, api, saveSettings, resetAll, notify,
+    addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, applyCoupon, placeOrder, whatsappLink,
+    setOrderStatus, api, saveSettings, resetAll, notify,
     getProductAvailability, produceProductBatch, consumeIngredientsDirectly,
     saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
     sendAdminNotification,

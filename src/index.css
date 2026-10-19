@@ -138,14 +138,176 @@ img { display: block; max-width: 100%; }
   position: relative;
   z-index: 10;
   border-top: 1px solid var(--line);
-  padding: 32px 0 calc(84px + env(safe-area-inset-bottom));
+  padding: 14px 0 10px;
   color: var(--cream);
-  font-size: 14px;
-  margin-top: 48px;
-  background: transparent;
+  font-size: 13px;
+  margin-top: 18px;
+  background: transparent !important;
+  backdrop-filter: none !important;
 }
-.footer .container { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; font-weight: 500; }
-.footer .container > span { position: relative; }
+.footer-content-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.footer-meta-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.footer-title {
+  font-weight: 700;
+  color: var(--brand-burgundy);
+}
+.footer-dot {
+  opacity: 0.4;
+  font-size: 10px;
+}
+.footer-sub {
+  color: var(--muted);
+}
+.footer-legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.footer-link-btn {
+  font-size: 12px;
+  color: var(--brand-burgundy);
+  background: none;
+  border: none;
+  padding: 2px 5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: opacity 0.2s;
+}
+.footer-link-btn:hover {
+  opacity: 0.75;
+}
+.footer-sep {
+  color: var(--line);
+  font-size: 10px;
+}
+.footer-payment-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.payment-badge-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.payment-badge-item img {
+  display: block;
+  object-fit: contain;
+}
+.footer-copy-line {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin-top: 2px;
+}
+.footer-copy {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Legal Modals */
+.legal-modal-box {
+  width: min(640px, 100%) !important;
+  max-height: 85vh;
+  border-radius: 24px !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 20px 48px -18px rgba(88, 16, 26, 0.45);
+}
+.legal-modal-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.legal-modal-header h3 {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--brand-burgundy);
+  margin: 0;
+}
+.legal-modal-close {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--muted);
+  transition: .2s;
+}
+.legal-modal-close:hover {
+  background: rgba(110, 31, 39, 0.12);
+  color: var(--brand-burgundy);
+}
+.legal-modal-content {
+  padding: 24px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--cream);
+}
+.legal-policy-body h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand-burgundy);
+  margin-top: 16px;
+  margin-bottom: 6px;
+}
+.legal-policy-body h4:first-child {
+  margin-top: 0;
+}
+.legal-policy-body p {
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.legal-policy-body ul {
+  padding-right: 20px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.legal-policy-body li {
+  margin-bottom: 4px;
+}
+.legal-modal-footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: flex-end;
+  background: var(--bg-2);
+}
 
 /* ================= ADMIN ================= */
 .admin { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100vh; }
@@ -785,9 +947,9 @@ body {
     padding-inline: 8px;
   }
   .footer {
-    padding-top: 24px;
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
-    margin-top: 28px;
+    padding-top: 14px;
+    padding-bottom: 10px;
+    margin-top: 18px;
   }
 }
 
@@ -890,8 +1052,8 @@ body {
 
 /* One decorative lily behind content, clipped above the navigation. */
 .floral-bg {
-  --flower-size: clamp(220px, 24vw, 340px);
-  --flower-opacity: .32;
+  --flower-size: clamp(460px, 42vw, 620px);
+  --flower-opacity: .36;
   position: fixed;
   inset: 0 0 calc(68px + env(safe-area-inset-bottom)) 0;
   pointer-events: none;
@@ -906,38 +1068,38 @@ body {
 
 .flower-petal {
   position: absolute;
-  width: min(var(--flower-size), 38vh);
-  width: min(var(--flower-size), 38svh);
+  width: min(var(--flower-size), 75vh);
+  width: min(var(--flower-size), 75svh);
   aspect-ratio: 1;
   background: url('/flower.png') center / contain no-repeat;
   pointer-events: none;
   opacity: var(--flower-opacity);
-  transform: rotate(45deg);
+  transform: rotate(35deg);
 }
 .f-bottom-left {
-  bottom: calc(var(--flower-size) * -.16);
-  left: calc(var(--flower-size) * -.22);
+  bottom: calc(var(--flower-size) * -.32);
+  left: calc(var(--flower-size) * -.28);
 }
 
 /* iPad and other tablets, in either orientation. */
 @media (min-width: 601px) and (max-width: 1199px) {
   .floral-bg {
-    --flower-size: clamp(180px, 26vw, 280px);
-    --flower-opacity: .26;
+    --flower-size: clamp(380px, 44vw, 500px);
+    --flower-opacity: .32;
   }
 }
 
-/* Phones: a quieter accent with a firm upper size limit. */
+/* Phones: noticeably larger bloom while keeping content readable. */
 @media (max-width: 600px) {
   .floral-bg {
-    --flower-size: clamp(120px, 38vw, 180px);
-    --flower-opacity: .22;
+    --flower-size: clamp(340px, 86vw, 460px);
+    --flower-opacity: .36;
   }
 }
 
-/* Short landscape viewports also limit the offsets, not just the bloom. */
+/* Short landscape viewports */
 @media (orientation: landscape) and (max-height: 600px) {
-  .floral-bg { --flower-size: min(180px, 36vh); --flower-size: min(180px, 36svh); }
+  .floral-bg { --flower-size: min(320px, 60vh); --flower-size: min(320px, 60svh); }
 }
 
 /* ---------------- إشعار التسجيل السريع في السلة ---------------- */

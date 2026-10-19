@@ -10,7 +10,6 @@ create table if not exists settings (
   tagline text default 'مقهى سحابي مختص',
   whatsapp text default '966500000000',
   hours text default 'يومياً 6 ص - 12 ص',
-  tax_number text default '300000000000003',
   points_per_riyal numeric default 1,
   redeem_points int default 100,
   redeem_value numeric default 10,
@@ -76,8 +75,7 @@ create table if not exists orders (
   customer_id text references customers(id) on delete set null,
   customer_name text not null,
   customer_phone text not null,
-  order_type text not null default 'pickup', -- 'pickup' | 'dinein' | 'delivery'
-  table_number text,
+  order_type text not null default 'pickup', -- 'pickup' | 'delivery'
   items jsonb not null default '[]'::jsonb,
   subtotal numeric not null default 0,
   discount numeric default 0,
@@ -93,26 +91,9 @@ create table if not exists orders (
   created_at timestamptz default now()
 );
 
--- 7. جدول الحجوزات (Reservations)
-create table if not exists reservations (
-  id text primary key,
-  name text not null,
-  phone text not null,
-  res_date text not null,
-  res_time text not null,
-  guests int not null default 2,
-  notes text,
-  status text default 'بانتظار التأكيد',
-  created_at timestamptz default now()
-);
-
--- =========================================================================
--- تفعيل التحديث اللحظي (Supabase Realtime) لشاشات الكاشير والباريستا والعميل
--- =========================================================================
 alter publication supabase_realtime add table orders;
 alter publication supabase_realtime add table products;
 alter publication supabase_realtime add table ingredients;
-alter publication supabase_realtime add table reservations;
 
 -- فهارس للبحث السريع
 create index if not exists idx_orders_customer on orders(customer_id);

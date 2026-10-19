@@ -5,15 +5,20 @@ import sharp from 'sharp'
 async function buildIconsFromOfficialAsset() {
   const rootDir = path.resolve('.')
   const publicDir = path.resolve('public')
-  const officialSvgPath = path.join(rootDir, 'Coffee Cup Template Frame.svg')
+  const officialSvgPath = fs.existsSync(path.join(publicDir, 'favicon.svg'))
+    ? path.join(publicDir, 'favicon.svg')
+    : path.join(rootDir, 'Coffee Cup Template Frame.svg')
 
   if (!fs.existsSync(officialSvgPath)) {
     throw new Error('Official SVG file not found!')
   }
 
-  // 1. اعتماد الملف الرسمي مباشرة كـ favicon.svg دون أي تعديل أو إضافات
-  fs.copyFileSync(officialSvgPath, path.join(publicDir, 'favicon.svg'))
-  console.log('Copied official SVG to public/favicon.svg')
+  // 1. اعتماد الملف الرسمي كـ favicon.svg
+  const targetFavicon = path.join(publicDir, 'favicon.svg')
+  if (path.resolve(officialSvgPath) !== path.resolve(targetFavicon)) {
+    fs.copyFileSync(officialSvgPath, targetFavicon)
+    console.log('Copied official SVG to public/favicon.svg')
+  }
 
   // 2. توليد المقاسات الرسمية مباشرة من ملف الشعار بدقة متناهية
   const sizes = [

@@ -197,6 +197,30 @@ function DeliveryMapInner({
     }
   }, [zones, mode, isDrawing, isRelocatingBranch])
 
+  // التعامل مع اختيار موقع على الخريطة
+  const handleSelectCoords = (lat, lng) => {
+    try {
+      const coords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
+      setCustomerLocation(coords)
+
+      const evaluation = evaluateDeliveryForLocation(coords, zones, deliverySettings)
+      setDeliveryEvaluation(evaluation)
+
+      onLocationChange({
+        ...coords,
+        ...evaluation,
+      })
+
+      if (mapInstanceRef.current) {
+        try {
+          mapInstanceRef.current.panTo([coords.lat, coords.lng])
+        } catch {}
+      }
+    } catch (err) {
+      console.error('Error selecting location:', err)
+    }
+  }
+
   // 3. تحديث موضع علامة العميل (Customer Marker)
   useEffect(() => {
     const map = mapInstanceRef.current
@@ -233,30 +257,6 @@ function DeliveryMapInner({
       customerMarkerRef.current = null
     }
   }, [customerLocation, mode]) // eslint-disable-line
-
-  // التعامل مع اختيار موقع على الخريطة
-  const handleSelectCoords = (lat, lng) => {
-    try {
-      const coords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
-      setCustomerLocation(coords)
-
-      const evaluation = evaluateDeliveryForLocation(coords, zones, deliverySettings)
-      setDeliveryEvaluation(evaluation)
-
-      onLocationChange({
-        ...coords,
-        ...evaluation,
-      })
-
-      if (mapInstanceRef.current) {
-        try {
-          mapInstanceRef.current.panTo([coords.lat, coords.lng])
-        } catch {}
-      }
-    } catch (err) {
-      console.error('Error selecting location:', err)
-    }
-  }
 
   // أحداث النقر على الخريطة
   useEffect(() => {

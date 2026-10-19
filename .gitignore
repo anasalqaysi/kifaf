@@ -27,3 +27,4 @@ dist-ssr
 server-db.json
 /*.png
 !public/*.png
+_cleanup_unused

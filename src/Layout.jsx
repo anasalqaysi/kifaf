@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
-import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
+import { useStore, money } from './store.jsx'
+import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './phoneUtils.js'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, formatAmount } from './pricing.js'
 import {
@@ -11,6 +12,9 @@ import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
 import { isActiveOrder } from './orderStatus.js'
 import PaymentModal from './Checkout.jsx'
+import { LegalModal } from './LegalModals.jsx'
+
+const CURRENT_YEAR = new Date().getFullYear()
 
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
@@ -822,6 +826,7 @@ export default function Layout() {
   const location = useLocation()
   const nav = useNavigate()
   const [inAppNotif, setInAppNotif] = useState(null)
+  const [policyModal, setPolicyModal] = useState(null)
 
   // الاستماع لحدث الإشعار الداخلي لعرض شريط التنبيه اللحظي أعلى الشاشة
   useEffect(() => {
@@ -906,15 +911,43 @@ export default function Layout() {
 
       <main className="main-content"><Outlet /></main>
 
-      <footer className="footer">
-        <div className="container">
-          <span>© {new Date().getFullYear()} {db.settings.name} — مقهى سحابي</span>
-          <span className="opening-hours">{db.settings.hours}</span>
+      <footer className="footer kifaf-footer">
+        <div className="container footer-content-wrap">
+          <div className="footer-meta-line">
+            <span className="footer-title">{db.settings.name} — مقهى سحابي مختص</span>
+            <span className="footer-dot">•</span>
+            <span className="footer-sub">{db.settings.hours}</span>
+          </div>
+
+          <div className="footer-legal-links" aria-label="روابط السياسات القانونية">
+            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('refund')}>
+              سياسة الاسترجاع والإلغاء
+            </button>
+            <span className="footer-sep">•</span>
+            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('terms')}>
+              الشروط والأحكام
+            </button>
+            <span className="footer-sep">•</span>
+            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('privacy')}>
+              سياسة الخصوصية
+            </button>
+          </div>
+
+          <div className="footer-payment-badges" aria-label="طرق الدفع الإلكتروني المعتمدة">
+            <span className="payment-badge-item" title="مدى"><img src="/payment/mada.svg" alt="مدى" height="14" /></span>
+            <span className="payment-badge-item" title="Apple Pay"><img src="/payment/apple-pay.svg" alt="Apple Pay" height="15" /></span>
+            <span className="payment-badge-item" title="Visa"><img src="/payment/visa.svg" alt="Visa" height="12" /></span>
+            <span className="payment-badge-item" title="Mastercard"><img src="/payment/mastercard.svg" alt="Mastercard" height="13" /></span>
+          </div>
+
+          <div className="footer-copy-line">
+            <span className="footer-copy">جميع الحقوق محفوظة © {CURRENT_YEAR} {db.settings.name}</span>
+          </div>
         </div>
       </footer>
 
       {/* شريط تتبع الطلب النشط العائم أسفل الشاشة (يدعم طلبات متعددة) */}
-      {activeOrders.length > 0 && !['/account', '/reserve'].includes(location.pathname) && !/^\/(order|track)\//.test(location.pathname) && <FloatingActiveOrderBar orders={activeOrders} />}
+      {activeOrders.length > 0 && !['/account'].includes(location.pathname) && !/^\/(order|track)\//.test(location.pathname) && <FloatingActiveOrderBar orders={activeOrders} />}
 
       <nav className="bottom-nav" aria-label="التنقل السفلي">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>
@@ -949,6 +982,7 @@ export default function Layout() {
           }}
         />
       )}
+      {policyModal && <LegalModal policyKey={policyModal} onClose={() => setPolicyModal(null)} />}
     </div>
   )
 }

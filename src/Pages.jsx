@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useStore, money, isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './store.jsx'
+import { useStore, money } from './store.jsx'
+import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './phoneUtils.js'
 import { I } from './icons.jsx'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 import { isActiveOrder } from './orderStatus.js'
@@ -52,37 +53,6 @@ export function Home() {
 
 /** المنيو هو الصفحة الرئيسية */
 export const Menu = Home
-
-export function Reserve() {
-  const { user, addReservation, reservationLink, notify } = useStore()
-  const [f, setF] = useState({ name: user?.name || '', phone: user?.phone || '', date: '', time: '', guests: 2, notes: '' })
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const submit = (e) => {
-    e.preventDefault()
-    const r = addReservation(f)
-    window.open(reservationLink(r), '_blank')
-    notify('تم تسجيل طلب الحجز — أكمل الإرسال عبر واتساب')
-  }
-  const today = new Date().toISOString().slice(0, 10)
-  return (
-    <div className="container" style={{ maxWidth: 720 }}>
-      <div className="page-head"><div className="eyebrow">حجز</div><h1>احجز طاولتك</h1><p>أرسل طلب الحجز وسيؤكده الفريق عبر واتساب.</p></div>
-      <form className="panel form" onSubmit={submit}>
-        <div className="two">
-          <div><label htmlFor="rn">الاسم</label><input id="rn" required value={f.name} onChange={set('name')} /></div>
-          <div><label htmlFor="rp">رقم الجوال</label><input id="rp" required inputMode="tel" value={f.phone} onChange={set('phone')} /></div>
-        </div>
-        <div className="two">
-          <div><label htmlFor="rd">التاريخ</label><input id="rd" type="date" min={today} required value={f.date} onChange={set('date')} /></div>
-          <div><label htmlFor="rt">الوقت</label><input id="rt" type="time" required value={f.time} onChange={set('time')} /></div>
-        </div>
-        <div><label htmlFor="rg">عدد الأشخاص</label><select id="rg" value={f.guests} onChange={set('guests')}>{[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n}>{n}</option>)}</select></div>
-        <div><label htmlFor="rm">ملاحظات</label><textarea id="rm" rows="3" value={f.notes} onChange={set('notes')} /></div>
-        <button className="btn btn-wa" type="submit">{I.wa} إرسال الحجز عبر واتساب</button>
-      </form>
-    </div>
-  )
-}
 
 
 
@@ -347,7 +317,7 @@ function CustomerOrderCard({ o, whatsappNumber }) {
 }
 
 function ArchivedOrder({ order }) {
-  const type = { pickup: 'استلام من الفرع', delivery: 'توصيل', dinein: 'داخل المقهى' }[order.type] || order.type
+  const type = { pickup: 'استلام من الفرع', delivery: 'توصيل' }[order.type] || 'استلام من الفرع'
   const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA', {
     year: 'numeric', month: 'short', day: 'numeric',
   }) : ''
@@ -603,22 +573,7 @@ export function Account() {
                 : (mode === 'login' ?'دخول' : 'إنشاء الحساب (واكسب 20 نقطة)')}
             </button>
 
-            {mode === 'login' && (
-              <div style={{ marginTop: 8, padding: '8px 12px', background: 'rgba(212,175,55,0.08)', borderRadius: 8, border: '1px dashed var(--gold-line)', textAlign: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setF({ ...f, phone: '0500000000', pass: 'admin123' })
-                    setErr('')
-                  }}
-                  style={{ background: 'none', border: 'none', color: 'var(--gold-2)', fontSize: 12.5, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
-                >
-                  تجربة سريعة: تعبئة بيانات مدير المقهى (0500000000 / admin123)
-                </button>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 4 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 12 }}>
               {mode === 'login' ? (
                 <>
                   <button
@@ -645,10 +600,6 @@ export function Account() {
                   لديك حساب بالفعل؟ سجّل الدخول
                 </button>
               )}
-            </div>
-
-            <div style={{ fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: 12, marginTop: 12 }}>
-              تجربة: عميل 0551111111 / 1234 — مدير 0500000000 / admin123
             </div>
           </form>
         )}
@@ -864,7 +815,6 @@ export function OrderTracking() {
   const typeLabels = {
     pickup: 'استلام من الفرع',
     delivery: 'توصيل للموقع',
-    dinein: 'داخل المقهى',
   }
 
   const waSupportText = encodeURIComponent(`مرحباً كفاف، استفسر بخصوص طلبي #${o.no}`)

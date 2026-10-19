@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useId, cloneElement, Children, isValidElement } from 'react'
 import { NavLink, Navigate, Routes, Route, Link, useNavigate } from 'react-router-dom'
-import { useStore, money, STATUSES, RES_STATUSES, playOrderChime, unlockAudio } from './store.jsx'
+import { useStore, money, STATUSES } from './store.jsx'
+import { playOrderChime, unlockAudio } from './audio.js'
 import { calculateRecipeConsumption, getMaxServings } from './inventory.js'
 import { I } from './icons.jsx'
 import { Logo } from './Layout.jsx'
@@ -41,18 +42,24 @@ function Head({ title, children }) {
   return <div className="atop"><h1>{title}</h1><div className="actions">{children}</div></div>
 }
 
-/* ---------------- Dashboard ---------------- */
-function Dashboard() {
-  const { db } = useStore()
-  const done = db.orders.filter((o) => o.status !== 'ملغي')
+function getDailyStats(done) {
   const today = new Date().toDateString()
   const todays = done.filter((o) => new Date(o.createdAt).toDateString() === today)
   const days = [...Array(7)].map((_, i) => {
-    const d = new Date(); d.setDate(d.getDate() - (6 - i))
+    const d = new Date()
+    d.setDate(d.getDate() - (6 - i))
     const sum = done.filter((o) => new Date(o.createdAt).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0)
     return { l: d.toLocaleDateString('ar-SA', { weekday: 'short' }), v: sum }
   })
   const max = Math.max(...days.map((d) => d.v), 1)
+  return { todays, days, max }
+}
+
+/* ---------------- Dashboard ---------------- */
+function Dashboard() {
+  const { db } = useStore()
+  const done = useMemo(() => db.orders.filter((o) => o.status !== 'ملغي'), [db.orders])
+  const { todays, days, max } = useMemo(() => getDailyStats(done), [done])
 
   // تنبيهات المخزون تشمل المواد الخام (سكر، طحين...) والمنتجات
   const lowIngs = (db.ingredients || []).filter((i) => (Number(i.stock) || 0) <= (Number(i.minStock) || 0))
@@ -944,7 +951,7 @@ function Inventory() {
 }
 
 /* ---------------- Orders ---------------- */
-export function getOrderStatusWhatsAppUrl(order, targetStatus) {
+function getOrderStatusWhatsAppUrl(order, targetStatus) {
   if (!order || !order.phone) return '#'
   const cleanPhone = String(order.phone).replace(/\D/g, '').replace(/^0/, '966')
   const status = targetStatus || order.status || 'قيد التحضير'
@@ -1079,7 +1086,7 @@ function Orders() {
                     </td>
                     <td>
                       <span className="order-type-tag">
-                        {{ pickup: 'استلام من الفرع', dinein: `محلي${o.table ? ' (طاولة ' + o.table + ')' : ''}`, delivery: 'توصيل' }[o.type]}
+                        {{ pickup: 'استلام من الفرع', delivery: 'توصيل' }[o.type] || 'استلام من الفرع'}
                       </span>
                       {o.type === 'delivery' && (
                         <div style={{ fontSize: 12, marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1307,26 +1314,9 @@ function Orders() {
   )
 }
 
-/* ---------------- Reservations ---------------- */
-function Reservations() {
-  const { db, api } = useStore()
-  return (
-    <>
-      <Head title="الحجوزات" />
-      {db.reservations.length === 0 ? <div className="panel empty">لا توجد حجوزات</div> : (
-        <div className="panel tbl-wrap"><ResponsiveTable>
-          <thead><tr><th>الاسم</th><th>الجوال</th><th>الموعد</th><th>الأشخاص</th><th>ملاحظات</th><th>الحالة</th><th></th></tr></thead>
-          <tbody>{db.reservations.map((r) => (
-            <tr key={r.id}>
-              <td>{r.name}</td><td>{r.phone}</td><td>{r.date} · {r.time}</td><td>{r.guests}</td>
-              <td style={{ fontSize: 13 }}>{r.notes || '—'}</td>
-              <td><select value={r.status} onChange={(e) => api.reservations.save({ ...r, status: e.target.value })}>{RES_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
-              <td><button className="btn btn-danger btn-sm" onClick={() => api.reservations.remove(r.id)}>حذف</button></td>
-            </tr>))}</tbody>
-        </ResponsiveTable></div>
-      )}
-    </>
-  )
+
+function generateSecurePin() {
+  return Math.floor(100000 + Math.random() * 900000).toString()
 }
 
 /* ---------------- Customers ---------------- */
@@ -1343,8 +1333,7 @@ function Customers() {
   const openResetModal = (c) => {
     setResetCust(c)
     // توليد رمز مؤقت فريد من 6 أرقام يصعب تخمينه
-    const securePin = Math.floor(100000 + Math.random() * 900000).toString()
-    setNewPass(securePin)
+    setNewPass(generateSecurePin())
     setShowPass(true)
   }
 
@@ -1631,25 +1620,26 @@ function DeliveryZonesManager() {
   })
 
   // مزامنة الحقول المحلية فور وصول إعدادات الفرع من السيرفر
+  const branchLat = db.deliverySettings?.branchCoords?.lat
+  const branchLng = db.deliverySettings?.branchCoords?.lng
+  const branchName = db.deliverySettings?.branchCoords?.name
+  const defaultFee = db.deliverySettings?.defaultDeliveryFee
+  const allowOutside = db.deliverySettings?.allowOutsideDelivery
+  const outsideFee = db.deliverySettings?.outsideDeliveryFee
+
   useEffect(() => {
-    if (settings && (settings.branchCoords?.lat != null || settings.defaultDeliveryFee != null)) {
+    if (branchLat != null || defaultFee != null) {
+      // eslint-disable-next-line react/set-state-in-effect
       setLocalSettings({
-        defaultDeliveryFee: settings.defaultDeliveryFee ?? 10,
-        allowOutsideDelivery: settings.allowOutsideDelivery ?? false,
-        outsideDeliveryFee: settings.outsideDeliveryFee ?? 25,
-        branchLat: settings.branchCoords?.lat ?? DEFAULT_BRANCH_COORDS.lat,
-        branchLng: settings.branchCoords?.lng ?? DEFAULT_BRANCH_COORDS.lng,
-        branchName: settings.branchCoords?.name ?? DEFAULT_BRANCH_COORDS.name,
+        defaultDeliveryFee: defaultFee ?? 10,
+        allowOutsideDelivery: allowOutside ?? false,
+        outsideDeliveryFee: outsideFee ?? 25,
+        branchLat: branchLat ?? DEFAULT_BRANCH_COORDS.lat,
+        branchLng: branchLng ?? DEFAULT_BRANCH_COORDS.lng,
+        branchName: branchName ?? DEFAULT_BRANCH_COORDS.name,
       })
     }
-  }, [
-    settings.branchCoords?.lat,
-    settings.branchCoords?.lng,
-    settings.branchCoords?.name,
-    settings.defaultDeliveryFee,
-    settings.allowOutsideDelivery,
-    settings.outsideDeliveryFee,
-  ])
+  }, [branchLat, branchLng, branchName, defaultFee, allowOutside, outsideFee])
 
   const [mapLinkInput, setMapLinkInput] = useState('')
 
@@ -1669,7 +1659,7 @@ function DeliveryZonesManager() {
   const handleParseMapLinkOrCoords = (str) => {
     if (!str || !str.trim()) return
     const trimmed = str.trim()
-    const match = trimmed.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/) || trimmed.match(/[@\?&]q?=?(-?\d+\.\d+),(-?\d+\.\d+)/)
+    const match = trimmed.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/) || trimmed.match(/[@?&]q?=?(-?\d+\.\d+),(-?\d+\.\d+)/)
     if (match) {
       const lat = Number(match[1])
       const lng = Number(match[2])
@@ -1923,7 +1913,6 @@ const NAV = [
   ['inventory', 'المخزون والمكونات', I.box],
   ['orders', 'الطلبات', I.list],
   ['delivery-zones', 'نطاقات وخريطة التوصيل', I.map],
-  ['reservations', 'الحجوزات', I.cal],
   ['customers', 'العملاء', I.users],
   ['coupons', 'الكوبونات', I.tag],
   ['offers', 'العروض', I.gift],
@@ -2118,7 +2107,7 @@ export default function Admin() {
                 <strong>وصل طلب جديد</strong>
                 <span className="banner-order-no">#{newOrderAlert.no}</span>
                 <span className="banner-order-type">
-                  {{ pickup: 'استلام', dinein: 'محلي', delivery: 'توصيل' }[newOrderAlert.type]}
+                  {{ pickup: 'استلام من الفرع', delivery: 'توصيل' }[newOrderAlert.type] || 'استلام'}
                 </span>
               </div>
               <div className="banner-details">
@@ -2196,7 +2185,6 @@ export default function Admin() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="orders" element={<Orders />} />
           <Route path="delivery-zones" element={<DeliveryZonesManager />} />
-          <Route path="reservations" element={<Reservations />} />
           <Route path="customers" element={<Customers />} />
           <Route path="coupons" element={<Coupons />} />
           <Route path="offers" element={<Offers />} />
