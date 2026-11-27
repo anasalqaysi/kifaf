@@ -5,7 +5,7 @@ import { useOverlay } from './useOverlay.js'
 import {
   DEFAULT_BRANCH_COORDS,
   evaluateDeliveryForLocation,
-} from './deliveryZones.js'
+} from '../utils/deliveryZones.js'
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return ''

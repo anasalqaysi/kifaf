@@ -8,7 +8,7 @@ import {
   buildCustomerPaymentWhatsAppUrl,
   validateCardInput,
   authorizeGatewayPayment,
-} from './paymentMethods.js'
+} from '../utils/paymentMethods.js'
 
 const sampleOrder = {
   id: 'ord_123',

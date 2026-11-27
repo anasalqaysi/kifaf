@@ -22,7 +22,7 @@ test('customer orders separate active tracking from archived orders', { timeout:
       },
       load(id) {
         if (id === '\0offline-database') return 'export const supabase = null; export const isSupabaseConfigured = false;'
-        if (id === '\0tracking-test') return ['store.jsx', 'Pages.jsx'].map((file, i) =>
+        if (id === '\0tracking-test') return ['../store.jsx', '../Pages.jsx'].map((file, i) =>
           `export { ${i ? 'OrderTracking, Account' : 'StoreProvider'} } from ${JSON.stringify(fileURLToPath(new URL(file, import.meta.url)))};`).join('\n')
       },
     }],

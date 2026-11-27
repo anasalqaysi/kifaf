@@ -5,7 +5,7 @@ import {
   getMaxServings,
   deductRecipeFromIngredients,
   deductOrderIngredients,
-} from './inventory.js'
+} from '../utils/inventory.js'
 
 const sampleIngredients = [
   { id: 'sugar', name: 'سكر', unit: 'جرام', stock: 100 },

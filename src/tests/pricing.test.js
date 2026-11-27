@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateOrderTotal } from './pricing.js'
+import { calculateOrderTotal } from '../utils/pricing.js'
 
 test('pickup has no delivery fee', () => {
   assert.deepEqual(calculateOrderTotal({ subtotal: 22, type: 'pickup' }), { pointsUsed: 0, pointsDiscount: 0, deliveryFee: 0, total: 22 })

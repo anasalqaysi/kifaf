@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getOrderChime, setOrderChime, playOrderChime, playCustomerChime } from './audio.js'
+import { getOrderChime, setOrderChime, playOrderChime, playCustomerChime } from '../utils/audio.js'
 
 function stubGlobal(t, key, value) {
   const original = Object.getOwnPropertyDescriptor(globalThis, key)

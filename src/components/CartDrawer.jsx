@@ -1,0 +1,354 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useStore, money } from '../store.jsx'
+import { I } from './icons.jsx'
+import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
+import { DeliveryMap } from './DeliveryMap.jsx'
+import { useOverlay } from './useOverlay.js'
+import PaymentModal from './Checkout.jsx'
+import DirectCheckoutModal from './DirectCheckout.jsx'
+import { CheckoutAuthModal } from './CheckoutAuthModal.jsx'
+
+export function CartDrawer() {
+  const s = useStore()
+  const nav = useNavigate()
+  const { db, user, cartLines, cartSubtotal, setQty, setCartOpen, refreshDeliveryConfig } = s
+  const drawerRef = useOverlay(() => setCartOpen(false))
+  const name = user?.name || ''
+  const phone = user?.phone || ''
+  const [type, setType] = useState('pickup')
+  const [note, setNote] = useState('')
+  const [code, setCode] = useState('')
+  const [cp, setCp] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [usePts, setUsePts] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const checkoutMode = db?.paymentSettings?.checkoutMode || 'direct'
+  const ActiveCheckoutModal = checkoutMode === 'gateway' ? PaymentModal : DirectCheckoutModal
+
+  // جلب أحدث نطاقات وإعدادات التوصيل وموقع الفرع مباشرة من السيرفر
+  useEffect(() => {
+    if (typeof refreshDeliveryConfig === 'function') {
+      refreshDeliveryConfig()
+    }
+  }, [type]) // eslint-disable-line
+
+  // بيانات الموقع ونطاق التوصيل الجغرافي
+  const [address, setAddress] = useState('')
+  const [deliveryLocation, setDeliveryLocation] = useState(null)
+  const [deliveryZone, setDeliveryZone] = useState(null)
+  const [customDeliveryFee, setCustomDeliveryFee] = useState(null)
+  const [isDeliveryCovered, setIsDeliveryCovered] = useState(true)
+
+  const handleLocationChange = (info) => {
+    if (!info) return
+    setDeliveryLocation({ lat: Number(info.lat), lng: Number(info.lng) })
+    setDeliveryZone(info.zone || null)
+    if (typeof info.fee === 'number' && !isNaN(info.fee)) {
+      setCustomDeliveryFee(info.fee)
+    } else {
+      setCustomDeliveryFee(null)
+    }
+    setIsDeliveryCovered(Boolean(info.isCovered))
+  }
+
+  const hasPickedLocation = Boolean(deliveryLocation?.lat && deliveryLocation?.lng)
+  const validatedCp = cp?.coupon?.code ? s.applyCoupon(cp.coupon.code, cartSubtotal) : null
+  const activeCoupon = validatedCp && !validatedCp.error ? validatedCp.coupon : null
+  const couponDiscount = validatedCp && !validatedCp.error ? validatedCp.discount : 0
+  const userPoints = Number(user?.points) || 0
+  const redeemPoints = Math.max(1, Number(db?.settings?.redeemPoints) || 100)
+  const redeemValue = Math.max(1, Number(db?.settings?.redeemValue) || 10)
+  const blocks = user ? Math.floor(userPoints / redeemPoints) : 0
+
+  // رسوم التوصيل الفعلية: لا تضاف للإجمالي ولا تظهر إلا بعد اختيار العميل لموقعه
+  const effectiveDeliveryFee = type === 'delivery'
+    ? (hasPickedLocation && typeof customDeliveryFee === 'number' ? customDeliveryFee : 0)
+    : 0
+
+  const { pointsDiscount: ptsDisc, total } = calculateOrderTotal({
+    subtotal: cartSubtotal,
+    type,
+    deliveryFee: effectiveDeliveryFee,
+    couponDiscount,
+    points: userPoints,
+    usePoints: usePts,
+    redeemPoints,
+    redeemValue,
+  })
+
+  const checkCoupon = () => {
+    const r = s.applyCoupon(code, cartSubtotal)
+    if (r.error) { setCp(null); setMsg(r.error) } else { setCp(r); setMsg('') }
+  }
+
+  // عند الضغط على الانتقال للدفع: التحقق من تحديد الموقع وتغطية التوصيل وتسجيل الدخول
+  const handleProceed = () => {
+    if (cartLines.length === 0) return
+    if (type === 'delivery') {
+      if (!hasPickedLocation) {
+        s.notify('يرجى تحديد موقع التوصيل على الخريطة أولاً')
+        return
+      }
+      if (!isDeliveryCovered) {
+        s.notify('نعتذر، موقعك المحدد خارج نطاقات التوصيل المدعومة حالياً')
+        return
+      }
+    }
+    if (!user) {
+      setShowAuthModal(true)
+    } else {
+      setShowPaymentModal(true)
+    }
+  }
+
+  // تأكيد الطلب؛ تنفيذ الدفع الإلكتروني يُضاف عند ربط مزود الدفع.
+  const handleCompleteOrder = async ({ paymentMethod, confirmedPhone }) => {
+    const currentName = user?.name || name || 'عميل كفاف'
+    const finalPhone = confirmedPhone || user?.phone || phone
+    const o = await s.placeOrder({
+      name: currentName,
+      phone: finalPhone,
+      type,
+      note,
+      coupon: activeCoupon,
+      couponDiscount,
+      usePoints: usePts,
+      paymentMethod,
+      deliveryFee: effectiveDeliveryFee,
+      deliveryLocation,
+      deliveryZone,
+      address,
+    })
+
+    try {
+      localStorage.setItem('kifaf.last_active_order_id', o.id)
+      sessionStorage.setItem('last_active_order_id', o.id)
+      const existing = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+      if (!existing.includes(o.id)) {
+        existing.unshift(o.id)
+        localStorage.setItem('kifaf.customer_order_ids', JSON.stringify(existing.slice(0, 30)))
+      }
+    } catch {}
+
+    setShowPaymentModal(false)
+    setCartOpen(false)
+    s.notify(o.hasSyncWarning
+      ? `تم حفظ طلبك #${o.no}. بعض تحديثات المخزون والنقاط لم تكتمل، يرجى التواصل مع المقهى`
+      : `تم استلام وتأكيد طلبك #${o.no} بنجاح!`)
+    nav(`/order/${o.id}`)
+  }
+
+  return (
+    <>
+      <div className="overlay" onClick={() => setCartOpen(false)} />
+      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label="سلة الطلب">
+        <header>
+          <h3>سلة الطلب</h3>
+          <button onClick={() => setCartOpen(false)} aria-label="إغلاق">{I.x}</button>
+        </header>
+
+        {cartLines.length === 0 ? (
+          <div className="body">
+            <div className="empty">سلتك فارغة<br />ابدأ بإضافة مشروبك المفضل</div>
+          </div>
+        ) : (
+          <div style={{ display: 'contents' }}>
+            <div className="body">
+              {cartLines.map((l) => (
+                <div className="line" key={l.id}>
+                  <img src={l.p.img} alt="" />
+                  <div className="nm">
+                    {l.p.name}
+                    <div style={{ color: 'var(--gold-2)', fontSize: 13 }}>{money(l.p.price * l.qty)}</div>
+                  </div>
+                  <div className="qty">
+                    <button type="button" aria-label={`تقليل كمية ${l.p.name}`} onClick={() => setQty(l.id, l.qty - 1)}>−</button>
+                    <span style={{ minWidth: 18, textAlign: 'center' }}>{l.qty}</span>
+                    <button type="button" aria-label={`زيادة كمية ${l.p.name}`} onClick={() => l.qty < l.p.stock && setQty(l.id, l.qty + 1)}>+</button>
+                  </div>
+                </div>
+              ))}
+
+              <div className="seg">
+                {[['pickup', 'استلام من الفرع'], ['delivery', 'توصيل للموقع']].map(([k, v]) => (
+                  <button
+                    type="button"
+                    key={k}
+                    className={type === k ? 'on' : ''}
+                    onClick={() => setType(k)}
+                    aria-pressed={type === k}
+                  >
+                    {v}
+                    {k === 'delivery' && (
+                      <span className="delivery-option-fee">
+                        {hasPickedLocation && typeof customDeliveryFee === 'number'
+                          ? `+ ${formatAmount(customDeliveryFee)} ريال`
+                          : 'يُحدد بالخريطة'}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {type === 'pickup' && (
+                <div className="cart-pickup-box" style={{ margin: '8px 0', padding: '12px 14px', borderRadius: 12, background: 'rgba(214,167,106,0.08)', border: '1px solid var(--gold-line)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gold-2)' }}>
+                      {I.pin}
+                      <span>موقع استلام طلبك من الفرع</span>
+                    </div>
+                    <a
+                      href={`https://maps.google.com/?q=${db.deliverySettings?.branchCoords?.lat || 16.9555},${db.deliverySettings?.branchCoords?.lng || 42.5445}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-ghost btn-xs"
+                      style={{ padding: '2px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                    >
+                      فتح بالخريطة ↗
+                    </a>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--cream)', fontWeight: 600 }}>
+                    {db.deliverySettings?.branchCoords?.name || 'كفاف — فرع جازان'}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                    تفضل بزيارة الفرع لاستلام طلبك طازجاً فور اكتمال التحضير.
+                  </div>
+                </div>
+              )}
+
+              {type === 'delivery' && (
+                <div className="cart-delivery-box" style={{ margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--cream)' }}>
+                    <span>موقع وعنوان التوصيل:</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="العنوان التفصيلي (الحي، الشارع، رقم الشقة أو الفيلا...)"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+
+                  <DeliveryMap
+                    mode="picker"
+                    zones={db.deliveryZones}
+                    branchCoords={db.deliverySettings?.branchCoords}
+                    deliverySettings={db.deliverySettings}
+                    initialLocation={deliveryLocation}
+                    onLocationChange={handleLocationChange}
+                    height={210}
+                  />
+                </div>
+              )}
+
+              <textarea
+                rows="2"
+                aria-label="ملاحظات الطلب"
+                placeholder="ملاحظات للباريستا (سكر خفيف، حليب شوفان، ثلج إضافي...)"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+
+              <div className="coupon-entry" style={{ display: 'flex', gap: 8 }}>
+                <input aria-label="كوبون خصم" placeholder="كوبون خصم" value={code} onChange={(e) => setCode(e.target.value)} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={checkCoupon}>تطبيق</button>
+              </div>
+
+              {msg && <div className="err">{msg}</div>}
+              {cp && <div className="ok">تم تطبيق الكوبون: -{money(cp.discount)}</div>}
+
+              {blocks > 0 && (
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'var(--gold-2)', cursor: 'pointer', padding: '6px 0' }}>
+                  <input type="checkbox" style={{ width: 18 }} checked={usePts} onChange={(e) => setUsePts(e.target.checked)} />
+                  استبدال النقاط ({userPoints} نقطة متاحة)
+                </label>
+              )}
+
+              {!user && (
+                <button type="button" className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
+                  {I.user}
+                  <span className="guest-login-copy">
+                    <strong>سجّل لتكسب 20 نقطة وتتبع طلبك مباشرة</strong>
+                    <span>انقر هنا لتسجيل الدخول السريع</span>
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <footer>
+              <div className="sum"><span>المجموع</span><span>{money(cartSubtotal)}</span></div>
+              {couponDiscount > 0 && <div className="sum"><span>الكوبون</span><span>-{money(couponDiscount)}</span></div>}
+              {ptsDisc > 0 && <div className="sum"><span>النقاط</span><span>-{money(ptsDisc)}</span></div>}
+              {type === 'delivery' && (
+                <div className="sum">
+                  <span>رسوم التوصيل</span>
+                  <span>
+                    {!hasPickedLocation ? (
+                      <span style={{ color: 'var(--amber)', fontSize: 13, fontWeight: 600 }}>يُحدد بعد اختيار موقعك</span>
+                    ) : isDeliveryCovered ? (
+                      money(effectiveDeliveryFee)
+                    ) : (
+                      <span style={{ color: '#ef4444', fontSize: 13, fontWeight: 600 }}>الموقع غير مدعوم للتوصيل</span>
+                    )}
+                  </span>
+                </div>
+              )}
+              <div className="sum total"><span>الإجمالي النهائي</span><span>{money(total)}</span></div>
+
+              <button
+                className={`btn btn-gold btn-checkout ${type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered) ? 'btn-disabled' : ''}`}
+                type="button"
+                onClick={handleProceed}
+                disabled={type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered)}
+                style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
+              >
+                {type === 'delivery' && !hasPickedLocation ? (
+                  'حدد موقع التوصيل على الخريطة أولاً'
+                ) : type === 'delivery' && !isDeliveryCovered ? (
+                  'الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
+                ) : (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+                    {checkoutMode === 'gateway' ? I.card : I.bag}
+                    <span>{checkoutMode === 'gateway' ? 'الانتقال للدفع • ' : 'متابعة إتمام الطلب • '}</span>
+                    {money(total)}
+                  </span>
+                )}
+              </button>
+            </footer>
+          </div>
+        )}
+      </aside>
+
+      {/* نافذة تسجيل الدخول الذكية */}
+      {showAuthModal && (
+        <CheckoutAuthModal
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={() => {
+            setShowAuthModal(false)
+            setShowPaymentModal(true)
+          }}
+        />
+      )}
+
+      {/* نافذة إتمام الطلب (تتبدل بين واجهة التنسيق المباشر وواجهة بوابة الدفع المحفوظة حسب إعدادات الإدارة) */}
+      {showPaymentModal && (
+        <ActiveCheckoutModal
+          total={total}
+          subtotal={cartSubtotal}
+          couponDiscount={couponDiscount}
+          pointsDiscount={ptsDisc}
+          deliveryFee={effectiveDeliveryFee}
+          items={cartLines}
+          address={address}
+          branchName={db.deliverySettings?.branchCoords?.name || db.settings?.branchCoords?.name || 'فرع كفاف'}
+          customerName={user?.name || name}
+          customerPhone={user?.phone || phone}
+          type={type}
+          onClose={() => setShowPaymentModal(false)}
+          onConfirm={handleCompleteOrder}
+        />
+      )}
+    </>
+  )
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hashPassword, verifyPassword, generateSecurePin, generateSecureId } from './cryptoUtils.js'
+import { hashPassword, verifyPassword, generateSecurePin, generateSecureId } from '../utils/cryptoUtils.js'
 
 test('hashPassword produces a sha256-prefixed deterministic hash', async () => {
   const hash1 = await hashPassword('kifafPass123')

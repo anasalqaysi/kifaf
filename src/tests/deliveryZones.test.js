@@ -6,7 +6,7 @@ import {
   findMatchingZone,
   evaluateDeliveryForLocation,
   DEFAULT_DELIVERY_ZONES,
-} from './deliveryZones.js'
+} from '../utils/deliveryZones.js'
 
 test('isPointInPolygon detects points inside and outside a box', () => {
   const box = [

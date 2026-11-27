@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { money } from './store.jsx'
-import { formatSaudiPhone, isValidSaudiPhone } from './phoneUtils.js'
+import { money } from '../store.jsx'
+import { formatSaudiPhone, isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
-import './checkout.css'
-import './directCheckout.css'
+import '../styles/checkout.css'
+import '../styles/directCheckout.css'
 
 export default function DirectCheckout({
   total,
