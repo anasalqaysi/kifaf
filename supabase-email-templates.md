@@ -14,9 +14,7 @@
 ```html
 <div dir="rtl" style="background-color:#f4ebdd;color:#2b0f12;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;padding:36px 18px;text-align:center;">
   <div style="max-width:480px;margin:0 auto;background-color:#faf4ea;border:1px solid #d9c5b4;border-radius:18px;padding:34px 26px;">
-    <img src="{{ .SiteURL }}/icon-192.png" alt="كفاف | KIFAF" width="68" height="68" style="display:block;margin:0 auto 14px;border-radius:16px;border:1px solid #d9c5b4;" />
-    <div style="color:#6e1f27;font-size:13px;letter-spacing:1px;font-weight:600;margin-bottom:4px;">مقهى سحابي مختص</div>
-    <h1 style="margin:0 0 14px;font-size:26px;color:#2b0f12;font-weight:700;">كفاف | KIFAF</h1>
+    <img src="{{ .SiteURL }}/icon-192.png" alt="كفاف | KIFAF" width="68" height="68" style="display:block;margin:0 auto 18px;border-radius:16px;border:1px solid #d9c5b4;" />
     <div style="width:44px;height:2px;background-color:#6e1f27;margin:0 auto 20px;"></div>
     <p style="font-size:15px;line-height:1.75;color:#7d6558;margin:0 0 24px;">
       أهلاً بك في كفاف! لتوثيق بريدك الإلكتروني وتفعيل حسابك واستلام <strong style="color:#6e1f27;">20 نقطة ترحيبية</strong>، أدخل رمز التحقق التالي في الموقع:
@@ -42,8 +40,7 @@
 <div dir="rtl" style="background-color:#f4ebdd;color:#2b0f12;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;padding:36px 18px;text-align:center;">
   <div style="max-width:480px;margin:0 auto;background-color:#faf4ea;border:1px solid #d9c5b4;border-radius:18px;padding:34px 26px;">
     <img src="{{ .SiteURL }}/icon-192.png" alt="كفاف | KIFAF" width="68" height="68" style="display:block;margin:0 auto 14px;border-radius:16px;border:1px solid #d9c5b4;" />
-    <div style="color:#6e1f27;font-size:13px;letter-spacing:1px;font-weight:600;margin-bottom:4px;">استعادة الوصول لحسابك</div>
-    <h1 style="margin:0 0 14px;font-size:26px;color:#2b0f12;font-weight:700;">كفاف | KIFAF</h1>
+    <div style="color:#6e1f27;font-size:14px;letter-spacing:0.5px;font-weight:700;margin-bottom:14px;">استعادة الوصول لحسابك</div>
     <div style="width:44px;height:2px;background-color:#6e1f27;margin:0 auto 20px;"></div>
     <p style="font-size:15px;line-height:1.75;color:#7d6558;margin:0 0 22px;">
       تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك في مقهى كفاف. يمكنك إدخال رمز التحقق التالي مباشرة في الموقع:
