@@ -6,12 +6,6 @@ import { useOverlay } from './useOverlay.js'
 import './checkout.css'
 import './directCheckout.css'
 
-const COORDINATION_PREFS = [
-  ['whatsapp_pay', 'تحويل بنكي أو رابط دفع'],
-  ['whatsapp_bank', 'أفضّل الحساب البنكي'],
-  ['whatsapp_link', 'أفضّل رابط دفع مباشر'],
-]
-
 export default function DirectCheckout({
   total,
   subtotal,
@@ -28,7 +22,6 @@ export default function DirectCheckout({
   onClose,
 }) {
   const [group, setGroup] = useState('whatsapp') // 'whatsapp' | 'cash'
-  const [coordinationMethod, setCoordinationMethod] = useState('whatsapp_pay')
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
   const [editingPhone, setEditingPhone] = useState(false)
@@ -68,7 +61,7 @@ export default function DirectCheckout({
     const confirmedPhone = savePhone()
     if (!confirmedPhone) return
 
-    const finalMethod = group === 'cash' ? 'cash' : coordinationMethod
+    const finalMethod = group === 'cash' ? 'cash' : 'whatsapp_pay'
     submitting.current = true
     setProcessing(true)
     try {
@@ -283,24 +276,6 @@ export default function DirectCheckout({
 
               {group === 'whatsapp' && (
                 <div className="direct-coordination-panel">
-                  <div className="direct-pref-group">
-                    <span className="direct-pref-label">الوسيلة المفضلة لك (اختياري):</span>
-                    <div className="direct-pref-pills" role="group" aria-label="تفضيل وسيلة الدفع عبر واتساب">
-                      {COORDINATION_PREFS.map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          disabled={processing}
-                          className={`direct-pref-pill ${coordinationMethod === key ? 'active' : ''}`}
-                          aria-pressed={coordinationMethod === key}
-                          onClick={() => setCoordinationMethod(key)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   <ol className="direct-steps-list">
                     <li>
                       <span className="direct-step-num" aria-hidden="true">1</span>
