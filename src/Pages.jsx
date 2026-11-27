@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore, money, ADMIN_PHONES } from './store.jsx'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './phoneUtils.js'
@@ -622,10 +622,39 @@ export function Account() {
   const [mode, setMode] = useState('login') // 'login' | 'signup' | 'verify-signup' | 'forgot' | 'verify-forgot'
   const [f, setF] = useState({ name: '', phone: '', email: '', pass: '' })
   const [otpCode, setOtpCode] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [resetData, setResetData] = useState({ newPass: '', confirmPass: '' })
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
   const [archiveLimit, setArchiveLimit] = useState(8)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || loading) return
+    setErr('')
+    setLoading(true)
+    if (mode === 'verify-signup') {
+      const clean = formatSaudiPhone(f.phone)
+      const res = await startSignupWithEmailOtp({
+        name: f.name.trim(),
+        phone: clean,
+        email: f.email.trim(),
+        pass: f.pass,
+      })
+      if (res?.error) setErr(res.error)
+      else setResendCooldown(60)
+    } else if (mode === 'verify-forgot') {
+      const res = await requestEmailPasswordReset({ emailOrPhone: f.email })
+      if (res?.error) setErr(res.error)
+      else setResendCooldown(60)
+    }
+    setLoading(false)
+  }
 
   // حالة تحديث كلمة المرور من إعدادات الحساب
   const [showPassModal, setShowPassModal] = useState(false)
@@ -756,6 +785,7 @@ export function Account() {
         setErr(res.error)
       } else {
         setOtpCode('')
+        setResendCooldown(60)
         setMode('verify-signup')
       }
       return
@@ -779,6 +809,7 @@ export function Account() {
       } else {
         setF((prev) => ({ ...prev, email: res.email }))
         setOtpCode('')
+        setResendCooldown(60)
         setMode('verify-forgot')
       }
       return
@@ -1053,13 +1084,25 @@ export function Account() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                style={{ color: 'var(--gold-2)', fontSize: 14 }}
-                onClick={() => { setMode(mode === 'verify-signup' ? 'signup' : 'login'); setErr('') }}
-              >
-                {mode === 'verify-signup' ? 'تعديل بيانات التسجيل أو البريد' : 'العودة لتسجيل الدخول'}
-              </button>
+              <>
+                {(mode === 'verify-signup' || mode === 'verify-forgot') && (
+                  <button
+                    type="button"
+                    disabled={loading || resendCooldown > 0}
+                    style={{ color: resendCooldown > 0 ? 'var(--muted)' : 'var(--gold-2)', fontSize: 13.5, fontWeight: 600 }}
+                    onClick={handleResendOtp}
+                  >
+                    {resendCooldown > 0 ? `إعادة إرسال الرمز بعد ${resendCooldown} ثانية` : 'لم يصلك الرمز؟ إعادة إرسال رمز جديد'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  style={{ color: 'var(--gold-2)', fontSize: 14 }}
+                  onClick={() => { setMode(mode === 'verify-signup' ? 'signup' : 'login'); setErr('') }}
+                >
+                  {mode === 'verify-signup' ? 'تعديل بيانات التسجيل أو البريد' : 'العودة لتسجيل الدخول'}
+                </button>
+              </>
             )}
           </div>
         </form>

@@ -749,8 +749,23 @@ export function StoreProvider({ children }) {
       return {}
     }
   })())
-  const pendingSignupRef = useRef(null)
+  const pendingSignupRef = useRef((() => {
+    try {
+      const saved = sessionStorage.getItem('kifaf.pending_signup')
+      return saved ? JSON.parse(saved) : null
+    } catch {
+      return null
+    }
+  })())
   const localRecoveryCodesRef = useRef({})
+
+  const setPendingSignup = (data) => {
+    pendingSignupRef.current = data
+    try {
+      if (data) sessionStorage.setItem('kifaf.pending_signup', JSON.stringify(data))
+      else sessionStorage.removeItem('kifaf.pending_signup')
+    } catch {}
+  }
 
   const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim())
 
@@ -860,14 +875,14 @@ export function StoreProvider({ children }) {
     if (!pass || String(pass).length < 4) return { error: 'كلمة المرور يجب ألا تقل عن 4 خانات' }
 
     const localOtp = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000))
-    pendingSignupRef.current = {
+    setPendingSignup({
       name: name.trim(),
       phone: cleanPhone,
       email: cleanEmail,
       pass: String(pass),
       localOtp,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-    }
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    })
 
     if (isSupabaseConfigured && supabase?.auth) {
       const { error } = await supabase.auth.signInWithOtp({
@@ -899,7 +914,7 @@ export function StoreProvider({ children }) {
       return 'انتهت جلسة التسجيل، يرجى إعادة طلب رمز التحقق'
     }
     if (Date.now() > pending.expiresAt) {
-      pendingSignupRef.current = null
+      setPendingSignup(null)
       return 'انتهت صلاحية رمز التحقق، يرجى طلب رمز جديد'
     }
     if (!cleanCode || cleanCode.length < 6) {
@@ -943,7 +958,7 @@ export function StoreProvider({ children }) {
       needsPasswordChange: false,
     }
 
-    pendingSignupRef.current = null
+    setPendingSignup(null)
     patch((d) => ({ customers: [...d.customers, c] }))
     establishSession(c)
     notify('تم توثيق بريدك الإلكتروني بنجاح! حصلت على 20 نقطة ترحيبية')

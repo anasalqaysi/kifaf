@@ -35,10 +35,34 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [otpCode, setOtpCode] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [resetNewPass, setResetNewPass] = useState('')
   const [resetConfirmPass, setResetConfirmPass] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || loading) return
+    setErr('')
+    setLoading(true)
+    if (mode === 'verify-signup') {
+      const cleanPhone = formatSaudiPhone(phone)
+      const res = await startSignupWithEmailOtp({ name, phone: cleanPhone, email, pass })
+      if (res?.error) setErr(res.error)
+      else setResendCooldown(60)
+    } else if (mode === 'verify-forgot') {
+      const res = await requestEmailPasswordReset({ emailOrPhone: email })
+      if (res?.error) setErr(res.error)
+      else setResendCooldown(60)
+    }
+    setLoading(false)
+  }
 
   const handleGoogleLogin = async () => {
     setErr('')
@@ -77,6 +101,7 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
         setErr(res.error)
       } else {
         setOtpCode('')
+        setResendCooldown(60)
         setMode('verify-signup')
       }
       return
@@ -131,6 +156,7 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
       } else {
         setEmail(res.email)
         setOtpCode('')
+        setResendCooldown(60)
         setMode('verify-forgot')
       }
       return
@@ -410,6 +436,17 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
                         ? 'إرسال رمز استعادة كلمة المرور'
                         : 'حفظ كلمة المرور الجديدة والدخول'}
             </button>
+            {(mode === 'verify-signup' || mode === 'verify-forgot') && (
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={loading || resendCooldown > 0}
+                onClick={handleResendOtp}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {resendCooldown > 0 ? `إعادة إرسال الرمز بعد ${resendCooldown} ثانية` : 'إعادة إرسال رمز جديد'}
+              </button>
+            )}
             {(mode === 'verify-signup' || mode === 'forgot' || mode === 'verify-forgot') ? (
               <button
                 className="btn btn-ghost"
