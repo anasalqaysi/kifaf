@@ -903,7 +903,7 @@ export function StoreProvider({ children }) {
       return 'انتهت صلاحية رمز التحقق، يرجى طلب رمز جديد'
     }
     if (!cleanCode || cleanCode.length < 6) {
-      return 'يرجى إدخال رمز التحقق المكون من 6 أرقام'
+      return 'يرجى إدخال رمز التحقق المرسل إلى بريدك الإلكتروني'
     }
 
     let verifiedUserId = null
@@ -1140,7 +1140,7 @@ export function StoreProvider({ children }) {
     if (isSupabaseConfigured && supabase?.auth) {
       if (!viaRecoveryLink) {
         if (!cleanCode || cleanCode.length < 6) {
-          return 'يرجى إدخال رمز التحقق المكون من 6 أرقام المرسل لبريدك'
+          return 'يرجى إدخال رمز التحقق المرسل لبريدك الإلكتروني'
         }
         let verifyRes = await supabase.auth.verifyOtp({
           email: cleanEmail,

@@ -281,19 +281,19 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
             <>
               <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
                 <p style={{ margin: '0 0 6px', fontSize: 13.5, color: 'var(--cream)' }}>
-                  أرسلنا رمز تحقق مكوناً من 6 أرقام إلى بريدك:
+                  أرسلنا رمز التحقق إلى بريدك الإلكتروني:
                 </p>
                 <strong dir="ltr" style={{ color: 'var(--gold-2)', fontSize: 14 }}>{email}</strong>
               </div>
               <div>
-                <label htmlFor="checkout-signup-otp">رمز التحقق (6 أرقام)</label>
+                <label htmlFor="checkout-signup-otp">رمز التحقق المرسل لبريدك</label>
                 <input
                   id="checkout-signup-otp"
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  maxLength={6}
-                  placeholder="123456"
+                  maxLength={10}
+                  placeholder="أدخل الرمز"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
                   style={{ textAlign: 'center', letterSpacing: 6, fontSize: 20, fontWeight: 700 }}
@@ -363,8 +363,8 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  maxLength={6}
-                  placeholder="123456"
+                  maxLength={10}
+                  placeholder="أدخل الرمز"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
                   style={{ textAlign: 'center', letterSpacing: 6, fontSize: 18, fontWeight: 700 }}

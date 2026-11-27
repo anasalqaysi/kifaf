@@ -554,8 +554,8 @@ export function ResetPasswordPage() {
             type="text"
             inputMode="numeric"
             dir="ltr"
-            maxLength={6}
-            placeholder="123456"
+            maxLength={10}
+            placeholder="أدخل الرمز"
             value={code}
             onChange={(e) => setCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
             style={{ textAlign: 'center', letterSpacing: 6, fontWeight: 700 }}
@@ -896,19 +896,19 @@ export function Account() {
               <div style={{ background: 'var(--bg-2)', padding: 16, borderRadius: 14, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
                 <h3 style={{ fontSize: 16, marginBottom: 6 }}>أدخل رمز تفعيل الحساب</h3>
                 <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
-                  أرسلنا رمز تحقق مكوناً من 6 أرقام إلى بريدك الإلكتروني <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{f.email}</strong> لضمان صحة البريد وتفعيل حسابك.
+                  أرسلنا رمز التحقق إلى بريدك الإلكتروني <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{f.email}</strong> لضمان صحة البريد وتفعيل حسابك.
                 </p>
               </div>
               <div>
-                <label htmlFor="signup-otp">رمز التحقق (6 أرقام)</label>
+                <label htmlFor="signup-otp">رمز التحقق المرسل لبريدك</label>
                 <input
                   id="signup-otp"
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  maxLength={6}
+                  maxLength={10}
                   required
-                  placeholder="123456"
+                  placeholder="أدخل الرمز"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
                   style={{ textAlign: 'center', letterSpacing: 6, fontSize: 20, fontWeight: 700 }}
@@ -978,15 +978,15 @@ export function Account() {
                 </p>
               </div>
               <div>
-                <label htmlFor="forgot-otp">رمز الاستعادة (6 أرقام)</label>
+                <label htmlFor="forgot-otp">رمز الاستعادة المرسل لبريدك</label>
                 <input
                   id="forgot-otp"
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  maxLength={6}
+                  maxLength={10}
                   required
-                  placeholder="123456"
+                  placeholder="أدخل الرمز"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
                   style={{ textAlign: 'center', letterSpacing: 6, fontSize: 18, fontWeight: 700 }}
