@@ -32,3 +32,7 @@ test('insufficient points and unchecked redemption do not discount the order', (
   assert.equal(calculateOrderTotal({ subtotal: 22, type: 'delivery', points: 20, usePoints: true }).total, 32)
   assert.equal(calculateOrderTotal({ subtotal: 22, type: 'delivery', points: 100, usePoints: false }).total, 32)
 })
+
+test('negative customFee or couponDiscount are clamped to non-negative values', () => {
+  assert.equal(calculateOrderTotal({ subtotal: 22, type: 'delivery', deliveryFee: -50, couponDiscount: -10 }).total, 22)
+})

@@ -12,6 +12,7 @@ import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
 import { isActiveOrder } from './orderStatus.js'
 import PaymentModal from './Checkout.jsx'
+import DirectCheckoutModal from './DirectCheckout.jsx'
 import { LegalModal } from './LegalModals.jsx'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -20,45 +21,140 @@ const CURRENT_YEAR = new Date().getFullYear()
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
 function CheckoutAuthModal({ onClose, onSuccess }) {
   const dialogRef = useOverlay(onClose)
-  const { db, signup, login } = useStore()
-  const [mode, setMode] = useState('signup') // 'signup' | 'login'
+  const {
+    login,
+    loginWithGoogle,
+    startSignupWithEmailOtp,
+    verifySignupEmailOtp,
+    requestEmailPasswordReset,
+    confirmEmailPasswordReset,
+  } = useStore()
+  const [mode, setMode] = useState('signup') // 'signup' | 'verify-signup' | 'login' | 'forgot' | 'verify-forgot'
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [resetNewPass, setResetNewPass] = useState('')
+  const [resetConfirmPass, setResetConfirmPass] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const handleGoogleLogin = async () => {
     setErr('')
-    const cleanPhone = formatSaudiPhone(phone)
-    if (!isValidSaudiPhone(cleanPhone)) {
-      setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
-      return
-    }
-    if (!pass || pass.length < 4) {
-      setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
-      return
-    }
-    if (mode === 'signup' && !name.trim()) {
-      setErr('يرجى كتابة الاسم لتسجيل الطلب باسمك')
-      return
-    }
-
     setLoading(true)
-    const errorMsg = mode === 'signup'
-      ? signup({ name, phone: cleanPhone, pass })
-      : login({ phone: cleanPhone, pass })
-
+    const errorMsg = await loginWithGoogle('/account')
     setLoading(false)
-    if (errorMsg) {
-      setErr(errorMsg)
-    } else {
-      onSuccess()
-    }
+    if (errorMsg) setErr(errorMsg)
   }
 
-  const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setErr('')
+
+    if (mode === 'signup') {
+      if (!name.trim()) {
+        setErr('يرجى كتابة الاسم لتسجيل الطلب باسمك')
+        return
+      }
+      const cleanPhone = formatSaudiPhone(phone)
+      if (!isValidSaudiPhone(cleanPhone)) {
+        setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
+        return
+      }
+      if (!email.trim() || !email.includes('@')) {
+        setErr('يرجى إدخال بريد إلكتروني صحيح لإرسال رمز التفعيل')
+        return
+      }
+      if (!pass || pass.length < 4) {
+        setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+        return
+      }
+      setLoading(true)
+      const res = await startSignupWithEmailOtp({ name, phone: cleanPhone, email, pass })
+      setLoading(false)
+      if (res?.error) {
+        setErr(res.error)
+      } else {
+        setOtpCode('')
+        setMode('verify-signup')
+      }
+      return
+    }
+
+    if (mode === 'verify-signup') {
+      setLoading(true)
+      const errorMsg = await verifySignupEmailOtp({ email, code: otpCode })
+      setLoading(false)
+      if (errorMsg) {
+        setErr(errorMsg)
+      } else {
+        onSuccess()
+      }
+      return
+    }
+
+    if (mode === 'login') {
+      const idVal = phone.trim()
+      if (!idVal) {
+        setErr('يرجى إدخال رقم الجوال أو البريد الإلكتروني')
+        return
+      }
+      if (!idVal.includes('@')) {
+        const cleanPhone = formatSaudiPhone(idVal)
+        if (!isValidSaudiPhone(cleanPhone)) {
+          setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 أو البريد الإلكتروني')
+          return
+        }
+      }
+      if (!pass || pass.length < 4) {
+        setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+        return
+      }
+      setLoading(true)
+      const errorMsg = await login({ identifier: idVal, pass })
+      setLoading(false)
+      if (errorMsg) {
+        setErr(errorMsg)
+      } else {
+        onSuccess()
+      }
+      return
+    }
+
+    if (mode === 'forgot') {
+      setLoading(true)
+      const res = await requestEmailPasswordReset({ emailOrPhone: email || phone })
+      setLoading(false)
+      if (res?.error) {
+        setErr(res.error)
+      } else {
+        setEmail(res.email)
+        setOtpCode('')
+        setMode('verify-forgot')
+      }
+      return
+    }
+
+    if (mode === 'verify-forgot') {
+      if (resetNewPass !== resetConfirmPass) {
+        setErr('كلمتا المرور غير متطابقتين')
+        return
+      }
+      setLoading(true)
+      const errorMsg = await confirmEmailPasswordReset({
+        email,
+        code: otpCode,
+        newPass: resetNewPass,
+      })
+      setLoading(false)
+      if (errorMsg) {
+        setErr(errorMsg)
+      } else {
+        onSuccess()
+      }
+    }
+  }
 
   return (
     <div className="modal" onClick={onClose} role="dialog" aria-modal="true" aria-label="تسجيل الدخول لإتمام الطلب">
@@ -66,110 +162,268 @@ function CheckoutAuthModal({ onClose, onSuccess }) {
         <button type="button" className="dialog-close dialog-close-corner" onClick={onClose} aria-label="إغلاق النافذة">✕</button>
         <div className="checkout-auth-header">
           <div className="eyebrow">خطوة سريعة لتأكيد طلبك</div>
-          <h3>{mode === 'signup' ? 'إنشاء حساب لتتبع الطلب' : 'تسجيل الدخول'}</h3>
+          <h3>
+            {mode === 'signup' && 'إنشاء حساب لتتبع الطلب'}
+            {mode === 'verify-signup' && 'تأكيد البريد الإلكتروني'}
+            {mode === 'login' && 'تسجيل الدخول'}
+            {(mode === 'forgot' || mode === 'verify-forgot') && 'استعادة كلمة المرور'}
+          </h3>
           <p className="checkout-auth-sub">
             سجّل دخولك لحفظ طلبك، تتبعه لحظياً عبر شريط التقدم، وكسب نقاط الولاء.
           </p>
         </div>
 
-        {mode === 'signup' && (
-          <div className="signup-perk-banner">
-            <div>
-              <strong>20 نقطة ترحيبية مجاناً!</strong>
-              <p>ستُضاف لحسابك فوراً لتستفيد منها في خصومات طلباتك القادمة.</p>
-            </div>
-          </div>
-        )}
+        {(mode === 'signup' || mode === 'login') && (
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={loading}
+              onClick={handleGoogleLogin}
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                gap: 10,
+                marginBottom: 14,
+                border: '1px solid var(--line)',
+                background: 'var(--card)',
+                color: 'var(--cream)',
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z" />
+                <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.3 0 10.6 0 12s.6 3.7 1.6 5.6l3.7-2.8z" />
+                <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 19.9 7.4 23 12 23z" />
+              </svg>
+              <span>المتابعة السريعة باستخدام Google</span>
+            </button>
 
-        <div className="sub-tabs" style={{ marginBottom: 18 }}>
-          <button
-            type="button"
-            className={`chip ${mode === 'signup' ? 'on' : ''}`}
-            onClick={() => { setMode('signup'); setErr('') }}
-          >
-            عميل جديد
-          </button>
-          <button
-            type="button"
-            className={`chip ${mode === 'login' ? 'on' : ''}`}
-            onClick={() => { setMode('login'); setErr('') }}
-          >
-            لدي حساب مسبقاً
-          </button>
-        </div>
+            <div className="sub-tabs" style={{ marginBottom: 16 }}>
+              <button
+                type="button"
+                className={`chip ${mode === 'signup' ? 'on' : ''}`}
+                onClick={() => { setMode('signup'); setErr('') }}
+              >
+                عميل جديد
+              </button>
+              <button
+                type="button"
+                className={`chip ${mode === 'login' ? 'on' : ''}`}
+                onClick={() => { setMode('login'); setErr('') }}
+              >
+                لدي حساب مسبقاً
+              </button>
+            </div>
+          </>
+        )}
 
         <form onSubmit={handleSubmit} className="form">
           {mode === 'signup' && (
+            <>
+              <div>
+                <label htmlFor="checkout-name">الاسم الكامل</label>
+                <input
+                  id="checkout-name"
+                  autoComplete="name"
+                  placeholder="مثال: محمد السعيد"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label htmlFor="checkout-phone">رقم الجوال السعودي (للتواصل والتسليم)</label>
+                <div className="saudi-phone-input-wrap">
+                  <span className="saudi-flag-prefix">+966</span>
+                  <input
+                    id="checkout-phone"
+                    autoComplete="tel-national"
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    placeholder="05XXXXXXXX"
+                    value={phone}
+                    onChange={(e) => setPhone(normalizeDigits(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="checkout-email">البريد الإلكتروني (لإرسال رمز التفعيل)</label>
+                <input
+                  id="checkout-email"
+                  type="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="checkout-password">كلمة المرور</label>
+                <input
+                  id="checkout-password"
+                  autoComplete="new-password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          {mode === 'verify-signup' && (
+            <>
+              <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
+                <p style={{ margin: '0 0 6px', fontSize: 13.5, color: 'var(--cream)' }}>
+                  أرسلنا رمز تحقق مكوناً من 6 أرقام إلى بريدك:
+                </p>
+                <strong dir="ltr" style={{ color: 'var(--gold-2)', fontSize: 14 }}>{email}</strong>
+              </div>
+              <div>
+                <label htmlFor="checkout-signup-otp">رمز التحقق (6 أرقام)</label>
+                <input
+                  id="checkout-signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
+                  style={{ textAlign: 'center', letterSpacing: 6, fontSize: 20, fontWeight: 700 }}
+                  autoFocus
+                />
+              </div>
+            </>
+          )}
+
+          {mode === 'login' && (
+            <>
+              <div>
+                <label htmlFor="checkout-login-id">رقم الجوال السعودي أو البريد الإلكتروني</label>
+                <input
+                  id="checkout-login-id"
+                  type="text"
+                  dir="ltr"
+                  placeholder="05XXXXXXXX أو name@example.com"
+                  value={phone}
+                  onChange={(e) => setPhone(normalizeDigits(e.target.value))}
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-password">كلمة المرور</label>
+                <input
+                  id="checkout-password"
+                  autoComplete="current-password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                />
+              </div>
+              <div style={{ textAlign: 'center', marginTop: -4 }}>
+                <button
+                  type="button"
+                  onClick={() => { setMode('forgot'); setErr('') }}
+                  style={{ fontSize: 12.5, color: 'var(--gold-2)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer' }}
+                >
+                  نسيت كلمة المرور؟ استعدها الآن عبر بريدك الإلكتروني
+                </button>
+              </div>
+            </>
+          )}
+
+          {mode === 'forgot' && (
             <div>
-              <label htmlFor="checkout-name">الاسم الكامل</label>
+              <label htmlFor="checkout-forgot-email">البريد الإلكتروني أو رقم الجوال المسجل</label>
               <input
-                id="checkout-name"
-                autoComplete="name"
-                placeholder="مثال: محمد السعيد"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                id="checkout-forgot-email"
+                type="text"
+                dir="ltr"
+                placeholder="name@example.com أو 05XXXXXXXX"
+                value={email}
+                onChange={(e) => setEmail(normalizeDigits(e.target.value))}
                 autoFocus
               />
             </div>
           )}
 
-          <div>
-            <label htmlFor="checkout-phone">رقم الجوال السعودي (للتواصل والتسليم)</label>
-            <div className="saudi-phone-input-wrap">
-              <span className="saudi-flag-prefix">+966</span>
-              <input
-                id="checkout-phone"
-                autoComplete="tel-national"
-                type="tel"
-                inputMode="numeric"
-                dir="ltr"
-                placeholder="05XXXXXXXX"
-                value={phone}
-                onChange={(e) => {
-                  const val = normalizeDigits(e.target.value)
-                  setPhone(val)
-                }}
-              />
-            </div>
-            <small style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4, display: 'block' }}>
-              يجب أن يبدأ بـ 05 ومكون من 10 أرقام
-            </small>
-          </div>
-
-          <div>
-            <label htmlFor="checkout-password">كلمة المرور (لحفظ حسابك)</label>
-            <input
-              id="checkout-password"
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              type="password"
-              placeholder="••••••••"
-              value={pass}
-              onChange={(e) => setPass(e.target.value)}
-            />
-          </div>
+          {mode === 'verify-forgot' && (
+            <>
+              <div>
+                <label htmlFor="checkout-recovery-otp">رمز الاستعادة المرسل لبريدك ({email})</label>
+                <input
+                  id="checkout-recovery-otp"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
+                  style={{ textAlign: 'center', letterSpacing: 6, fontSize: 18, fontWeight: 700 }}
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-reset-new">كلمة المرور الجديدة</label>
+                <input
+                  id="checkout-reset-new"
+                  type="password"
+                  placeholder="••••••••"
+                  value={resetNewPass}
+                  onChange={(e) => setResetNewPass(e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-reset-confirm">تأكيد كلمة المرور الجديدة</label>
+                <input
+                  id="checkout-reset-confirm"
+                  type="password"
+                  placeholder="••••••••"
+                  value={resetConfirmPass}
+                  onChange={(e) => setResetConfirmPass(e.target.value)}
+                />
+              </div>
+            </>
+          )}
 
           {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
 
-          {mode === 'login' && (
-            <div style={{ textAlign: 'center', marginTop: -4 }}>
-              <a
-                href={`https://wa.me/${cafeWa}?text=${encodeURIComponent('مرحباً مقهى كفاف، نسيت كلمة المرور لحسابي وأرغب في استعادته.')}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ fontSize: 12.5, color: 'var(--muted)', textDecoration: 'underline' }}
-              >
-                نسيت كلمة المرور؟ تواصل مع الإدارة عبر واتساب لاستعادتها
-              </a>
-            </div>
-          )}
-
           <div className="actions" style={{ marginTop: 12 }}>
             <button className="btn btn-gold" type="submit" disabled={loading} style={{ width: '100%', justifyContent: 'center' }}>
-              {loading ? 'جاري التحقق...' : (mode === 'signup' ? 'تسجيل ومتابعة الدفع' : 'دخول ومتابعة الدفع')}
+              {loading
+                ? 'جاري التحقق...'
+                : mode === 'signup'
+                  ? 'إرسال رمز التفعيل للبريد'
+                  : mode === 'verify-signup'
+                    ? 'تأكيد الرمز ومتابعة الدفع'
+                    : mode === 'login'
+                      ? 'دخول ومتابعة الدفع'
+                      : mode === 'forgot'
+                        ? 'إرسال رمز استعادة كلمة المرور'
+                        : 'حفظ كلمة المرور الجديدة والدخول'}
             </button>
-            <button className="btn btn-ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
-              إلغاء
-            </button>
+            {(mode === 'verify-signup' || mode === 'forgot' || mode === 'verify-forgot') ? (
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => { setMode(mode === 'verify-signup' ? 'signup' : 'login'); setErr('') }}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                رجوع
+              </button>
+            ) : (
+              <button className="btn btn-ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
+                إلغاء
+              </button>
+            )}
           </div>
         </form>
       </div>
@@ -192,6 +446,8 @@ function CartDrawer() {
   const [usePts, setUsePts] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const checkoutMode = db?.paymentSettings?.checkoutMode || 'direct'
+  const ActiveCheckoutModal = checkoutMode === 'gateway' ? PaymentModal : DirectCheckoutModal
 
   // جلب أحدث نطاقات وإعدادات التوصيل وموقع الفرع مباشرة من السيرفر
   useEffect(() => {
@@ -220,7 +476,9 @@ function CartDrawer() {
   }
 
   const hasPickedLocation = Boolean(deliveryLocation?.lat && deliveryLocation?.lng)
-  const couponDiscount = cp?.discount || 0
+  const validatedCp = cp?.coupon?.code ? s.applyCoupon(cp.coupon.code, cartSubtotal) : null
+  const activeCoupon = validatedCp && !validatedCp.error ? validatedCp.coupon : null
+  const couponDiscount = validatedCp && !validatedCp.error ? validatedCp.discount : 0
   const userPoints = Number(user?.points) || 0
   const redeemPoints = Math.max(1, Number(db?.settings?.redeemPoints) || 100)
   const redeemValue = Math.max(1, Number(db?.settings?.redeemValue) || 10)
@@ -276,7 +534,7 @@ function CartDrawer() {
       phone: finalPhone,
       type,
       note,
-      coupon: cp?.coupon,
+      coupon: activeCoupon,
       couponDiscount,
       usePoints: usePts,
       paymentMethod,
@@ -473,8 +731,8 @@ function CartDrawer() {
                   'الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                    {I.card}
-                    <span>الانتقال للدفع • </span>
+                    {checkoutMode === 'gateway' ? I.card : I.bag}
+                    <span>{checkoutMode === 'gateway' ? 'الانتقال للدفع • ' : 'متابعة إتمام الطلب • '}</span>
                     {money(total)}
                   </span>
                 )}
@@ -495,9 +753,9 @@ function CartDrawer() {
         />
       )}
 
-      {/* نافذة بوابة الدفع */}
+      {/* نافذة إتمام الطلب (تتبدل بين واجهة التنسيق المباشر وواجهة بوابة الدفع المحفوظة حسب إعدادات الإدارة) */}
       {showPaymentModal && (
-        <PaymentModal
+        <ActiveCheckoutModal
           total={total}
           subtotal={cartSubtotal}
           couponDiscount={couponDiscount}
@@ -505,7 +763,7 @@ function CartDrawer() {
           deliveryFee={effectiveDeliveryFee}
           items={cartLines}
           address={address}
-          branchName={db.settings.branchCoords?.name || 'فرع كفاف'}
+          branchName={db.deliverySettings?.branchCoords?.name || db.settings?.branchCoords?.name || 'فرع كفاف'}
           customerName={user?.name || name}
           customerPhone={user?.phone || phone}
           type={type}
@@ -673,7 +931,7 @@ function ForceChangePasswordModal({ user }) {
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault()
     setErr('')
     const p = String(newPass || '').trim()
@@ -688,7 +946,7 @@ function ForceChangePasswordModal({ user }) {
     }
     setLoading(true)
     try {
-      const errorMsg = updateCustomerPassword({
+      const errorMsg = await updateCustomerPassword({
         customerId: user?.id,
         newPass: p,
         isForced: true,

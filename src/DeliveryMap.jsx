@@ -7,6 +7,16 @@ import {
   evaluateDeliveryForLocation,
 } from './deliveryZones.js'
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return ''
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
 function MapDialog({ title, onClose, children }) {
   const ref = useOverlay(onClose)
   return <div className="modal map-dialog" onClick={onClose}>
@@ -110,7 +120,7 @@ function DeliveryMapInner({
         zIndexOffset: 1000,
       }).addTo(map)
 
-      bMarker.bindPopup(`<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل`)
+      bMarker.bindPopup(`<strong>${escapeHtml(safeBranchCoords.name || 'فرع كفاف')}</strong><br/>نقطة انطلاق التوصيل`)
 
       if (mode === 'admin') {
         bMarker.on('dragend', (e) => {
@@ -149,7 +159,7 @@ function DeliveryMapInner({
       try {
         branchMarkerRef.current.setLatLng([safeBranchCoords.lat, safeBranchCoords.lng])
         branchMarkerRef.current.setPopupContent(
-          `<strong>${safeBranchCoords.name || 'فرع كفاف'}</strong><br/>نقطة انطلاق التوصيل`
+          `<strong>${escapeHtml(safeBranchCoords.name || 'فرع كفاف')}</strong><br/>نقطة انطلاق التوصيل`
         )
       } catch {}
     }
@@ -182,7 +192,7 @@ function DeliveryMapInner({
             interactive: !isDrawing && !isRelocatingBranch,
           }).addTo(map)
 
-          poly.bindTooltip(`<strong>${z.name}</strong><br/>سعر التوصيل: ${z.price} ريال`, {
+          poly.bindTooltip(`<strong>${escapeHtml(z.name)}</strong><br/>سعر التوصيل: ${escapeHtml(z.price)} ريال`, {
             direction: 'center',
             className: 'zone-tooltip-badge',
           })

@@ -58,7 +58,9 @@ test('customer orders separate active tracking from archived orders', { timeout:
   assert.match(existing, /موقع استلام طلبك من الفرع/)
   assert.doesNotMatch(existing, /إشعارات الطلب مفعلة/)
   assert.doesNotMatch(existing, /1008/, 'one tracking link must not reveal the customer’s other orders')
+  assert.doesNotMatch(existing, /0551111111/, 'unauthenticated tracking link must mask customer phone')
   assert.match(render('/order/missing'), /الطلب غير موجود/)
+  assert.match(render('/order/1007'), /الطلب غير موجود/, 'unauthenticated visitor cannot enumerate by sequential order number')
 
   sessionId = 'c1'
   const orders = JSON.parse(storage.get('kifaf.db.v5')).orders

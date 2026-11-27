@@ -9,6 +9,8 @@ export async function requireQuery(query) {
   return result.data
 }
 
+const clampNonNeg = (v) => Math.max(0, Number(v) || 0)
+
 export async function persistOrder(client, { order, customer, ingredients, products, coupon }) {
   if (customer) {
     await requireQuery(client.from('customers').upsert({
@@ -16,13 +18,20 @@ export async function persistOrder(client, { order, customer, ingredients, produ
       name: customer.name,
       phone: customer.phone,
       password_hash: customer.pass,
-      points: customer.points,
-      role: customer.role,
+      points: clampNonNeg(customer.points),
+      role: customer.role === 'admin' ? 'admin' : 'customer',
       needs_password_change: Boolean(customer.needsPasswordChange),
     }).select('id').single())
   }
 
   const notes = formatOrderNotes(order)
+  const safeSubtotal = clampNonNeg(order.subtotal)
+  const safeDiscount = Math.min(safeSubtotal, clampNonNeg(order.discount))
+  const safePointsDiscount = Math.min(safeSubtotal - safeDiscount, clampNonNeg(order.pointsDiscount))
+  const safePointsUsed = Math.floor(clampNonNeg(order.pointsUsed))
+  const safeDeliveryFee = clampNonNeg(order.deliveryFee)
+  const safeTotal = clampNonNeg(order.total)
+  const safePointsEarned = Math.floor(clampNonNeg(order.pointsEarned))
 
   // Let the database assign the number, including when two devices order together.
   const saved = await requireQuery(client.from('orders').insert({
@@ -33,32 +42,32 @@ export async function persistOrder(client, { order, customer, ingredients, produ
     order_type: order.type,
     table_number: order.table || null,
     items: order.items,
-    subtotal: order.subtotal,
-    discount: order.discount,
-    points_discount: order.pointsDiscount,
-    points_used: order.pointsUsed,
-    delivery_fee: order.deliveryFee,
-    total: order.total,
+    subtotal: safeSubtotal,
+    discount: safeDiscount,
+    points_discount: safePointsDiscount,
+    points_used: safePointsUsed,
+    delivery_fee: safeDeliveryFee,
+    total: safeTotal,
     coupon_code: order.coupon,
     payment_method: order.paymentMethod,
     status: order.status,
-    points_earned: order.pointsEarned,
+    points_earned: safePointsEarned,
     notes: notes || null,
   }).select('id, order_number, created_at').single())
 
   const updates = [
     ...ingredients.map((ing) => requireQuery(client.from('ingredients')
-      .update({ stock: ing.stock }).eq('id', ing.id).select('id').single())),
+      .update({ stock: clampNonNeg(ing.stock) }).eq('id', ing.id).select('id').single())),
     ...products.map((product) => requireQuery(client.from('products')
-      .update({ stock: product.stock }).eq('id', product.id).select('id').single())),
+      .update({ stock: clampNonNeg(product.stock) }).eq('id', product.id).select('id').single())),
   ]
   if (customer) {
     updates.push(requireQuery(client.from('customers').update({
-      points: Math.max(0, customer.points - order.pointsUsed + order.pointsEarned),
+      points: Math.max(0, clampNonNeg(customer.points) - safePointsUsed + safePointsEarned),
     }).eq('id', customer.id).select('id').single()))
   }
   if (coupon) {
-    updates.push(requireQuery(client.from('coupons').update({ uses: coupon.uses + 1 })
+    updates.push(requireQuery(client.from('coupons').update({ uses: clampNonNeg(coupon.uses) + 1 })
       .eq('id', coupon.id).select('id').single()))
   }
 

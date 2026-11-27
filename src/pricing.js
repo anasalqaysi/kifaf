@@ -15,11 +15,20 @@ export function calculateOrderTotal({
   redeemPoints = 100,
   redeemValue = 10,
 }) {
-  const discountedSubtotal = Math.max(0, subtotal - couponDiscount)
-  const blocks = usePoints ? Math.max(0, Math.min(Math.floor(points / redeemPoints), Math.floor(discountedSubtotal / redeemValue))) : 0
-  const pointsUsed = blocks * redeemPoints
-  const pointsDiscount = blocks * redeemValue
-  const fee = type === 'delivery' ? (typeof customFee === 'number' ? customFee : DELIVERY_FEE) : 0
-  const total = Math.round((discountedSubtotal - pointsDiscount + fee) * 100) / 100
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0)
+  const safeCouponDiscount = Math.max(0, Math.min(safeSubtotal, Number(couponDiscount) || 0))
+  const safePoints = Math.max(0, Math.floor(Number(points) || 0))
+  const safeRedeemPoints = Math.max(1, Math.floor(Number(redeemPoints) || 100))
+  const safeRedeemValue = Math.max(1, Number(redeemValue) || 10)
+
+  const discountedSubtotal = Math.max(0, safeSubtotal - safeCouponDiscount)
+  const blocks = usePoints
+    ? Math.max(0, Math.min(Math.floor(safePoints / safeRedeemPoints), Math.floor(discountedSubtotal / safeRedeemValue)))
+    : 0
+  const pointsUsed = blocks * safeRedeemPoints
+  const pointsDiscount = blocks * safeRedeemValue
+  const rawFee = typeof customFee === 'number' && !isNaN(customFee) ? Math.max(0, customFee) : DELIVERY_FEE
+  const fee = type === 'delivery' ? rawFee : 0
+  const total = Math.max(0, Math.round((discountedSubtotal - pointsDiscount + fee) * 100) / 100)
   return { pointsUsed, pointsDiscount, deliveryFee: fee, total }
 }

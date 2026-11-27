@@ -1,0 +1,156 @@
+.direct-checkout .checkout-method-direct {
+  align-items: flex-start;
+  padding: 14px 16px;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.direct-checkout .checkout-method-direct input[type="radio"] {
+  margin-top: 3px;
+}
+
+.direct-method-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  text-align: right;
+}
+
+.direct-method-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #242220;
+  line-height: 1.45;
+}
+
+.direct-method-sub {
+  font-size: 12px;
+  color: #655f59;
+  line-height: 1.55;
+}
+
+.direct-method-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e9f7ef;
+  border: 1px solid #bde5cd;
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.direct-method-badge .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.direct-coordination-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #faf8f5;
+  border: 1px solid #e4ddd4;
+  display: grid;
+  gap: 14px;
+}
+
+.direct-pref-group {
+  display: grid;
+  gap: 8px;
+}
+
+.direct-pref-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3a3531;
+}
+
+.direct-pref-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.direct-pref-pill {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #d5cec5;
+  background: #fff;
+  color: #4a443f;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.direct-pref-pill:hover {
+  border-color: var(--brand-wine, #6e1f27);
+}
+
+.direct-pref-pill.active {
+  background: var(--brand-wine, #6e1f27);
+  border-color: var(--brand-wine, #6e1f27);
+  color: #fff;
+  font-weight: 600;
+}
+
+.direct-steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #e8e2da;
+  display: grid;
+  gap: 10px;
+}
+
+.direct-steps-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #4a443f;
+}
+
+.direct-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #6e1f2714;
+  color: var(--brand-wine, #6e1f27);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+
+.direct-steps-list strong {
+  color: #242220;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .direct-method-badge {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .direct-pref-pills {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .direct-pref-pill {
+    text-align: right;
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+}
+

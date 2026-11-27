@@ -400,3 +400,164 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Storefront menu: grouped sections with quick jumps, while the page backdrop stays untouched. */
+.menu-intro {
+  text-align: center;
+  padding: 10px 0 24px;
+}
+.menu-kicker, .menu-section-kicker {
+  display: block;
+  color: #916c3d;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.menu-heading {
+  margin: 5px 0 8px;
+  gap: 16px;
+}
+.menu-intro > p {
+  color: var(--muted);
+  font-size: 15px;
+}
+.menu-category-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 38px;
+}
+.menu-category-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 7px 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(250, 244, 234, .76);
+  color: var(--brand-burgundy);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background .2s, transform .2s, border-color .2s;
+}
+.menu-category-nav a:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand-burgundy);
+  background: #fffaf2;
+}
+.menu-category-count {
+  display: grid;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 5px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(110, 31, 39, .08);
+  font-size: 11px;
+}
+.menu-category-section {
+  scroll-margin-top: 24px;
+  margin-bottom: 40px;
+}
+.menu-category-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 14px;
+  padding: 0 2px 12px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.menu-category-heading h2 {
+  margin-top: 3px;
+  color: var(--brand-burgundy);
+  font-size: clamp(22px, 3vw, 28px);
+}
+.menu-section-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.kifaf-cards-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 0;
+}
+.kifaf-card {
+  padding: 12px;
+  border-color: rgba(110, 31, 39, .12);
+  box-shadow: 0 12px 30px -26px rgba(88, 16, 26, .38);
+}
+.kifaf-card-img-wrap {
+  aspect-ratio: 1.08;
+  background: #f4ebdd;
+}
+.kifaf-preview-art {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  background: radial-gradient(circle at 50% 42%, #fffaf2 0, #f3e4cf 72%);
+  font-size: clamp(62px, 8vw, 92px);
+}
+.preview-cookie-art { background: radial-gradient(circle at 50% 42%, #fff7e9 0, #efd5b8 76%); }
+.preview-cake-art { background: radial-gradient(circle at 50% 42%, #fffaf2 0, #e9ded0 76%); }
+.preview-croissant-art { background: radial-gradient(circle at 50% 42%, #fff8e9 0, #ecd6ad 76%); }
+.kifaf-card-bottom {
+  gap: 8px;
+  padding: 13px 4px 3px;
+}
+.kifaf-card-title {
+  font-size: clamp(16px, 1.6vw, 20px);
+}
+.kifaf-card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.kifaf-card-price {
+  color: var(--brand-burgundy);
+  font-size: 19px;
+}
+.kifaf-add-btn {
+  box-shadow: none;
+}
+.kifaf-add-btn:hover {
+  background: #7d2530;
+}
+.kifaf-add-btn.preview-only,
+.kifaf-add-btn.preview-only:hover {
+  cursor: default;
+  opacity: 1;
+  background: var(--brand-burgundy);
+  border-color: var(--brand-burgundy);
+  color: var(--brand-cream-light);
+  box-shadow: none;
+}
+
+@media (max-width: 760px) {
+  .menu-intro { padding: 2px 0 20px; }
+  .menu-category-nav { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding: 0 2px 8px; margin-bottom: 28px; scrollbar-width: none; }
+  .menu-category-nav::-webkit-scrollbar { display: none; }
+  .menu-category-nav a { flex: none; }
+  .menu-category-section { margin-bottom: 30px; }
+  .menu-category-heading { margin-bottom: 14px; }
+  .kifaf-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .kifaf-card { padding: 9px; }
+  .kifaf-card-img-wrap { aspect-ratio: .98; }
+  .kifaf-preview-art { font-size: clamp(46px, 15vw, 68px); }
+  .kifaf-card-bottom { padding: 10px 2px 2px; }
+  .menu-intro > p { font-size: 14px; }
+}
+
+@media (max-width: 380px) {
+  .kifaf-cards-grid { gap: 9px; }
+  .menu-category-heading { align-items: center; }
+  .menu-section-count { font-size: 12px; }
+}

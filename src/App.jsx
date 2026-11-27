@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { StoreProvider } from './store.jsx'
 import Layout from './Layout.jsx'
 import Admin from './Admin.jsx'
-import { Home, Menu, Account, OrderTracking } from './Pages.jsx'
+import { Home, Menu, Account, OrderTracking, ResetPasswordPage } from './Pages.jsx'
 
 class AppErrorBoundary extends React.Component {
   constructor(props) {
@@ -124,6 +124,7 @@ export default function App() {
               <Route index element={<Home />} />
               <Route path="menu" element={<Menu />} />
               <Route path="account" element={<Account />} />
+              <Route path="reset-password" element={<ResetPasswordPage />} />
               <Route path="order/:id" element={<OrderTracking />} />
               <Route path="track/:id" element={<OrderTracking />} />
             </Route>

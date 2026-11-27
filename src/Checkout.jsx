@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { money } from './store.jsx'
 import { formatSaudiPhone, isValidSaudiPhone } from './phoneUtils.js'
+import { authorizeGatewayPayment } from './paymentMethods.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
 import './checkout.css'
@@ -60,7 +61,18 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
     submitting.current = true
     setProcessing(true)
     try {
-      await onConfirm({ paymentMethod: method, confirmedPhone })
+      const paymentAuth = await authorizeGatewayPayment({
+        method,
+        total,
+        phone: confirmedPhone,
+        customerName,
+        cardDetails,
+      })
+      await onConfirm({
+        paymentMethod: method,
+        confirmedPhone,
+        paymentTransactionId: paymentAuth.transactionId,
+      })
       setCardDetails(emptyCardDetails)
     } catch (err) {
       setError(err.message || 'تعذر تأكيد الطلب. حاول مجددًا.')

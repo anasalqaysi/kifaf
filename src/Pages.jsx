@@ -1,28 +1,39 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useStore, money } from './store.jsx'
+import { useStore, money, ADMIN_PHONES } from './store.jsx'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from './phoneUtils.js'
 import { I } from './icons.jsx'
 import { DEFAULT_BRANCH_COORDS } from './deliveryZones.js'
 import { isActiveOrder } from './orderStatus.js'
+import {
+  getPaymentMethodLabel,
+  isManualCoordinationPayment,
+  buildCustomerPaymentWhatsAppUrl,
+  normalizeWhatsappNumber,
+} from './paymentMethods.js'
 
 
 export function ProductCard({ p }) {
   const { addToCart, getProductAvailability } = useStore()
   const avail = getProductAvailability ? getProductAvailability(p) : { available: (p.stock || 0) > 0, maxServings: p.stock || 0 }
-  const out = !avail.available
+  const out = !p.isPreview && !avail.available
   return (
     <article className="kifaf-card">
       <div className="kifaf-card-img-wrap">
-        <img src={p.img} alt={p.name} loading="lazy" />
+        {p.previewArt ? (
+          <div className={`kifaf-preview-art ${p.previewArt}`} role="img" aria-label={p.name}>
+            <span aria-hidden="true">{p.previewEmoji}</span>
+          </div>
+        ) : <img src={p.img} alt={p.name} loading="lazy" />}
         {out && <span className="kifaf-out-badge">نفدت الكمية</span>}
       </div>
       <div className="kifaf-card-bottom">
         <h2 className="kifaf-card-title">{p.name}</h2>
+        {p.desc && <p className="kifaf-card-desc">{p.desc}</p>}
         <div className="kifaf-card-price">{money(p.price)}</div>
         <button
-          className="kifaf-add-btn"
-          disabled={out}
+          className={`kifaf-add-btn${p.isPreview ? ' preview-only' : ''}`}
+          disabled={out || p.isPreview}
           onClick={() => addToCart(p)}
           aria-label={out ? `نفدت كمية ${p.name}` : `إضافة ${p.name} للسلة`}
         >
@@ -38,15 +49,122 @@ export function Home() {
   const { db } = useStore()
   const items = (db.products || []).filter((p) => p.active !== false)
 
+  const categoryName = (product) => {
+    const category = (db.categories || []).find((c) => String(c.id) === String(product.cat))
+    return category?.name || ''
+  }
+
+  const productKind = (product) => {
+    const name = `${product.name || ''} ${categoryName(product)}`.toLocaleLowerCase('ar')
+    if (/ماتشا|matcha/.test(name)) return 'matcha'
+    if (/حلا|حلى|حلويات|كيك|كعك|كرواسون|كوكي|براوني|تشيزكيك|وافل|تارت|دونات|سينابون|dessert|sweet/.test(name)) return 'sweets'
+    if (/قهوة|coffee|v60|اسبريسو|إسبريسو|امريكانو|أمريكانو|كابتشينو|لاتيه|موكا|كولد برو|فلات وايت|كورتادو/.test(name)) return 'coffee'
+    return null
+  }
+
+  const previewCatalog = [
+    {
+      kind: 'coffee', target: 4,
+      products: [
+        { id: 'preview-coffee-spanish', name: 'سبانش لاتيه', desc: 'إسبريسو مع حليب مبخر ولمسة حلاوة متوازنة.', price: 23, img: '/img/hot.jpg' },
+        { id: 'preview-coffee-americano', name: 'أمريكانو مثلج', desc: 'إسبريسو بطابع غني يقدم باردًا ومنعشًا.', price: 18, img: '/img/v60.jpg' },
+        { id: 'preview-coffee-flatwhite', name: 'فلات وايت', desc: 'قهوة مركزة مع طبقة حليب ناعمة.', price: 21, img: '/img/hot.jpg' },
+        { id: 'preview-coffee-coldbrew', name: 'كولد برو', desc: 'قهوة منقوعة على البارد بطعم هادئ.', price: 22, img: '/img/v60.jpg' },
+      ],
+    },
+    {
+      kind: 'matcha', target: 4,
+      products: [
+        { id: 'preview-matcha-strawberry', name: 'ماتشا فراولة', desc: 'ماتشا يابانية مع حليب وفراولة.', price: 27, img: '/img/matcha.jpg' },
+        { id: 'preview-matcha-vanilla', name: 'ماتشا فانيلا', desc: 'ماتشا ناعمة مع لمسة فانيلا خفيفة.', price: 26, img: '/img/matcha.jpg' },
+        { id: 'preview-matcha-cloud', name: 'ماتشا كلاود', desc: 'ماتشا باردة تعلوها رغوة حليب مخملية.', price: 28, img: '/img/matcha.jpg' },
+        { id: 'preview-matcha-coconut', name: 'ماتشا جوز الهند', desc: 'ماتشا باردة مع حليب جوز الهند.', price: 28, img: '/img/matcha.jpg' },
+      ],
+    },
+    {
+      kind: 'sweets', target: 3,
+      products: [
+        { id: 'preview-sweet-cookie', name: 'كوكيز شوكولاتة', desc: 'كوكيز طريّة بقطع الشوكولاتة.', price: 14, previewArt: 'preview-cookie-art', previewEmoji: '🍪' },
+        { id: 'preview-sweet-cheesecake', name: 'تشيزكيك فستق', desc: 'تشيزكيك كريمي مع طبقة فستق.', price: 22, previewArt: 'preview-cake-art', previewEmoji: '🍰' },
+        { id: 'preview-sweet-croissant', name: 'كرواسون لوتس', desc: 'كرواسون هش بحشوة كريمة اللوتس.', price: 18, previewArt: 'preview-croissant-art', previewEmoji: '🥐' },
+      ],
+    },
+  ]
+
+  const demoItems = import.meta.env.DEV
+    ? previewCatalog.flatMap((group) => {
+        const existingCount = items.filter((product) => productKind(product) === group.kind).length
+        return group.products
+          .slice(0, Math.max(0, group.target - existingCount))
+          .map((product) => ({ ...product, cat: 'iced', stock: 10, active: true, isPreview: true }))
+      })
+    : []
+  const displayItems = [...items, ...demoItems]
+
+  const featuredGroups = [
+    { id: 'coffee', title: 'القهوة' },
+    { id: 'matcha', title: 'الماتشا' },
+    { id: 'sweets', title: 'الحلا' },
+  ]
+  const assigned = new Set()
+  const groups = featuredGroups
+    .map((group) => {
+      const products = displayItems.filter((product) => productKind(product) === group.id)
+      products.forEach((product) => assigned.add(product.id))
+      return { ...group, products }
+    })
+    .filter((group) => group.products.length > 0)
+
+  const categoryGroups = (db.categories || [])
+    .map((category) => ({
+      id: `category-${category.id}`,
+      title: category.name,
+      products: displayItems.filter((product) => String(product.cat) === String(category.id) && !assigned.has(product.id)),
+    }))
+    .filter((group) => group.products.length > 0)
+
+  categoryGroups.forEach((group) => group.products.forEach((product) => assigned.add(product.id)))
+  const uncategorized = displayItems.filter((product) => !assigned.has(product.id))
+  if (uncategorized.length) categoryGroups.push({ id: 'category-other', title: 'أصناف متنوعة', products: uncategorized })
+  groups.push(...categoryGroups)
+
   return (
     <div className="kifaf-page-container">
-      <h1 className="menu-heading" id="menu-heading">المشروبات</h1>
-      {items.length === 0 && <div className="panel empty"><h2>المنيو قيد التحديث</h2><p>نجهّز لك خياراتنا. تفضل بزيارتنا قريبًا.</p></div>}
-      <section className="kifaf-cards-grid" aria-labelledby="menu-heading">
-        {items.map((p) => (
-          <ProductCard key={p.id} p={p} />
-        ))}
-      </section>
+      <header className="menu-intro">
+        <span className="menu-kicker">قائمة كفاف</span>
+        <h1 className="menu-heading" id="menu-heading">اختَر مزاجك</h1>
+        <p>قهوة، ماتشا، وحلا… أشياء طيبة لكل وقت.</p>
+      </header>
+
+      {groups.length > 1 && (
+        <nav className="menu-category-nav" aria-label="أقسام القائمة">
+          {groups.map((group) => (
+            <a key={group.id} href={`#${group.id}`}>
+              <span>{group.title}</span>
+              <span className="menu-category-count">{group.products.length}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+
+      {displayItems.length === 0 && <div className="panel empty"><h2>المنيو قيد التحديث</h2><p>نجهّز لك خياراتنا. تفضل بزيارتنا قريبًا.</p></div>}
+
+      {groups.map((group) => (
+        <section className="menu-category-section" id={group.id} key={group.id} aria-labelledby={`${group.id}-heading`}>
+          <div className="menu-category-heading">
+            <div>
+              <span className="menu-section-kicker">من قائمة كفاف</span>
+              <h2 id={`${group.id}-heading`}>{group.title}</h2>
+            </div>
+            <span className="menu-section-count">
+              {group.products.length === 1 ? 'صنف واحد' : group.products.length === 2 ? 'صنفان' : `${group.products.length} أصناف`}
+            </span>
+          </div>
+          <div className="kifaf-cards-grid">
+            {group.products.map((p) => <ProductCard key={p.id} p={p} />)}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
@@ -287,12 +405,22 @@ function CustomerOrderCard({ o, whatsappNumber }) {
             {money(o.total)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--muted, #8e8076)', marginTop: 2 }}>
-            {{ apple_pay: 'Apple Pay', card: 'بطاقة مدى/ائتمان', cash: 'عند الاستلام' }[o.paymentMethod] || 'مدفوع'}
+            {getPaymentMethodLabel(o.paymentMethod, o.type)}
           </div>
         </div>
 
         <div className="customer-order-actions">
-          {whatsappNumber && (
+          {isManualCoordinationPayment(o.paymentMethod) && o.status === 'جديد' ? (
+            <a
+              href={buildCustomerPaymentWhatsAppUrl({ order: o, cafeWhatsapp: whatsappNumber })}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-wa btn-xs"
+              style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              {I.wa} إتمام الدفع
+            </a>
+          ) : whatsappNumber && (
             <a
               href={`https://wa.me/${whatsappNumber}?text=${waText}`}
               target="_blank"
@@ -321,7 +449,7 @@ function ArchivedOrder({ order }) {
   const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA', {
     year: 'numeric', month: 'short', day: 'numeric',
   }) : ''
-  const payment = { apple_pay: 'Apple Pay', card: 'بطاقة مدى / ائتمان', cash: 'عند الاستلام' }[order.paymentMethod] || 'غير محدد'
+  const payment = getPaymentMethodLabel(order.paymentMethod, order.type)
 
   return (
     <li className="archived-order">
@@ -354,11 +482,147 @@ function ArchivedOrder({ order }) {
   )
 }
 
-export function Account() {
-  const { db, user, signup, login, logout, updateCustomerPassword } = useStore()
+export function ResetPasswordPage() {
+  const { confirmEmailPasswordReset } = useStore()
   const nav = useNavigate()
-  const [mode, setMode] = useState('login') // 'login' | 'signup' | 'forgot'
-  const [f, setF] = useState({ name: '', phone: '', pass: '' })
+  const [email, setEmail] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return new URLSearchParams(window.location.search).get('email') || ''
+  })
+  const [code, setCode] = useState('')
+  const [newPass, setNewPass] = useState('')
+  const [confirmPass, setConfirmPass] = useState('')
+  const [err, setErr] = useState('')
+  const [success, setSuccess] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  const handleReset = async (e) => {
+    e.preventDefault()
+    setErr('')
+    if (!newPass || newPass.length < 4) {
+      setErr('كلمة المرور الجديدة يجب ألا تقل عن 4 خانات')
+      return
+    }
+    if (newPass !== confirmPass) {
+      setErr('كلمتا المرور غير متطابقتين')
+      return
+    }
+    setLoading(true)
+    const errorMsg = await confirmEmailPasswordReset({
+      email,
+      code,
+      newPass,
+      viaRecoveryLink: !code.trim(),
+    })
+    setLoading(false)
+    if (errorMsg) {
+      setErr(errorMsg)
+    } else {
+      setSuccess(true)
+      setTimeout(() => nav('/account'), 1500)
+    }
+  }
+
+  return (
+    <div className="container auth-page" style={{ maxWidth: 480, padding: '48px 0' }}>
+      <div className="page-head" style={{ textAlign: 'center' }}>
+        <div className="eyebrow">استعادة الوصول لحسابك</div>
+        <h1>تعيين كلمة مرور جديدة</h1>
+        <p style={{ color: 'var(--muted)', fontSize: 14 }}>
+          أدخل كلمة المرور الجديدة الخاصة بحسابك في مقهى كفاف
+        </p>
+      </div>
+
+      <form className="panel form" onSubmit={handleReset}>
+        <div>
+          <label htmlFor="rp-email">البريد الإلكتروني المسجل</label>
+          <input
+            id="rp-email"
+            type="email"
+            required
+            dir="ltr"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="rp-code">رمز التحقق من الإيميل (اختياري إذا فتحت الصفحة من رابط الرسالة)</label>
+          <input
+            id="rp-code"
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            maxLength={6}
+            placeholder="123456"
+            value={code}
+            onChange={(e) => setCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
+            style={{ textAlign: 'center', letterSpacing: 6, fontWeight: 700 }}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="rp-new">كلمة المرور الجديدة</label>
+          <input
+            id="rp-new"
+            type="password"
+            required
+            placeholder="••••••••"
+            value={newPass}
+            onChange={(e) => setNewPass(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="rp-confirm">تأكيد كلمة المرور الجديدة</label>
+          <input
+            id="rp-confirm"
+            type="password"
+            required
+            placeholder="••••••••"
+            value={confirmPass}
+            onChange={(e) => setConfirmPass(e.target.value)}
+          />
+        </div>
+
+        {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+        {success && (
+          <div style={{ padding: '10px 12px', background: 'rgba(31, 138, 76, 0.1)', color: 'var(--green)', borderRadius: 10, textAlign: 'center', fontWeight: 600 }}>
+            تم تعيين كلمة المرور الجديدة بنجاح! جاري تحويلك لحسابك...
+          </div>
+        )}
+
+        <button className="btn btn-gold" type="submit" disabled={loading} style={{ justifyContent: 'center' }}>
+          {loading ? 'جاري حفظ كلمة المرور...' : 'حفظ كلمة المرور الجديدة والدخول'}
+        </button>
+
+        <Link to="/account" className="btn btn-ghost" style={{ justifyContent: 'center', textAlign: 'center' }}>
+          العودة لتسجيل الدخول
+        </Link>
+      </form>
+    </div>
+  )
+}
+
+export function Account() {
+  const {
+    db,
+    user,
+    login,
+    logout,
+    updateCustomerPassword,
+    loginWithGoogle,
+    startSignupWithEmailOtp,
+    verifySignupEmailOtp,
+    requestEmailPasswordReset,
+    confirmEmailPasswordReset,
+  } = useStore()
+  const nav = useNavigate()
+  const [mode, setMode] = useState('login') // 'login' | 'signup' | 'verify-signup' | 'forgot' | 'verify-forgot'
+  const [f, setF] = useState({ name: '', phone: '', email: '', pass: '' })
+  const [otpCode, setOtpCode] = useState('')
+  const [resetData, setResetData] = useState({ newPass: '', confirmPass: '' })
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
   const [archiveLimit, setArchiveLimit] = useState(8)
@@ -392,7 +656,7 @@ export function Account() {
     }
     setPassLoading(true)
     try {
-      const errorMsg = updateCustomerPassword({
+      const errorMsg = await updateCustomerPassword({
         customerId: user?.id,
         currentPass: curP,
         newPass: nextP,
@@ -418,29 +682,42 @@ export function Account() {
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
-  const cleanPhone = formatSaudiPhone(f.phone)
-  const cafeWa = (db.settings?.whatsapp || '966500000000').replace(/[^0-9]/g, '')
-  const waForgotUrl = `https://wa.me/${cafeWa}?text=${encodeURIComponent(
-    `مرحباً مقهى كفاف، نسيت كلمة المرور لحسابي وأرغب في استعادته وتعيين كلمة مرور جديدة.\nرقم جوالي المسجل هو: ${cleanPhone || '...'}`
-  )}`
+  const handleGoogleLogin = async () => {
+    setErr('')
+    setLoading(true)
+    const errorMsg = await loginWithGoogle('/account')
+    setLoading(false)
+    if (errorMsg) setErr(errorMsg)
+  }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setErr('')
-    const clean = formatSaudiPhone(f.phone)
-    if (!isValidSaudiPhone(clean)) {
-      setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
-      return
-    }
 
     if (mode === 'login') {
+      const idVal = String(f.phone || '').trim()
+      if (!idVal) {
+        setErr('يرجى إدخال رقم الجوال أو البريد الإلكتروني')
+        return
+      }
+      if (!idVal.includes('@')) {
+        const clean = formatSaudiPhone(idVal)
+        if (!isValidSaudiPhone(clean)) {
+          setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 أو البريد الإلكتروني المسجل')
+          return
+        }
+      }
       setLoading(true)
-      const r = login({ phone: clean, pass: f.pass })
+      const r = await login({ identifier: idVal, pass: f.pass })
       setLoading(false)
       if (r) {
         setErr(r)
       } else {
-        if (clean === '0500000000' || String(f.phone).toLowerCase().trim() === 'admin' || String(f.pass).trim() === 'admin123') {
+        const clean = formatSaudiPhone(idVal)
+        const loggedUser = db.customers.find(
+          (x) => x.phone === clean || (x.email && x.email.toLowerCase() === idVal.toLowerCase())
+        )
+        if (loggedUser?.role === 'admin' || ADMIN_PHONES.includes(loggedUser?.phone)) {
           nav('/admin')
         } else {
           nav('/')
@@ -450,8 +727,17 @@ export function Account() {
     }
 
     if (mode === 'signup') {
+      const clean = formatSaudiPhone(f.phone)
       if (!f.name || !f.name.trim()) {
-        setErr('يرجى إدخال الاسم')
+        setErr('يرجى إدخال الاسم الكامل')
+        return
+      }
+      if (!isValidSaudiPhone(clean)) {
+        setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 ويتكون من 10 أرقام')
+        return
+      }
+      if (!f.email || !f.email.includes('@')) {
+        setErr('يرجى إدخال بريد إلكتروني صحيح لإرسال رمز التحقق')
         return
       }
       if (!f.pass || String(f.pass).length < 4) {
@@ -459,9 +745,58 @@ export function Account() {
         return
       }
       setLoading(true)
-      const r = signup({ name: f.name.trim(), phone: clean, pass: f.pass })
+      const res = await startSignupWithEmailOtp({
+        name: f.name.trim(),
+        phone: clean,
+        email: f.email.trim(),
+        pass: f.pass,
+      })
       setLoading(false)
-      if (r) setErr(r)
+      if (res?.error) {
+        setErr(res.error)
+      } else {
+        setOtpCode('')
+        setMode('verify-signup')
+      }
+      return
+    }
+
+    if (mode === 'verify-signup') {
+      setLoading(true)
+      const errorMsg = await verifySignupEmailOtp({ email: f.email, code: otpCode })
+      setLoading(false)
+      if (errorMsg) setErr(errorMsg)
+      else nav('/')
+      return
+    }
+
+    if (mode === 'forgot') {
+      setLoading(true)
+      const res = await requestEmailPasswordReset({ emailOrPhone: f.email || f.phone })
+      setLoading(false)
+      if (res?.error) {
+        setErr(res.error)
+      } else {
+        setF((prev) => ({ ...prev, email: res.email }))
+        setOtpCode('')
+        setMode('verify-forgot')
+      }
+      return
+    }
+
+    if (mode === 'verify-forgot') {
+      if (resetData.newPass !== resetData.confirmPass) {
+        setErr('كلمتا المرور غير متطابقتين')
+        return
+      }
+      setLoading(true)
+      const errorMsg = await confirmEmailPasswordReset({
+        email: f.email,
+        code: otpCode,
+        newPass: resetData.newPass,
+      })
+      setLoading(false)
+      if (errorMsg) setErr(errorMsg)
       else nav('/')
     }
   }
@@ -472,25 +807,53 @@ export function Account() {
         <div className="page-head">
           <div className="eyebrow">حسابي</div>
           <h1>
-            {mode === 'login'
-              ? 'تسجيل الدخول'
-              : (mode === 'signup' ? 'حساب جديد' : 'استعادة كلمة المرور')}
+            {mode === 'login' && 'تسجيل الدخول'}
+            {mode === 'signup' && 'حساب جديد'}
+            {mode === 'verify-signup' && 'توثيق البريد الإلكتروني'}
+            {(mode === 'forgot' || mode === 'verify-forgot') && 'استعادة كلمة المرور'}
           </h1>
         </div>
 
-        {mode === 'forgot' ? (
-          <div className="panel form">
-            <div style={{ background: 'var(--bg-2)', padding: 16, borderRadius: 14, border: '1px solid var(--line)', textAlign: 'center' }}>
-              <h3 style={{ fontSize: 16, marginBottom: 6 }}>نسيت كلمة المرور؟</h3>
-              <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: '0 0 16px' }}>
-                لا تقلق! نقاطك وحسابك في أمان تام. تواصل مع إدارة مقهى كفاف عبر واتساب لمساعدتك في إعادة تعيين كلمة المرور وتفعيل دخولك فوراً.
-              </p>
+        <form className="panel form" onSubmit={handleSubmit}>
+          {(mode === 'login' || mode === 'signup') && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={loading}
+              onClick={handleGoogleLogin}
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                gap: 10,
+                border: '1px solid var(--line)',
+                background: 'var(--card)',
+                color: 'var(--cream)',
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z" />
+                <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.3 0 10.6 0 12s.6 3.7 1.6 5.6l3.7-2.8z" />
+                <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 19.9 7.4 23 12 23z" />
+              </svg>
+              <span>المتابعة السريعة باستخدام Google</span>
+            </button>
+          )}
+
+          {mode === 'signup' && (
+            <>
+              <div>
+                <label htmlFor="an">الاسم الكامل</label>
+                <input id="an" required value={f.name} onChange={set('name')} placeholder="مثال: سارة أحمد" autoFocus />
+              </div>
 
               <div>
-                <label style={{ textAlign: 'right', display: 'block', fontSize: 12, marginBottom: 4 }}>رقم جوالك المسجل</label>
-                <div className="saudi-phone-input-wrap" style={{ marginBottom: 12 }}>
+                <label htmlFor="ap">رقم الجوال السعودي</label>
+                <div className="saudi-phone-input-wrap">
                   <span className="saudi-flag-prefix">+966</span>
                   <input
+                    id="ap"
+                    required
                     type="tel"
                     inputMode="numeric"
                     dir="ltr"
@@ -501,108 +864,205 @@ export function Account() {
                 </div>
               </div>
 
-              <a
-                href={waForgotUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-whatsapp"
-                style={{ width: '100%', justifyContent: 'center' }}
-              >
-                <span>تواصل مع الإدارة عبر واتساب لاستعادة الحساب</span>
-              </a>
-            </div>
-
-            <div className="actions" style={{ marginTop: 12 }}>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => { setMode('login'); setErr('') }}
-                style={{ width: '100%', justifyContent: 'center' }}
-              >
-                العودة لتسجيل الدخول
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form className="panel form" onSubmit={handleSubmit}>
-
-            {mode === 'signup' && (
               <div>
-                <label htmlFor="an">الاسم الكامل</label>
-                <input id="an" required value={f.name} onChange={set('name')} placeholder="مثال: سارة أحمد" autoFocus />
+                <label htmlFor="ae">البريد الإلكتروني (لإرسال رمز التحقق واستعادة الحساب)</label>
+                <input
+                  id="ae"
+                  type="email"
+                  required
+                  dir="ltr"
+                  placeholder="name@example.com"
+                  value={f.email}
+                  onChange={set('email')}
+                />
               </div>
-            )}
 
-            <div>
-              <label htmlFor="ap">رقم الجوال السعودي</label>
-              <div className="saudi-phone-input-wrap">
-                <span className="saudi-flag-prefix">+966</span>
+              <div>
+                <label htmlFor="aw">كلمة المرور</label>
+                <input
+                  id="aw"
+                  type="password"
+                  required
+                  value={f.pass}
+                  onChange={set('pass')}
+                  placeholder="••••••••"
+                />
+              </div>
+            </>
+          )}
+
+          {mode === 'verify-signup' && (
+            <>
+              <div style={{ background: 'var(--bg-2)', padding: 16, borderRadius: 14, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
+                <h3 style={{ fontSize: 16, marginBottom: 6 }}>أدخل رمز تفعيل الحساب</h3>
+                <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
+                  أرسلنا رمز تحقق مكوناً من 6 أرقام إلى بريدك الإلكتروني <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{f.email}</strong> لضمان صحة البريد وتفعيل حسابك.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="signup-otp">رمز التحقق (6 أرقام)</label>
+                <input
+                  id="signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  maxLength={6}
+                  required
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
+                  style={{ textAlign: 'center', letterSpacing: 6, fontSize: 20, fontWeight: 700 }}
+                  autoFocus
+                />
+              </div>
+            </>
+          )}
+
+          {mode === 'login' && (
+            <>
+              <div>
+                <label htmlFor="ap">رقم الجوال السعودي أو البريد الإلكتروني</label>
                 <input
                   id="ap"
                   required
-                  type="tel"
-                  inputMode="numeric"
+                  type="text"
                   dir="ltr"
-                  placeholder="05XXXXXXXX"
+                  placeholder="05XXXXXXXX أو name@example.com"
                   value={f.phone}
                   onChange={(e) => setF({ ...f, phone: normalizeDigits(e.target.value) })}
                 />
               </div>
-              <small style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4, display: 'block' }}>
-                يجب أن يبدأ بـ 05 ومكون من 10 أرقام (أو اكتب admin)
-              </small>
-            </div>
 
-            <div>
-              <label htmlFor="aw">كلمة المرور</label>
-              <input
-                id="aw"
-                type="password"
-                required
-                value={f.pass}
-                onChange={set('pass')}
-                placeholder="••••••••"
-              />
-            </div>
+              <div>
+                <label htmlFor="aw">كلمة المرور</label>
+                <input
+                  id="aw"
+                  type="password"
+                  required
+                  value={f.pass}
+                  onChange={set('pass')}
+                  placeholder="••••••••"
+                />
+              </div>
+            </>
+          )}
 
-            {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+          {mode === 'forgot' && (
+            <>
+              <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px solid var(--line)', textAlign: 'center' }}>
+                <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
+                  أدخل بريدك الإلكتروني (أو رقم جوالك المسجل) وسنرسل لك فوراً رمز استعادة كلمة المرور ورابط التعيين المباشر إلى بريدك.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="forgot-input">البريد الإلكتروني أو رقم الجوال المسجل</label>
+                <input
+                  id="forgot-input"
+                  type="text"
+                  required
+                  dir="ltr"
+                  placeholder="name@example.com أو 05XXXXXXXX"
+                  value={f.email}
+                  onChange={(e) => setF({ ...f, email: normalizeDigits(e.target.value) })}
+                  autoFocus
+                />
+              </div>
+            </>
+          )}
 
-            <button className="btn btn-gold" type="submit" disabled={loading} style={{ justifyContent: 'center' }}>
-              {loading
-                ? 'جاري المعالجة...'
-                : (mode === 'login' ?'دخول' : 'إنشاء الحساب (واكسب 20 نقطة)')}
-            </button>
+          {mode === 'verify-forgot' && (
+            <>
+              <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
+                <p style={{ fontSize: 13, color: 'var(--cream)', margin: 0 }}>
+                  تم إرسال رمز الاستعادة إلى بريدك: <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{f.email}</strong>
+                </p>
+              </div>
+              <div>
+                <label htmlFor="forgot-otp">رمز الاستعادة (6 أرقام)</label>
+                <input
+                  id="forgot-otp"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  maxLength={6}
+                  required
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(normalizeDigits(e.target.value).replace(/\D/g, ''))}
+                  style={{ textAlign: 'center', letterSpacing: 6, fontSize: 18, fontWeight: 700 }}
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label htmlFor="forgot-new-pass">كلمة المرور الجديدة</label>
+                <input
+                  id="forgot-new-pass"
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={resetData.newPass}
+                  onChange={(e) => setResetData({ ...resetData, newPass: e.target.value })}
+                />
+              </div>
+              <div>
+                <label htmlFor="forgot-conf-pass">تأكيد كلمة المرور الجديدة</label>
+                <input
+                  id="forgot-conf-pass"
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={resetData.confirmPass}
+                  onChange={(e) => setResetData({ ...resetData, confirmPass: e.target.value })}
+                />
+              </div>
+            </>
+          )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 12 }}>
-              {mode === 'login' ? (
-                <>
-                  <button
-                    type="button"
-                    style={{ color: 'var(--gold-2)', fontSize: 14 }}
-                    onClick={() => { setMode('signup'); setErr('') }}
-                  >
-                    ليس لديك حساب؟ سجّل الآن (واكسب 20 نقطة ترحيبية)
-                  </button>
-                  <button
-                    type="button"
-                    style={{ color: 'var(--muted)', fontSize: 13 }}
-                    onClick={() => { setMode('forgot'); setErr('') }}
-                  >
-                    نسيت كلمة المرور؟ تواصل مع الإدارة لمساعدتك
-                  </button>
-                </>
-              ) : (
+          {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+
+          <button className="btn btn-gold" type="submit" disabled={loading} style={{ justifyContent: 'center' }}>
+            {loading
+              ? 'جاري المعالجة...'
+              : mode === 'login'
+                ? 'دخول'
+                : mode === 'signup'
+                  ? 'إرسال رمز التحقق للبريد (واكسب 20 نقطة)'
+                  : mode === 'verify-signup'
+                    ? 'تأكيد الرمز وتفعيل الحساب'
+                    : mode === 'forgot'
+                      ? 'إرسال رمز الاستعادة للبريد الإلكتروني'
+                      : 'حفظ كلمة المرور الجديدة والدخول'}
+          </button>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            {mode === 'login' ? (
+              <>
                 <button
                   type="button"
                   style={{ color: 'var(--gold-2)', fontSize: 14 }}
-                  onClick={() => { setMode('login'); setErr('') }}
+                  onClick={() => { setMode('signup'); setErr('') }}
                 >
-                  لديك حساب بالفعل؟ سجّل الدخول
+                  ليس لديك حساب؟ سجّل الآن (واكسب 20 نقطة ترحيبية)
                 </button>
-              )}
-            </div>
-          </form>
-        )}
+                <button
+                  type="button"
+                  style={{ color: 'var(--muted)', fontSize: 13 }}
+                  onClick={() => { setMode('forgot'); setErr('') }}
+                >
+                  نسيت كلمة المرور؟ استعدها عبر بريدك الإلكتروني
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                style={{ color: 'var(--gold-2)', fontSize: 14 }}
+                onClick={() => { setMode(mode === 'verify-signup' ? 'signup' : 'login'); setErr('') }}
+              >
+                {mode === 'verify-signup' ? 'تعديل بيانات التسجيل أو البريد' : 'العودة لتسجيل الدخول'}
+              </button>
+            )}
+          </div>
+        </form>
       </div>
     )
   }
@@ -751,16 +1211,22 @@ export function OrderTracking() {
   const { id } = useParams()
   const { db, user } = useStore()
 
-  const o = db.orders.find((x) => x.id === id || String(x.no) === id)
-
   // البحث عن جميع طلبات هذا العميل لتمكينه من التبديل بينها ومتابعتها إذا كان لديه أكثر من طلب
   let savedLocalOrderIds = []
   try {
     savedLocalOrderIds = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
   } catch {}
 
+  const isOrderOwnedByCurrentSession = (orderItem) => Boolean(
+    orderItem && (
+      (user && (orderItem.customerId === user.id || (user.phone && orderItem.phone === user.phone) || user.role === 'admin')) ||
+      savedLocalOrderIds.includes(orderItem.id)
+    )
+  )
+
+  const o = db.orders.find((x) => x.id === id || (String(x.no) === id && isOrderOwnedByCurrentSession(x)))
+
   const myOrders = db.orders.filter((x) => {
-    if (x.id === o?.id || String(x.no) === id) return true
     if (user && (x.customerId === user.id || (user.phone && x.phone === user.phone))) return true
     if (savedLocalOrderIds.includes(x.id)) return true
     return false
@@ -768,6 +1234,14 @@ export function OrderTracking() {
 
   const myActiveOrders = myOrders.filter(isActiveOrder)
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
+
+  const isOwner = isOrderOwnedByCurrentSession(o)
+  const displayPhone = o?.phone
+    ? (isOwner ? o.phone : '05********')
+    : ''
+  const displayAddress = isOwner
+    ? (o?.address || 'موقع العميل المحدد على الخريطة')
+    : (o?.deliveryZone?.name ? `نطاق: ${o.deliveryZone.name} (محمي للخصوصية)` : 'تم حجب العنوان لحماية الخصوصية')
 
   if (!o) {
     return (
@@ -786,9 +1260,17 @@ export function OrderTracking() {
 
   const isDelivery = o.type === 'delivery'
   const isCancelled = o.status === 'ملغي'
+  const needsPaymentCoord = !isCancelled && isManualCoordinationPayment(o.paymentMethod) && o.status === 'جديد'
 
   const steps = [
-    { key: 'جديد', label: 'تم استلام الطلب', desc: 'استلمنا طلبك وبانتظار بدء التجهيز', icon: I.clock },
+    {
+      key: 'جديد',
+      label: 'تم استلام الطلب',
+      desc: needsPaymentCoord
+        ? 'استلمنا طلبك — بانتظار تنسيق الدفع عبر واتساب لبدء التحضير'
+        : 'استلمنا طلبك وبانتظار بدء التجهيز',
+      icon: I.clock,
+    },
     { key: 'قيد التحضير', label: 'جاري التحضير', desc: 'الباريستا يجهز مشروباتك وحلاك بعناية', icon: I.cup },
     {
       key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
@@ -806,18 +1288,17 @@ export function OrderTracking() {
 
   const progressPercent = isCancelled ? 0 : Math.round((activeIdx / (steps.length - 1)) * 100)
 
-  const paymentLabels = {
-    apple_pay: 'Apple Pay',
-    card: 'بطاقة مدى / ائتمانية',
-    cash: 'الدفع عند الاستلام',
-  }
-
   const typeLabels = {
     pickup: 'استلام من الفرع',
     delivery: 'توصيل للموقع',
   }
 
+  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp, '966500000000')
   const waSupportText = encodeURIComponent(`مرحباً كفاف، استفسر بخصوص طلبي #${o.no}`)
+  const customerPaymentWaUrl = buildCustomerPaymentWhatsAppUrl({
+    order: o,
+    cafeWhatsapp: cafeWaPhone,
+  })
 
   return (
     <div className="container kifaf-page-container order-track-page">
@@ -917,6 +1398,58 @@ export function OrderTracking() {
         )}
       </div>
 
+      {/* بطاقة تنسيق الدفع عبر واتساب للطلبات التي تنتظر الحساب البنكي أو رابط الدفع */}
+      {needsPaymentCoord && (
+        <div
+          className="panel"
+          style={{
+            marginBottom: 20,
+            padding: '18px 20px',
+            borderRadius: 16,
+            border: '1px solid rgba(37, 211, 102, 0.38)',
+            background: 'linear-gradient(135deg, rgba(37, 211, 102, 0.11), rgba(214, 167, 106, 0.08))',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+          }}
+        >
+          <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#4ade80', marginBottom: 4 }}>
+              {I.wa}
+              <span>خطوة تأكيد السداد</span>
+            </div>
+            <h3 style={{ fontSize: 17, margin: '0 0 6px', color: 'var(--cream)' }}>
+              تواصل معنا عبر واتساب لاستلام الحساب البنكي أو رابط الدفع
+            </h3>
+            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: 0, lineHeight: 1.65 }}>
+              وصل طلبك الآن إلى كاشير كفاف! سيتواصل معك فريقنا على جوالك لإرسال بيانات التحويل أو رابط الدفع، أو يمكنك مراسلتنا مباشرة الآن لتسريع بدء التحضير.
+            </p>
+          </div>
+          <a
+            href={customerPaymentWaUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-wa"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              padding: '12px 20px',
+              fontWeight: 700,
+              fontSize: 14,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {I.wa}
+            <span>مراسلة المقهى لإتمام الدفع</span>
+          </a>
+        </div>
+      )}
+
       {/* بطاقة موقع استلام الفرع (إذا كان استلام) أو موقع التوصيل المحدد (إذا كان توصيل) */}
       {!isCancelled && (
         o.type === 'pickup' ? (
@@ -973,23 +1506,25 @@ export function OrderTracking() {
             <div className="location-showcase-body">
               <div className="location-info-row">
                 <span className="info-label">العنوان:</span>
-                <strong className="info-value">{o.address || 'موقع العميل المحدد على الخريطة'}</strong>
+                <strong className="info-value">{displayAddress}</strong>
               </div>
             </div>
 
-            <div className="location-showcase-footer">
-              <a
-                href={o.mapLink || (o.deliveryLocation ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}` : `https://maps.google.com/?q=16.9555,42.5445`)}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-ghost"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
-              >
-                {I.map}
-                <span>عرض موقع التوصيل في Google Maps</span>
-                <span>↗</span>
-              </a>
-            </div>
+            {isOwner && (
+              <div className="location-showcase-footer">
+                <a
+                  href={o.mapLink || (o.deliveryLocation ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}` : `https://maps.google.com/?q=16.9555,42.5445`)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-ghost"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+                >
+                  {I.map}
+                  <span>عرض موقع التوصيل في Google Maps</span>
+                  <span>↗</span>
+                </a>
+              </div>
+            )}
           </div>
         )
       )}
@@ -1011,7 +1546,7 @@ export function OrderTracking() {
               </div>
             ))}
           </div>
-          {o.note && (
+          {isOwner && o.note && (
             <div className="order-note-box">
               <strong>ملاحظاتك للباريستا:</strong>
               <p>{o.note}</p>
@@ -1027,17 +1562,20 @@ export function OrderTracking() {
             {o.discount > 0 && <div className="sum discount"><span>خصم الكوبون</span><span>-{money(o.discount)}</span></div>}
             {o.pointsDiscount > 0 && <div className="sum discount"><span>خصم النقاط ({o.pointsUsed} نقطة)</span><span>-{money(o.pointsDiscount)}</span></div>}
             {o.deliveryFee > 0 && <div className="sum"><span>رسوم التوصيل</span><span>{money(o.deliveryFee)}</span></div>}
-            <div className="sum total"><span>المبلغ المدفوع</span><span>{money(o.total)}</span></div>
+            <div className="sum total">
+              <span>{needsPaymentCoord || (o.paymentMethod === 'cash' && o.status !== 'مكتمل') ? 'الإجمالي المستحق' : 'إجمالي الطلب'}</span>
+              <span>{money(o.total)}</span>
+            </div>
           </div>
 
           <div className="order-meta-badges">
             <div className="meta-badge">
               <span className="meta-badge-title">طريقة الدفع:</span>
-              <strong>{paymentLabels[o.paymentMethod] || 'Apple Pay'}</strong>
+              <strong>{getPaymentMethodLabel(o.paymentMethod, o.type)}</strong>
             </div>
             <div className="meta-badge">
               <span className="meta-badge-title">المستلم:</span>
-              <strong>{o.name} ({o.phone})</strong>
+              <strong>{isOwner ? o.name : o.name?.split(' ')[0]} ({displayPhone})</strong>
             </div>
           </div>
 

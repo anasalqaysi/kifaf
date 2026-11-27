@@ -11,6 +11,12 @@ import { ResponsiveTable } from './ResponsiveTable.jsx'
 import { useOverlay } from './useOverlay.js'
 import { ORDER_CHIMES } from './chimePresets.js'
 import { getOrderChime, setOrderChime } from './audio.js'
+import {
+  DEFAULT_PAYMENT_SETTINGS,
+  getPaymentMethodLabel,
+  isManualCoordinationPayment,
+  buildAdminPaymentWhatsAppUrl,
+} from './paymentMethods.js'
 
 const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
 const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
@@ -1004,7 +1010,27 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
 function Orders() {
   const { db, setOrderStatus, notify } = useStore()
   const [f, setF] = useState('الكل')
+  const [linkModalOrder, setLinkModalOrder] = useState(null)
+  const [customPaymentLink, setCustomPaymentLink] = useState('')
   const list = db.orders.filter((o) => f === 'الكل' || o.status === f)
+
+  const openPaymentLinkModal = (order) => {
+    setLinkModalOrder(order)
+    setCustomPaymentLink(db.paymentSettings?.defaultPaymentLink || '')
+  }
+
+  const handleSendPaymentLink = (e) => {
+    e.preventDefault()
+    if (!linkModalOrder) return
+    const url = buildAdminPaymentWhatsAppUrl({
+      order: linkModalOrder,
+      paymentSettings: db.paymentSettings,
+      mode: 'link',
+      customPaymentLink,
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+    setLinkModalOrder(null)
+  }
 
   const changeStatusWithWhatsApp = async (event, order, status) => {
     event.preventDefault()
@@ -1136,8 +1162,15 @@ function Orders() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{money(o.total)}</div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        {{ apple_pay: 'Apple Pay', card: 'بطاقة مدى/ائتمان', cash: 'عند الاستلام' }[o.paymentMethod] || 'مدفوع'}
+                      <div
+                        style={{
+                          fontSize: 12,
+                          marginTop: 2,
+                          color: isManualCoordinationPayment(o.paymentMethod) ? 'var(--gold-2)' : 'var(--muted)',
+                          fontWeight: isManualCoordinationPayment(o.paymentMethod) ? 600 : 400,
+                        }}
+                      >
+                        {getPaymentMethodLabel(o.paymentMethod, o.type)}
                       </div>
                       {o.coupon && <div style={{ fontSize: 12, color: 'var(--gold-2)' }}>كوبون: {o.coupon}</div>}
                     </td>
@@ -1291,17 +1324,48 @@ function Orders() {
                       </div>
                     </td>
                     <td>
-                      <a
-                        className="btn btn-wa btn-sm"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={getOrderStatusWhatsAppUrl(o, o.status)}
-                        title={`إرسال إشعار حالة الطلب (${o.status}) للعميل عبر واتساب`}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, padding: '6px 12px', fontSize: 12 }}
-                      >
-                        {I.wa}
-                        <span>إشعار ({o.status})</span>
-                      </a>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+                        {isManualCoordinationPayment(o.paymentMethod) && o.status !== 'ملغي' && o.status !== 'مكتمل' && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                            <a
+                              className="btn btn-gold btn-sm"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={buildAdminPaymentWhatsAppUrl({
+                                order: o,
+                                paymentSettings: db.paymentSettings,
+                                mode: 'bank',
+                              })}
+                              title="إرسال بيانات الحساب البنكي والآيبان للعميل عبر واتساب"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', fontSize: 11.5, fontWeight: 700 }}
+                            >
+                              {I.wa}
+                              <span>إرسال الحساب البنكي</span>
+                            </a>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => openPaymentLinkModal(o)}
+                              title="إرسال رابط دفع مباشر للعميل عبر واتساب"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', fontSize: 11.5, fontWeight: 600 }}
+                            >
+                              {I.card}
+                              <span>إرسال رابط دفع</span>
+                            </button>
+                          </div>
+                        )}
+                        <a
+                          className="btn btn-wa btn-sm"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={getOrderStatusWhatsAppUrl(o, o.status)}
+                          title={`إرسال إشعار حالة الطلب (${o.status}) للعميل عبر واتساب`}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, padding: '6px 12px', fontSize: 12 }}
+                        >
+                          {I.wa}
+                          <span>إشعار ({o.status})</span>
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -1310,68 +1374,55 @@ function Orders() {
           </ResponsiveTable>
         </div>
       )}
+
+      {linkModalOrder && (
+        <Modal
+          title={`إرسال رابط دفع للطلب #${linkModalOrder.no} (${linkModalOrder.name})`}
+          onClose={() => setLinkModalOrder(null)}
+        >
+          <form className="form" onSubmit={handleSendPaymentLink}>
+            <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.6 }}>
+              الإجمالي المطلوب سداده لهذا الطلب هو <strong style={{ color: 'var(--gold-2)' }}>{money(linkModalOrder.total)}</strong>. الصق رابط الدفع أدناه ليتم إرساله للعميل عبر واتساب مع تفاصيل الطلب.
+            </p>
+            <Field label="رابط الدفع المباشر (URL)">
+              <input
+                type="url"
+                dir="ltr"
+                placeholder="https://pay..."
+                value={customPaymentLink}
+                onChange={(e) => setCustomPaymentLink(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <div className="actions" style={{ marginTop: 12 }}>
+              <button type="submit" className="btn btn-wa" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {I.wa}
+                <span>فتح واتساب وإرسال الرابط</span>
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setLinkModalOrder(null)}>
+                إلغاء
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   )
 }
 
 
-function generateSecurePin() {
-  return Math.floor(100000 + Math.random() * 900000).toString()
-}
-
 /* ---------------- Customers ---------------- */
 function Customers() {
-  const { db, api, notify } = useStore()
+  const { db, api } = useStore()
   const [q, setQ] = useState('')
-  const [resetCust, setResetCust] = useState(null)
-  const [newPass, setNewPass] = useState('1234')
-  const [showPass, setShowPass] = useState(false)
 
-  const list = db.customers.filter((c) => c.role === 'customer' && (c.name + c.phone).includes(q))
+  const list = db.customers.filter((c) => c.role === 'customer' && (c.name + c.phone + (c.email || '')).includes(q))
   const spent = (cid) => db.orders.filter((o) => o.customerId === cid && o.status === 'مكتمل').reduce((s, o) => s + o.total, 0)
-
-  const openResetModal = (c) => {
-    setResetCust(c)
-    // توليد رمز مؤقت فريد من 6 أرقام يصعب تخمينه
-    setNewPass(generateSecurePin())
-    setShowPass(true)
-  }
-
-  const handleSavePassword = (sendWa = false) => {
-    if (!resetCust) return
-    const p = String(newPass || '').trim()
-    if (!p || p.length < 4) {
-      alert('كلمة المرور المؤقتة يجب ألا تقل عن 4 خانات')
-      return
-    }
-    // يتم حفظ كلمة المرور مع وسم needsPasswordChange ليجبر العميل على تغييرها فور الدخول
-    api.customers.save({ ...resetCust, pass: p, needsPasswordChange: true })
-    notify(`تم إنشاء كلمة المرور المؤقتة للعميل (${resetCust.name}) بنجاح`)
-
-    if (sendWa) {
-      const cleanPhone = resetCust.phone.replace(/^0/, '966')
-      const origin = window.location.origin
-      const msg = [
-        `أهلاً بك عميلنا العزيز ${resetCust.name} في مقهى كفاف`,
-        'تم إنشاء كلمة مرور مؤقتة لحسابك لمساعدتك في تسجيل الدخول.',
-        '',
-        `رقم الجوال: ${resetCust.phone}`,
-        `كلمة المرور المؤقتة: ${p}`,
-        '',
-        'لحماية خصوصيتك التامة، سيطلب منك النظام فور تسجيل الدخول تعيين كلمة مرور جديدة وسرية خاصة بك لن تظهر لأحد.',
-        '',
-        `رابط الدخول السريع: ${origin}/account`,
-      ].join('\n')
-      window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank')
-    }
-
-    setResetCust(null)
-  }
 
   return (
     <>
       <Head title="إدارة العملاء">
-        <input type="search" aria-label="بحث عن عميل بالاسم أو الجوال" style={{ width: 220 }} placeholder="بحث بالاسم أو الجوال" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" aria-label="بحث عن عميل بالاسم أو الجوال أو البريد" style={{ width: 240 }} placeholder="بحث بالاسم أو الجوال أو البريد" value={q} onChange={(e) => setQ(e.target.value)} />
       </Head>
       <div className="panel tbl-wrap">
         <ResponsiveTable emptyText="">
@@ -1379,10 +1430,11 @@ function Customers() {
             <tr>
               <th>الاسم</th>
               <th>الجوال</th>
+              <th>البريد الإلكتروني</th>
               <th>الطلبات</th>
               <th>الإنفاق</th>
               <th>النقاط</th>
-              <th>إجراءات الحساب</th>
+              <th>التواصل</th>
               <th>تعديل النقاط / حذف</th>
             </tr>
           </thead>
@@ -1390,21 +1442,13 @@ function Customers() {
             {list.map((c) => (
               <tr key={c.id}>
                 <td><strong>{c.name}</strong></td>
-                <td><span dir="ltr">{c.phone}</span></td>
+                <td><span dir="ltr">{c.phone || '—'}</span></td>
+                <td><span dir="ltr" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{c.email || '—'}</span></td>
                 <td>{db.orders.filter((o) => o.customerId === c.id).length}</td>
                 <td>{money(spent(c.id))}</td>
                 <td><b style={{ color: 'var(--gold-2)' }}>{c.points}</b></td>
                 <td>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      style={{ color: 'var(--gold-2)', borderColor: 'var(--gold-2)', gap: 4 }}
-                      onClick={() => openResetModal(c)}
-                      title="إنشاء كلمة مرور مؤقتة لمساعدة العميل في تسجيل الدخول"
-                    >
-                      إنشاء كلمة مؤقتة
-                    </button>
+                  {c.phone && (
                     <a
                       className="btn btn-wa btn-sm"
                       target="_blank"
@@ -1414,7 +1458,7 @@ function Customers() {
                     >
                       {I.wa}
                     </a>
-                  </div>
+                  )}
                 </td>
                 <td className="actions">
                   <button className="btn btn-ghost btn-sm" onClick={() => api.customers.save({ ...c, points: c.points + 50 })}>+50</button>
@@ -1427,81 +1471,6 @@ function Customers() {
         </ResponsiveTable>
         {list.length === 0 && <div className="empty">لا يوجد عملاء</div>}
       </div>
-
-      {resetCust && (
-        <Modal title={`إنشاء كلمة مرور مؤقتة للعميل: ${resetCust.name}`} onClose={() => setResetCust(null)}>
-          <div className="form">
-            <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px solid var(--line)', marginBottom: 12 }}>
-              <div style={{ marginBottom: 6 }}><strong>العميل:</strong> {resetCust.name}</div>
-              <div style={{ marginBottom: 6 }}><strong>رقم الجوال:</strong> <span dir="ltr">{resetCust.phone}</span></div>
-              <div style={{ fontSize: 13, color: '#2ecc71', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontWeight: 600 }}>
-                {I.lock}
-                <span>كلمة المرور الحالية لا تُعرض في هذه النافذة</span>
-              </div>
-            </div>
-
-            <div style={{ background: 'rgba(214, 167, 106, 0.1)', border: '1px dashed var(--gold-2)', padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.6, color: 'var(--cream)', marginBottom: 12 }}>
-              <strong>حماية خصوصية العميل:</strong> كمدير للنظام يمكنك فقط إنشاء كلمة مرور مؤقتة لمساعدة العميل على تسجيل الدخول. بمجرد دخوله، سيُطلب منه تعيين كلمة مرور جديدة وسرية خاصة به ولن تظهر هنا أبداً.
-            </div>
-
-            <Field label="كلمة المرور المؤقتة للعميل">
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  value={newPass}
-                  onChange={(e) => setNewPass(e.target.value)}
-                  placeholder="أدخل كلمة المرور المؤقتة"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowPass(!showPass)}
-                  style={{ whiteSpace: 'nowrap' }}
-                >
-                  {showPass ? 'إخفاء' : 'إظهار'}
-                </button>
-              </div>
-            </Field>
-
-            <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setNewPass(Math.floor(100000 + Math.random() * 900000).toString())}
-              >
-                توليد رمز مؤقت (6 أرقام)
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setNewPass('1234')}
-              >
-                تعيين: 1234
-              </button>
-            </div>
-
-            <div className="actions" style={{ marginTop: 16 }}>
-              <button
-                type="button"
-                className="btn btn-gold"
-                onClick={() => handleSavePassword(false)}
-                style={{ flex: 1, justifyContent: 'center' }}
-              >
-                حفظ كلمة المرور المؤقتة
-              </button>
-              <button
-                type="button"
-                className="btn btn-wa"
-                onClick={() => handleSavePassword(true)}
-                style={{ flex: 1, justifyContent: 'center', background: '#25D366', color: '#fff' }}
-              >
-                حفظ وإرسال للعميل عبر واتساب
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </>
   )
 }
@@ -1579,27 +1548,135 @@ function Offers() {
 
 /* ---------------- Settings ---------------- */
 function Settings() {
-  const { db, saveSettings, resetAll, notify } = useStore()
+  const { db, saveSettings, savePaymentSettings, resetAll, notify } = useStore()
   const [s, setS] = useState(db.settings)
+  const [p, setP] = useState(() => ({
+    ...DEFAULT_PAYMENT_SETTINGS,
+    ...(db.paymentSettings || {}),
+  }))
+
   const set = (k, num) => (e) => setS({ ...s, [k]: num ? Number(e.target.value) : e.target.value })
+  const setPay = (k) => (e) => setP({ ...p, [k]: e.target.value })
+
+  const handleSaveAllSettings = async (e) => {
+    e.preventDefault()
+    await Promise.all([
+      saveSettings(s),
+      savePaymentSettings(p),
+    ])
+    notify('تم حفظ الإعدادات وواجهة الدفع بنجاح')
+  }
+
   return (
     <>
       <Head title="الإعدادات" />
-      <form className="panel form" style={{ maxWidth: 640 }} onSubmit={(e) => { e.preventDefault(); saveSettings(s); notify('تم حفظ الإعدادات') }}>
-        <div className="two compact-fields">
-          <Field label="اسم المقهى"><input value={s.name} onChange={set('name')} /></Field>
-          <Field label="رقم واتساب (بصيغة دولية بدون +)"><input value={s.whatsapp} onChange={set('whatsapp')} dir="ltr" /></Field>
+      <form
+        className="form"
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 20, alignItems: 'start' }}
+        onSubmit={handleSaveAllSettings}
+      >
+        <div className="panel form">
+          <h3>بيانات المقهى ونظام الولاء</h3>
+          <div className="two compact-fields">
+            <Field label="اسم المقهى"><input value={s.name} onChange={set('name')} /></Field>
+            <Field label="رقم واتساب (بصيغة دولية بدون +)"><input value={s.whatsapp} onChange={set('whatsapp')} dir="ltr" /></Field>
+          </div>
+          <Field label="العنوان"><input value={s.address} onChange={set('address')} /></Field>
+          <Field label="ساعات العمل"><textarea rows={3} value={s.hours} onChange={set('hours')} placeholder={'الفترة الصباحية: من 7 صباحاً إلى 12 ظهراً\nالفترة المسائية: من 4 عصراً إلى 11 مساءً'} style={{ resize: 'vertical' }} /></Field>
+          <h3 style={{ marginTop: 8 }}>نظام الولاء</h3>
+          <div className="two compact-fields">
+            <Field label="نقاط لكل ريال"><input type="number" min="0" step="0.1" value={s.pointsPerRiyal} onChange={set('pointsPerRiyal', true)} /></Field>
+            <Field label="نقاط الاستبدال"><input type="number" min="1" value={s.redeemPoints} onChange={set('redeemPoints', true)} /></Field>
+          </div>
+          <Field label="قيمة الخصم عند الاستبدال بالريال السعودي"><input type="number" min="1" value={s.redeemValue} onChange={set('redeemValue', true)} /></Field>
+          <div className="actions" style={{ marginTop: 8 }}>
+            <button className="btn btn-gold" type="submit">حفظ جميع الإعدادات</button>
+            <button type="button" className="btn btn-danger" onClick={() => confirm('سيتم مسح كل البيانات وإعادة البيانات التجريبية. متأكد؟') && resetAll()}>إعادة ضبط البيانات</button>
+          </div>
         </div>
-        <Field label="العنوان"><input value={s.address} onChange={set('address')} /></Field>
-        <Field label="ساعات العمل"><textarea rows={3} value={s.hours} onChange={set('hours')} placeholder={'الفترة الصباحية: من 7 صباحاً إلى 12 ظهراً\nالفترة المسائية: من 4 عصراً إلى 11 مساءً'} style={{ resize: 'vertical' }} /></Field>
-        <h3 style={{ marginTop: 8 }}>نظام الولاء</h3>
-        <div className="two compact-fields">
-          <Field label="نقاط لكل ريال"><input type="number" min="0" step="0.1" value={s.pointsPerRiyal} onChange={set('pointsPerRiyal', true)} /></Field>
-          <Field label="نقاط الاستبدال"><input type="number" min="1" value={s.redeemPoints} onChange={set('redeemPoints', true)} /></Field>
+
+        <div className="panel form">
+          <h3>واجهة الدفع وبيانات التحويل</h3>
+          <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '-4px 0 8px', lineHeight: 1.6 }}>
+            اختر الواجهة التي تظهر للعملاء عند إتمام الطلب. واجهة بوابة الدفع الإلكتروني محفوظة بالكامل لتفعيلها متى ما ربطت مزود الدفع مستقبلاً.
+          </p>
+
+          <div style={{ display: 'grid', gap: 10 }}>
+            {[
+              [
+                'direct',
+                'واجهة التنسيق المباشر (الحالية — بدون بوابة دفع)',
+                'يعتمد العميل طلبه، وتتواصل معه عبر واتساب لإرسال الحساب البنكي أو رابط الدفع (مع خيار الدفع عند الاستلام).',
+              ],
+              [
+                'gateway',
+                'واجهة بوابة الدفع الإلكتروني المحفوظة (Apple Pay والبطاقات)',
+                'تُعرض خيارات Apple Pay والبطاقة البنكية والدفع عند الاستلام (تُفعّل عند إتمام الربط مع مزود الدفع).',
+              ],
+            ].map(([modeKey, title, desc]) => {
+              const active = (p.checkoutMode || 'direct') === modeKey
+              return (
+                <label
+                  key={modeKey}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '20px minmax(0, 1fr)',
+                    gap: 10,
+                    alignItems: 'start',
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    cursor: 'pointer',
+                    border: active ? '1.5px solid var(--gold-2)' : '1px solid var(--line)',
+                    background: active ? 'rgba(214, 167, 106, 0.1)' : 'var(--bg-2)',
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="checkout-ui-mode"
+                    checked={active}
+                    onChange={() => setP({ ...p, checkoutMode: modeKey })}
+                    style={{ width: 18, height: 18, marginTop: 3, accentColor: 'var(--gold-2)' }}
+                  />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: active ? 'var(--gold-2)' : 'var(--cream)' }}>
+                      {title}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3, lineHeight: 1.5 }}>
+                      {desc}
+                    </div>
+                  </div>
+                </label>
+              )
+            })}
+          </div>
+
+          <h4 style={{ marginTop: 12, marginBottom: 0, color: 'var(--gold-2)', fontSize: 14 }}>
+            بيانات الحساب البنكي ورابط الدفع (تُرسل بضغطة زر من الطلبات)
+          </h4>
+          <div className="two compact-fields">
+            <Field label="اسم البنك">
+              <input placeholder="مثال: مصرف الراجحي" value={p.bankName || ''} onChange={setPay('bankName')} />
+            </Field>
+            <Field label="اسم صاحب الحساب">
+              <input placeholder="اسم المؤسسة أو الحساب" value={p.accountHolder || ''} onChange={setPay('accountHolder')} />
+            </Field>
+          </div>
+          <Field label="رقم الآيبان (IBAN)">
+            <input dir="ltr" placeholder="SA00 0000 0000 0000 0000 0000" value={p.iban || ''} onChange={setPay('iban')} />
+          </Field>
+          <div className="two compact-fields">
+            <Field label="رقم التحويل السريع / STC Pay (اختياري)">
+              <input dir="ltr" placeholder="05XXXXXXXX" value={p.stcPayPhone || ''} onChange={setPay('stcPayPhone')} />
+            </Field>
+            <Field label="رابط دفع افتراضي (اختياري)">
+              <input dir="ltr" placeholder="https://..." value={p.defaultPaymentLink || ''} onChange={setPay('defaultPaymentLink')} />
+            </Field>
+          </div>
+
+          <div className="actions" style={{ marginTop: 8 }}>
+            <button className="btn btn-gold" type="submit">حفظ إعدادات الدفع</button>
+          </div>
         </div>
-        <Field label="قيمة الخصم عند الاستبدال بالريال السعودي"><input type="number" min="1" value={s.redeemValue} onChange={set('redeemValue', true)} /></Field>
-        <div className="actions"><button className="btn btn-gold" type="submit">حفظ</button>
-          <button type="button" className="btn btn-danger" onClick={() => confirm('سيتم مسح كل البيانات وإعادة البيانات التجريبية. متأكد؟') && resetAll()}>إعادة ضبط البيانات</button></div>
       </form>
     </>
   )
@@ -2115,6 +2192,8 @@ export default function Admin() {
                 <span className="banner-detail-sep">•</span>
                 <span>المبلغ: <b style={{ color: 'var(--gold-2)' }}>{money(newOrderAlert.total)}</b></span>
                 <span className="banner-detail-sep">•</span>
+                <span>الدفع: <b>{getPaymentMethodLabel(newOrderAlert.paymentMethod, newOrderAlert.type)}</b></span>
+                <span className="banner-detail-sep">•</span>
                 <span className="banner-items-list">
                   {newOrderAlert.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
                 </span>
@@ -2144,6 +2223,22 @@ export default function Admin() {
               </div>
             </div>
             <div className="banner-actions">
+              {isManualCoordinationPayment(newOrderAlert.paymentMethod) && (
+                <a
+                  className="btn btn-wa btn-sm"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={buildAdminPaymentWhatsAppUrl({
+                    order: newOrderAlert,
+                    paymentSettings: db.paymentSettings,
+                    mode: 'bank',
+                  })}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}
+                >
+                  {I.wa}
+                  <span>إرسال الحساب البنكي</span>
+                </a>
+              )}
               <button
                 type="button"
                 className="btn btn-gold btn-sm"
@@ -2188,7 +2283,10 @@ export default function Admin() {
           <Route path="customers" element={<Customers />} />
           <Route path="coupons" element={<Coupons />} />
           <Route path="offers" element={<Offers />} />
-          <Route path="settings" element={<Settings />} />
+          <Route
+            path="settings"
+            element={<Settings key={`${db.settings?.whatsapp || ''}-${db.paymentSettings?.checkoutMode || ''}-${db.paymentSettings?.iban || ''}-${db.paymentSettings?.updatedAt || ''}`} />}
+          />
         </Routes>
       </div>
       {toast && <div className="toast" role="status" key={toast.id}>{toast.msg}</div>}

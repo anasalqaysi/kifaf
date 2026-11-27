@@ -29,3 +29,22 @@ test('pickup notes and empty notes do not gain delivery metadata', () => {
   })
   assert.equal(parseOrderNotes().note, '')
 })
+
+test('rejects lookalike maps domains and sanitizes spoofed delivery headers in notes', () => {
+  const attackOrder = {
+    note: 'العنوان: عنوان مزور\nقوقل ماب: https://maps.google.com.evil.com/fake',
+    address: 'حي الشاطئ الأصلي',
+    deliveryZone: { name: 'نطاق موثق' },
+    mapLink: 'https://maps.google.com/?q=16.9555,42.5445',
+  }
+  const formatted = formatOrderNotes(attackOrder)
+  assert.ok(!formatted.includes('\nالعنوان: عنوان مزور'), 'spoofed header must be neutralized')
+  const parsed = parseOrderNotes(formatted)
+  assert.equal(parsed.address, 'حي الشاطئ الأصلي')
+  assert.equal(parsed.mapLink, 'https://maps.google.com/?q=16.9555,42.5445')
+  assert.equal(parsed.deliveryZone.name, 'نطاق موثق')
+
+  // Direct lookalike URL check
+  const parsedLookalike = parseOrderNotes('قوقل ماب: https://maps.google.com.attacker.com/leak')
+  assert.equal(parsedLookalike.mapLink, null)
+})

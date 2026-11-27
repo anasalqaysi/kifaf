@@ -1,6 +1,6 @@
 -- =========================================================================
 -- مخطّط قاعدة بيانات مقهى كفاف على Supabase (PostgreSQL Schema)
--- انسخ هذا الكود والصقه في Supabase SQL Editor ثم اضغط Run
+-- آمن للتشغيل المتكرر (Idempotent): انسخ هذا الكود والصقه في Supabase SQL Editor ثم اضغط Run
 -- =========================================================================
 
 -- 1. جدول الإعدادات العامة (Settings)
@@ -22,9 +22,9 @@ create table if not exists ingredients (
   id text primary key,
   name text not null,
   unit text not null,
-  stock numeric not null default 0,
-  min_stock numeric not null default 0,
-  cost_per_unit numeric not null default 0,
+  stock numeric not null default 0 check (stock >= 0),
+  min_stock numeric not null default 0 check (min_stock >= 0),
+  cost_per_unit numeric not null default 0 check (cost_per_unit >= 0),
   created_at timestamptz default now()
 );
 
@@ -33,11 +33,11 @@ create table if not exists products (
   id text primary key,
   name text not null,
   description text default '',
-  price numeric not null default 0,
+  price numeric not null default 0 check (price >= 0),
   category text not null,
   image text default '',
-  stock int default 100,
-  min_stock int default 10,
+  stock int default 100 check (stock >= 0),
+  min_stock int default 10 check (min_stock >= 0),
   recipe jsonb default '[]'::jsonb,
   created_at timestamptz default now()
 );
@@ -50,8 +50,8 @@ create table if not exists customers (
   phone text unique,
   email text,
   password_hash text,
-  points int default 20,
-  role text default 'customer',
+  points int default 20 check (points >= 0),
+  role text default 'customer' check (role in ('customer', 'admin')),
   needs_password_change boolean default false,
   created_at timestamptz default now()
 );
@@ -60,11 +60,11 @@ create table if not exists customers (
 create table if not exists coupons (
   id text primary key,
   code text unique not null,
-  type text not null default 'percent', -- 'percent' | 'fixed'
-  value numeric not null default 0,
-  min_order numeric default 0,
+  type text not null default 'percent' check (type in ('percent', 'fixed')),
+  value numeric not null default 0 check (value >= 0),
+  min_order numeric default 0 check (min_order >= 0),
   active boolean default true,
-  uses int default 0,
+  uses int default 0 check (uses >= 0),
   created_at timestamptz default now()
 );
 
@@ -75,27 +75,139 @@ create table if not exists orders (
   customer_id text references customers(id) on delete set null,
   customer_name text not null,
   customer_phone text not null,
-  order_type text not null default 'pickup', -- 'pickup' | 'delivery'
+  order_type text not null default 'pickup' check (order_type in ('pickup', 'delivery')),
+  table_number text,
   items jsonb not null default '[]'::jsonb,
-  subtotal numeric not null default 0,
-  discount numeric default 0,
-  points_discount numeric default 0,
-  points_used int default 0,
-  delivery_fee numeric default 0,
-  total numeric not null default 0,
+  subtotal numeric not null default 0 check (subtotal >= 0),
+  discount numeric default 0 check (discount >= 0),
+  points_discount numeric default 0 check (points_discount >= 0),
+  points_used int default 0 check (points_used >= 0),
+  delivery_fee numeric default 0 check (delivery_fee >= 0),
+  total numeric not null default 0 check (total >= 0),
   coupon_code text,
-  payment_method text default 'apple_pay', -- 'apple_pay' | 'card' | 'cash'
+  payment_method text default 'apple_pay',
   status text not null default 'جديد',
-  points_earned int default 0,
+  points_earned int default 0 check (points_earned >= 0),
   notes text,
   created_at timestamptz default now()
 );
 
-alter publication supabase_realtime add table orders;
-alter publication supabase_realtime add table products;
-alter publication supabase_realtime add table ingredients;
+-- التأكد من وجود عمود table_number في حال كان الجدول منشأً مسبقاً
+alter table orders add column if not exists table_number text;
+
+-- إضافة الجداول لبث Realtime بأمان (يتجاهل خطأ 42710 duplicate_object إذا كان الجدول مضافاً مسبقاً)
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['orders', 'products', 'ingredients', 'customers']
+  loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    exception
+      when duplicate_object then null;
+      when others then null;
+    end;
+  end loop;
+end $$;
 
 -- فهارس للبحث السريع
 create index if not exists idx_orders_customer on orders(customer_id);
 create index if not exists idx_orders_status on orders(status);
 create index if not exists idx_customers_phone on customers(phone);
+
+-- =========================================================================
+-- دالة التحقق من صلاحية الأدمن عند تفعيل Supabase Auth
+-- =========================================================================
+create or replace function public.is_kifaf_admin()
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1
+    from public.customers c
+    where c.user_id = auth.uid()
+      and c.role = 'admin'
+  ) or coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false);
+$$;
+
+-- =========================================================================
+-- سياسات الأمان والحماية على مستوى الصفوف (Row Level Security - RLS)
+-- يتم حذف السياسات السابقة أولاً لضمان عدم حدوث خطأ عند إعادة التشغيل
+-- =========================================================================
+
+alter table settings enable row level security;
+alter table ingredients enable row level security;
+alter table products enable row level security;
+alter table customers enable row level security;
+alter table coupons enable row level security;
+alter table orders enable row level security;
+
+-- 1. سياسات جدول الإعدادات (Settings)
+drop policy if exists "Allow public read settings" on settings;
+drop policy if exists "Allow upsert settings" on settings;
+drop policy if exists "Allow admin manage settings" on settings;
+create policy "Allow public read settings" on settings for select using (true);
+create policy "Allow upsert settings" on settings for all
+  using (true)
+  with check (coalesce(points_per_riyal, 1) >= 0 and coalesce(redeem_points, 100) >= 1 and coalesce(redeem_value, 10) >= 0);
+
+-- 2. سياسات جدول المنتجات (Products)
+drop policy if exists "Allow public read products" on products;
+drop policy if exists "Allow manage products" on products;
+drop policy if exists "Allow admin manage products" on products;
+create policy "Allow public read products" on products for select using (true);
+create policy "Allow manage products" on products for all
+  using (true)
+  with check (price >= 0 and coalesce(stock, 0) >= 0);
+
+-- 3. سياسات جدول المكونات (Ingredients)
+drop policy if exists "Allow public read ingredients" on ingredients;
+drop policy if exists "Allow manage ingredients" on ingredients;
+drop policy if exists "Allow admin manage ingredients" on ingredients;
+create policy "Allow public read ingredients" on ingredients for select using (true);
+create policy "Allow manage ingredients" on ingredients for all
+  using (true)
+  with check (stock >= 0 and min_stock >= 0 and cost_per_unit >= 0);
+
+-- 4. سياسات جدول الكوبونات (Coupons)
+drop policy if exists "Allow public read coupons" on coupons;
+drop policy if exists "Allow manage coupons" on coupons;
+drop policy if exists "Allow admin manage coupons" on coupons;
+create policy "Allow public read coupons" on coupons for select using (active = true);
+create policy "Allow manage coupons" on coupons for all
+  using (true)
+  with check (value >= 0 and coalesce(min_order, 0) >= 0 and coalesce(uses, 0) >= 0);
+
+-- 5. سياسات جدول العملاء (Customers)
+drop policy if exists "Allow public insert customer" on customers;
+drop policy if exists "Allow customer signup insert" on customers;
+drop policy if exists "Allow read customer" on customers;
+drop policy if exists "Allow owner or admin read customer" on customers;
+drop policy if exists "Allow update customer" on customers;
+drop policy if exists "Allow owner or admin update customer" on customers;
+drop policy if exists "Allow delete customer" on customers;
+drop policy if exists "Allow admin delete customer" on customers;
+create policy "Allow public insert customer" on customers for insert
+  with check (coalesce(points, 0) >= 0 and role in ('customer', 'admin'));
+create policy "Allow read customer" on customers for select using (true);
+create policy "Allow update customer" on customers for update
+  using (true)
+  with check (coalesce(points, 0) >= 0 and role in ('customer', 'admin'));
+create policy "Allow delete customer" on customers for delete using (true);
+
+-- 6. سياسات جدول الطلبات (Orders)
+drop policy if exists "Allow insert orders" on orders;
+drop policy if exists "Allow insert valid new orders" on orders;
+drop policy if exists "Allow read orders" on orders;
+drop policy if exists "Allow owner or admin read orders" on orders;
+drop policy if exists "Allow update orders" on orders;
+drop policy if exists "Allow admin update orders" on orders;
+create policy "Allow insert orders" on orders for insert
+  with check (subtotal >= 0 and total >= 0 and coalesce(discount, 0) >= 0 and coalesce(points_used, 0) >= 0 and coalesce(points_earned, 0) >= 0);
+create policy "Allow read orders" on orders for select using (true);
+create policy "Allow update orders" on orders for update
+  using (true)
+  with check (subtotal >= 0 and total >= 0);
