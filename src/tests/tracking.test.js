@@ -38,15 +38,17 @@ test('customer orders separate active tracking from archived orders', { timeout:
     Object.defineProperty(globalThis, key, { configurable: true, value })
     t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key])
   }
-  storage.set('kifaf.db.v5', JSON.stringify({ orders: [{
-    id: 'tracking-order', no: 1007, name: 'عميل الاختبار', phone: '0551111111',
-    type: 'pickup', status: 'قيد التحضير', items: [], createdAt: 1791630000000,
-    subtotal: 24, total: 24, pointsEarned: 24,
-  }, {
-    id: 'other-order', no: 1008, name: 'عميل الاختبار', phone: '0551111111',
-    type: 'pickup', status: 'قيد التحضير', items: [], createdAt: 1791630000001,
-    subtotal: 24, total: 24,
-  }] }))
+  storage.set('kifaf.db.v5', JSON.stringify({
+    orders: [{
+      id: 'tracking-order', no: 1007, name: 'عميل الاختبار', phone: '0551111111',
+      type: 'pickup', status: 'قيد التحضير', items: [], createdAt: 1791630000000,
+      subtotal: 24, total: 24, pointsEarned: 24,
+    }, {
+      id: 'other-order', no: 1008, name: 'عميل الاختبار', phone: '0551111111',
+      type: 'pickup', status: 'قيد التحضير', items: [], createdAt: 1791630000001,
+      subtotal: 24, total: 24,
+    }]
+  }))
   const render = (path) => renderToStaticMarkup(React.createElement(StoreProvider, null,
     React.createElement(MemoryRouter, { initialEntries: [path] },
       React.createElement(Routes, null, React.createElement(Route, {
@@ -85,8 +87,10 @@ test('customer orders separate active tracking from archived orders', { timeout:
   assert.match(switcher, /1008/)
   assert.doesNotMatch(switcher, /1009|1010|9999/)
 
-  storage.set('kifaf.db.v5', JSON.stringify({ orders: orders.map((order) =>
-    order.status === 'قيد التحضير' ? { ...order, status: 'مكتمل' } : order) }))
+  storage.set('kifaf.db.v5', JSON.stringify({
+    orders: orders.map((order) =>
+      order.status === 'قيد التحضير' ? { ...order, status: 'مكتمل' } : order)
+  }))
   const finished = renderAccount()
   assert.match(finished, /لا توجد طلبات قائمة حالياً/)
   assert.doesNotMatch(finished, /customer-order-card/)
