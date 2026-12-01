@@ -24,8 +24,10 @@ export const useStore = () => useContext(Ctx)
 export function StoreProvider({ children }) {
   const [db, setDb] = useState(() => {
     const initial = load()
-    // عند الربط السحابي لا نعتمد على أي بيانات عملاء أو طلبات مخزنة محلياً قبل توثيق جلسة Supabase Auth
-    return isSupabaseConfigured ? { ...initial, customers: [], orders: [] } : initial
+    // عند الربط السحابي نبدأ بقوائم نظيفة وتُجلب البيانات الفعلية حصراً من Supabase
+    return isSupabaseConfigured
+      ? { ...initial, products: [], ingredients: [], coupons: [], offers: [], customers: [], orders: [] }
+      : initial
   })
   const [authUser, setAuthUser] = useState(null)
   const [cart, setCart] = useState(() => {

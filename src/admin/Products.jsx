@@ -13,7 +13,7 @@ export function Products() {
   const [newIngAmount, setNewIngAmount] = useState('')
 
   const blank = {
-    name: '', desc: '', price: 0, cat: db.categories[0]?.id, img: '/img/hot.jpg', stock: 20, minStock: 5, active: true,
+    name: '', desc: '', price: 0, cat: db.categories[0]?.id, img: '', stock: 20, minStock: 5, active: true,
     recipe: [],
   }
 

@@ -7,11 +7,7 @@ export function ProductCard({ p }) {
   return (
     <article className="kifaf-card">
       <div className="kifaf-card-img-wrap">
-        {p.previewArt ? (
-          <div className={`kifaf-preview-art ${p.previewArt}`} role="img" aria-label={p.name}>
-            <span aria-hidden="true">{p.previewEmoji}</span>
-          </div>
-        ) : <img src={p.img} alt={p.name} loading="lazy" />}
+        <img src={p.img || '/icon-192.png'} alt={p.name} loading="lazy" />
         {out && <span className="kifaf-out-badge">نفدت الكمية</span>}
       </div>
       <div className="kifaf-card-bottom">

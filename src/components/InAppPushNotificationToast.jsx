@@ -11,7 +11,7 @@ export function InAppPushNotificationToast({ notif, onClose, onClick }) {
       role="alert"
     >
       <div className="in-app-push-icon">
-        <img src="/img/v60.jpg" alt="كفاف" />
+        <img src="/icon-192.png" alt="كفاف" />
       </div>
       <div className="in-app-push-content">
         <div className="in-app-push-top">

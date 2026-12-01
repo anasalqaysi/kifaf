@@ -38,7 +38,11 @@ test('customer orders separate active tracking from archived orders', { timeout:
     Object.defineProperty(globalThis, key, { configurable: true, value })
     t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key])
   }
+  const testCustomers = [
+    { id: 'c1', name: 'عميل الاختبار', phone: '0551111111', pass: '', points: 20, role: 'customer', createdAt: 1791630000000 },
+  ]
   storage.set('kifaf.db.v5', JSON.stringify({
+    customers: testCustomers,
     orders: [{
       id: 'tracking-order', no: 1007, name: 'عميل الاختبار', phone: '0551111111',
       type: 'pickup', status: 'قيد التحضير', items: [], createdAt: 1791630000000,
@@ -71,7 +75,7 @@ test('customer orders separate active tracking from archived orders', { timeout:
     { id: 'cancelled', no: 1010, status: 'ملغي' },
     { id: 'foreign', no: 9999, status: 'جديد', phone: '0553333333' },
   ].map((order) => ({ ...orders[0], ...order })))
-  storage.set('kifaf.db.v5', JSON.stringify({ orders }))
+  storage.set('kifaf.db.v5', JSON.stringify({ customers: testCustomers, orders }))
   const renderAccount = () => renderToStaticMarkup(React.createElement(StoreProvider, null,
     React.createElement(MemoryRouter, { initialEntries: ['/account#orders'] }, React.createElement(Account))))
   const account = renderAccount()
@@ -88,6 +92,7 @@ test('customer orders separate active tracking from archived orders', { timeout:
   assert.doesNotMatch(switcher, /1009|1010|9999/)
 
   storage.set('kifaf.db.v5', JSON.stringify({
+    customers: testCustomers,
     orders: orders.map((order) =>
       order.status === 'قيد التحضير' ? { ...order, status: 'مكتمل' } : order)
   }))

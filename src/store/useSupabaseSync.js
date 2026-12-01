@@ -44,10 +44,10 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         setDb((prev) => {
           const next = { ...prev }
 
-          if (prodsRes.data && prodsRes.data.length > 0 && !prodsRes.error) {
+          if (prodsRes.data && !prodsRes.error) {
             next.products = prodsRes.data.map(mapDbProduct)
           }
-          if (ingsRes.data && ingsRes.data.length > 0 && !ingsRes.error) {
+          if (ingsRes.data && !ingsRes.error) {
             next.ingredients = ingsRes.data.map(mapDbIngredient)
           }
           if (couponsRes.data && !couponsRes.error) {
