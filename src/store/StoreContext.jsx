@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
+import { isSupabaseConfigured } from '../supabase.js'
 import { formatAmount } from '../utils/pricing.js'
 import { getMaxServings } from '../utils/inventory.js'
 import { ADMIN_PHONES, DB_STORAGE_KEY as KEY, loadDb as load } from './seed.js'
@@ -14,14 +15,19 @@ export { STATUSES }
 
 /**
  * طبقة البيانات: تدعم إدارة المنتجات والمواد الخام ووصفات التحضير ونسب الاستهلاك
- * مع ربط سحابي فوري ومباشر بـ Supabase (قاعدة بيانات PostgreSQL + Realtime)
+ * مع ربط سحابي فوري ومباشر بـ Supabase (قاعدة بيانات PostgreSQL + Realtime + Auth)
  */
 
 const Ctx = createContext(null)
 export const useStore = () => useContext(Ctx)
 
 export function StoreProvider({ children }) {
-  const [db, setDb] = useState(load)
+  const [db, setDb] = useState(() => {
+    const initial = load()
+    // عند الربط السحابي لا نعتمد على أي بيانات عملاء أو طلبات مخزنة محلياً قبل توثيق جلسة Supabase Auth
+    return isSupabaseConfigured ? { ...initial, customers: [], orders: [] } : initial
+  })
+  const [authUser, setAuthUser] = useState(null)
   const [cart, setCart] = useState(() => {
     try {
       const saved = sessionStorage.getItem('kifaf.cart')
@@ -69,25 +75,42 @@ export function StoreProvider({ children }) {
     setTimeout(() => setToast(null), 2800)
   }, [])
 
-  const candidateUser = db.customers.find((c) => c.id === sessionId) || null
-  const isAdminCandidate = Boolean(candidateUser && (candidateUser.role === 'admin' || ADMIN_PHONES.includes(candidateUser.phone)))
-  const hasValidAdminProof = Boolean(
-    candidateUser &&
-    computeSessionProof(candidateUser) &&
-    sessionProof === computeSessionProof(candidateUser)
-  )
-  const user = isAdminCandidate ? (hasValidAdminProof ? candidateUser : null) : candidateUser
-  const isAdmin = Boolean(user && isAdminCandidate && hasValidAdminProof)
+  const candidateUser = isSupabaseConfigured
+    ? (authUser ? (db.customers.find((c) => c.userId === authUser.id) || null) : null)
+    : (db.customers.find((c) => c.id === sessionId) || null)
+
+  const isAdminCandidate = isSupabaseConfigured
+    ? Boolean(candidateUser && candidateUser.role === 'admin' && authUser && candidateUser.userId === authUser.id)
+    : Boolean(candidateUser && (candidateUser.role === 'admin' || ADMIN_PHONES.includes(candidateUser.phone)))
+
+  const expectedProof = computeSessionProof(candidateUser)
+  const hasValidSessionProof = Boolean(candidateUser && expectedProof && sessionProof === expectedProof)
+
+  const user = isSupabaseConfigured
+    ? (candidateUser && hasValidSessionProof ? candidateUser : null)
+    : (candidateUser
+      ? (isAdminCandidate
+        ? (hasValidSessionProof ? candidateUser : null)
+        : (!expectedProof || hasValidSessionProof ? candidateUser : null))
+      : null)
+
+  const isAdmin = Boolean(user && isAdminCandidate && hasValidSessionProof)
 
   const patch = useCallback((fn) => setDb((d) => ({ ...d, ...fn(d) })), [])
 
-  // حفظ محلي فوري عند أي تغيير
+  // حفظ محلي فوري عند أي تغيير (بدون تخزين بيانات العملاء أو الطلبات الحساسة محلياً في وضع السحابة)
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(db))
+    try {
+      const toPersist = isSupabaseConfigured
+        ? { ...db, customers: [], orders: [] }
+        : db
+      localStorage.setItem(KEY, JSON.stringify(toPersist))
+    } catch {}
   }, [db])
 
-  // مزامنة فورية في نفس المتصفح عبر storage event
+  // مزامنة فورية في نفس المتصفح عبر storage event (في الوضع المحلي فقط)
   useEffect(() => {
+    if (isSupabaseConfigured) return
     const handleStorage = (e) => {
       if (e.key === KEY && e.newValue) {
         try {
@@ -103,7 +126,12 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
-  const { pendingStatusUpdatesRef, liveChannelRef } = useSupabaseSync({ setDb, user, notify })
+  const { pendingStatusUpdatesRef, liveChannelRef } = useSupabaseSync({
+    setDb,
+    user,
+    authUserId: authUser?.id || null,
+    notify,
+  })
 
   // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام
   const getProductAvailability = useCallback((p) => {
@@ -174,7 +202,17 @@ export function StoreProvider({ children }) {
     verifySignupEmailOtp,
     requestEmailPasswordReset,
     confirmEmailPasswordReset,
-  } = useAuthActions({ db, user, isAdmin, setDb, patch, setSessionId, setSessionProof, notify })
+  } = useAuthActions({
+    db,
+    user,
+    isAdmin,
+    setAuthUser,
+    setDb,
+    patch,
+    setSessionId,
+    setSessionProof,
+    notify,
+  })
 
   const {
     applyCoupon,

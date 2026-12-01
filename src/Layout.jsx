@@ -60,10 +60,9 @@ export default function Layout() {
 
   useEffect(() => {
     const customerOrders = db.orders.filter((o) => {
-      const isCustomerMatch = user && (o.customerId === user.id || o.phone === user.phone)
+      const isCustomerMatch = user && (o.customerId === user.id || (!o.customerId && Boolean(user.phone) && o.phone === user.phone))
       const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
-      const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
-      return isCustomerMatch || isRecentSession || isLocalRecent
+      return isCustomerMatch || isRecentSession
     })
 
     if (isInitialWatcherMount.current) {
@@ -93,15 +92,15 @@ export default function Layout() {
   // استرجاع كافة الطلبات النشطة للعميل (لم تكتمل ولم تُلغَ)
   let savedLocalOrderIds = []
   try {
-    savedLocalOrderIds = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+    savedLocalOrderIds = JSON.parse(sessionStorage.getItem('kifaf.customer_order_ids') || '[]')
+    if (!Array.isArray(savedLocalOrderIds)) savedLocalOrderIds = []
   } catch {}
 
   const activeOrders = !isTrackingPage ? db.orders.filter((o) => {
-    const isCustomerMatch = user && (o.customerId === user.id || o.phone === user.phone)
+    const isCustomerMatch = user && (o.customerId === user.id || (!o.customerId && Boolean(user.phone) && o.phone === user.phone))
     const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
-    const isLocalRecent = typeof localStorage !== 'undefined' && localStorage.getItem('kifaf.last_active_order_id') === o.id
     const isSavedLocal = savedLocalOrderIds.includes(o.id)
-    return (isCustomerMatch || isRecentSession || isLocalRecent || isSavedLocal) && isActiveOrder(o)
+    return (isCustomerMatch || isRecentSession || isSavedLocal) && isActiveOrder(o)
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
   return (
@@ -191,7 +190,7 @@ export default function Layout() {
           notif={inAppNotif}
           onClose={() => setInAppNotif(null)}
           onClick={(n) => {
-            if (n.url && n.url !== '/') nav(n.url)
+            if (n.url && n.url !== '/' && /^\/(?!\/)/.test(n.url)) nav(n.url)
           }}
         />
       )}

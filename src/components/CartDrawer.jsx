@@ -123,12 +123,13 @@ export function CartDrawer() {
     })
 
     try {
-      localStorage.setItem('kifaf.last_active_order_id', o.id)
+      // حفظ معرفات الطلبات في جلسة النافذة فقط حتى لا تظهر لشخص آخر يستخدم نفس الجهاز لاحقاً
       sessionStorage.setItem('last_active_order_id', o.id)
-      const existing = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+      const parsed = JSON.parse(sessionStorage.getItem('kifaf.customer_order_ids') || '[]')
+      const existing = Array.isArray(parsed) ? parsed : []
       if (!existing.includes(o.id)) {
         existing.unshift(o.id)
-        localStorage.setItem('kifaf.customer_order_ids', JSON.stringify(existing.slice(0, 30)))
+        sessionStorage.setItem('kifaf.customer_order_ids', JSON.stringify(existing.slice(0, 30)))
       }
     } catch {}
 

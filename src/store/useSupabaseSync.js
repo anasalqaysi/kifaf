@@ -14,7 +14,7 @@ import {
   mapDbSettings,
 } from './mappers.js'
 
-export function useSupabaseSync({ setDb, user, notify }) {
+export function useSupabaseSync({ setDb, user, authUserId, notify }) {
   const userRef = useRef(user)
   useEffect(() => {
     userRef.current = user
@@ -24,19 +24,17 @@ export function useSupabaseSync({ setDb, user, notify }) {
   const pendingStatusUpdatesRef = useRef({})
   const liveChannelRef = useRef(null)
 
+  // 1. مزامنة البيانات العامة للمتجر (المنيو، المكونات، الكوبونات الفعالة، الإعدادات، والبث العام)
   useEffect(() => {
-    if (!isSupabaseConfigured) return
+    if (!isSupabaseConfigured || !supabase) return
 
     let isMounted = true
 
-    // 1. جلب البيانات الأولية من Supabase
-    const fetchFromSupabase = async () => {
+    const fetchPublicCatalog = async () => {
       try {
-        const [ordersRes, prodsRes, ingsRes, custsRes, couponsRes, settingsRes] = await Promise.all([
-          supabase.from('orders').select('*').order('created_at', { ascending: false }),
+        const [prodsRes, ingsRes, couponsRes, settingsRes] = await Promise.all([
           supabase.from('products').select('*'),
           supabase.from('ingredients').select('*'),
-          supabase.from('customers').select('*'),
           supabase.from('coupons').select('*'),
           supabase.from('settings').select('*'),
         ])
@@ -46,20 +44,13 @@ export function useSupabaseSync({ setDb, user, notify }) {
         setDb((prev) => {
           const next = { ...prev }
 
-          if (ordersRes.data && !ordersRes.error) {
-            next.orders = ordersRes.data.map(mapDbOrder)
-            lastOrderCountRef.current = next.orders.length
-          }
           if (prodsRes.data && prodsRes.data.length > 0 && !prodsRes.error) {
             next.products = prodsRes.data.map(mapDbProduct)
           }
           if (ingsRes.data && ingsRes.data.length > 0 && !ingsRes.error) {
             next.ingredients = ingsRes.data.map(mapDbIngredient)
           }
-          if (custsRes.data && !custsRes.error) {
-            next.customers = custsRes.data.map(mapDbCustomer)
-          }
-          if (couponsRes.data && couponsRes.data.length > 0 && !couponsRes.error) {
+          if (couponsRes.data && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
           }
           if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
@@ -111,13 +102,12 @@ export function useSupabaseSync({ setDb, user, notify }) {
           return next
         })
       } catch (err) {
-        console.error('Supabase initial fetch failed:', err)
+        console.error('Supabase public catalog fetch failed:', err)
       }
     }
 
-    fetchFromSupabase()
+    fetchPublicCatalog()
 
-    // 2. اشتراك البث اللحظي عبر قنوات Supabase Realtime
     const channel = supabase.channel('kifaf-live-stream')
     liveChannelRef.current = channel
 
@@ -137,9 +127,9 @@ export function useSupabaseSync({ setDb, user, notify }) {
         if (!isForMe && currentUser) {
           if (notif.customerId && String(notif.customerId) === String(currentUser.id)) isForMe = true
           if (notif.customerPhone && currentUser.phone) {
-            const cleanA = String(notif.customerPhone).replace(/\D/g, '')
-            const cleanB = String(currentUser.phone).replace(/\D/g, '')
-            if (cleanA.endsWith(cleanB) || cleanB.endsWith(cleanA)) isForMe = true
+            const cleanA = String(notif.customerPhone).replace(/\D/g, '').slice(-9)
+            const cleanB = String(currentUser.phone).replace(/\D/g, '').slice(-9)
+            if (cleanA.length === 9 && cleanA === cleanB) isForMe = true
           }
         }
 
@@ -151,56 +141,14 @@ export function useSupabaseSync({ setDb, user, notify }) {
           })
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'INSERT') {
-          const newOrder = mapDbOrder(payload.new)
-          setDb((prev) => {
-            if (prev.orders.some((x) => x.id === newOrder.id)) return prev
-            if (userRef.current?.role === 'admin') { try { playOrderChime() } catch {} }
-            notify(`طلب جديد #${newOrder.no} من ${newOrder.name}`)
-            lastOrderCountRef.current = prev.orders.length + 1
-            return { ...prev, orders: [newOrder, ...prev.orders] }
-          })
-        } else if (payload.eventType === 'UPDATE') {
-          const updated = mapDbOrder(payload.new)
-          const pending = pendingStatusUpdatesRef.current[updated.id]
-          if (pending && (pending.saving || Date.now() - pending.timestamp < 4000)) {
-            updated.status = pending.status
-          }
-          setDb((prev) => {
-            const prevOrder = prev.orders.find((x) => x.id === updated.id)
-            if (prevOrder && prevOrder.status !== updated.status) {
-              const currentUser = userRef.current
-              const isMine =
-                currentUser &&
-                (updated.customerId === currentUser.id ||
-                  (currentUser.phone && updated.phone === currentUser.phone))
-              if (isMine) {
-                const notif = getOrderStatusNotification(updated, updated.status)
-                if (notif) {
-                  sendCustomerNotification({
-                    title: notif.title,
-                    body: notif.body,
-                    url: notif.url,
-                  })
-                }
-              }
-            }
-            return {
-              ...prev,
-              orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
-            }
-          })
-        } else if (payload.eventType === 'DELETE') {
-          setDb((prev) => ({
-            ...prev,
-            orders: prev.orders.filter((x) => x.id !== String(payload.old.id)),
-          }))
-        }
-      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
         if (!isMounted) return
+        if (payload.new?.id === 'default') {
+          setDb((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, ...mapDbSettings(payload.new) },
+          }))
+        }
         if (payload.new?.id === 'delivery_config' && payload.new?.tagline) {
           try {
             const config = JSON.parse(payload.new.tagline)
@@ -237,18 +185,6 @@ export function useSupabaseSync({ setDb, user, notify }) {
           }
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          const c = mapDbCustomer(payload.new)
-          setDb((prev) => ({
-            ...prev,
-            customers: prev.customers.some((x) => x.id === c.id)
-              ? prev.customers.map((x) => (x.id === c.id ? c : x))
-              : [...prev.customers, c],
-          }))
-        }
-      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, (payload) => {
         if (!isMounted) return
         if (payload.eventType === 'DELETE') {
@@ -270,18 +206,150 @@ export function useSupabaseSync({ setDb, user, notify }) {
             return { ...prev, products: prev.products.filter((p) => p.id !== String(payload.old.id)) }
           }
           const product = mapDbProduct(payload.new)
-          // Visibility is currently local; don't reset it on a stock event.
           const existing = prev.products.find((p) => p.id === product.id)
           if (existing) product.active = existing.active
           return {
             ...prev,
-            products: existing ? prev.products.map((p) => p.id === product.id ? product : p) : [...prev.products, product],
+            products: existing ? prev.products.map((p) => (p.id === product.id ? product : p)) : [...prev.products, product],
           }
         })
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, coupons: prev.coupons.filter((c) => c.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const coupon = mapDbCoupon(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            coupons: prev.coupons.some((c) => c.id === coupon.id)
+              ? prev.coupons.map((c) => (c.id === coupon.id ? coupon : c))
+              : [...prev.coupons, coupon],
+          }))
+        }
+      })
       .subscribe()
 
-    // 3. فحص دوري خفيف وسريع كل 2.5 ثانية (Poller) لضمان التزامن حتى لو قطعت شبكة الجوال أو شاشة القفل
+    return () => {
+      isMounted = false
+      supabase.removeChannel(channel)
+      liveChannelRef.current = null
+    }
+  }, [setDb])
+
+  // 2. مزامنة البيانات الخاصة والموثّقة (الطلبات والعملاء) وفق سياسات RLS للجلسة الحالية فقط
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return
+
+    if (!authUserId) {
+      lastOrderCountRef.current = 0
+      setDb((prev) => (prev.orders.length || prev.customers.length ? { ...prev, orders: [], customers: [] } : prev))
+      return
+    }
+
+    let isMounted = true
+
+    const fetchPrivateData = async () => {
+      try {
+        const [ordersRes, custsRes, couponsRes] = await Promise.all([
+          supabase.from('orders').select('*').order('created_at', { ascending: false }),
+          supabase.from('customers').select('*'),
+          supabase.from('coupons').select('*'),
+        ])
+
+        if (!isMounted) return
+
+        setDb((prev) => {
+          const next = { ...prev }
+          if (ordersRes.data && !ordersRes.error) {
+            next.orders = ordersRes.data.map(mapDbOrder)
+            lastOrderCountRef.current = next.orders.length
+          }
+          if (custsRes.data && !custsRes.error) {
+            next.customers = custsRes.data.map(mapDbCustomer)
+          }
+          if (couponsRes.data && !couponsRes.error) {
+            next.coupons = couponsRes.data.map(mapDbCoupon)
+          }
+          return next
+        })
+      } catch (err) {
+        console.error('Supabase authenticated fetch failed:', err)
+      }
+    }
+
+    fetchPrivateData()
+
+    const privateChannel = supabase.channel(`kifaf-private-${authUserId}`)
+    privateChannel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'INSERT') {
+          const newOrder = mapDbOrder(payload.new)
+          setDb((prev) => {
+            if (prev.orders.some((x) => x.id === newOrder.id)) return prev
+            if (userRef.current?.role === 'admin') {
+              try { playOrderChime() } catch {}
+              notify(`طلب جديد #${newOrder.no} من ${newOrder.name}`)
+            }
+            lastOrderCountRef.current = prev.orders.length + 1
+            return { ...prev, orders: [newOrder, ...prev.orders] }
+          })
+        } else if (payload.eventType === 'UPDATE') {
+          const updated = mapDbOrder(payload.new)
+          const pending = pendingStatusUpdatesRef.current[updated.id]
+          if (pending && (pending.saving || Date.now() - pending.timestamp < 4000)) {
+            updated.status = pending.status
+          }
+          setDb((prev) => {
+            const prevOrder = prev.orders.find((x) => x.id === updated.id)
+            if (prevOrder && prevOrder.status !== updated.status) {
+              const currentUser = userRef.current
+              const isMine =
+                currentUser &&
+                (updated.customerId === currentUser.id ||
+                  (!updated.customerId && currentUser.phone && updated.phone === currentUser.phone))
+              if (isMine) {
+                const notif = getOrderStatusNotification(updated, updated.status)
+                if (notif) {
+                  sendCustomerNotification({
+                    title: notif.title,
+                    body: notif.body,
+                    url: notif.url,
+                  })
+                }
+              }
+            }
+            return {
+              ...prev,
+              orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
+            }
+          })
+        } else if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({
+            ...prev,
+            orders: prev.orders.filter((x) => x.id !== String(payload.old.id)),
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          const deletedId = String(payload.old?.id || '')
+          if (deletedId) setDb((prev) => ({ ...prev, customers: prev.customers.filter((x) => x.id !== deletedId) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const c = mapDbCustomer(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            customers: prev.customers.some((x) => x.id === c.id)
+              ? prev.customers.map((x) => (x.id === c.id ? c : x))
+              : [...prev.customers, c],
+          }))
+        }
+      })
+      .subscribe()
+
+    // فحص دوري خفيف كل 2.5 ثانية للطلبات الموثّقة فقط لضمان التزامن عند ضعف الشبكة
     const pollInterval = setInterval(() => {
       supabase
         .from('orders')
@@ -308,8 +376,10 @@ export function useSupabaseSync({ setDb, user, notify }) {
 
             if (hasDelta) {
               if (serverOrders.length > (lastOrderCountRef.current || prev.orders.length)) {
-                if (userRef.current?.role === 'admin') { try { playOrderChime() } catch {} }
-                notify(`وصل طلب جديد!`)
+                if (userRef.current?.role === 'admin') {
+                  try { playOrderChime() } catch {}
+                  notify('وصل طلب جديد!')
+                }
               }
               lastOrderCountRef.current = serverOrders.length
               return { ...prev, orders: serverOrders }
@@ -323,10 +393,9 @@ export function useSupabaseSync({ setDb, user, notify }) {
     return () => {
       isMounted = false
       clearInterval(pollInterval)
-      supabase.removeChannel(channel)
-      liveChannelRef.current = null
+      supabase.removeChannel(privateChannel)
     }
-  }, [notify, setDb])
+  }, [authUserId, notify, setDb])
 
   return { pendingStatusUpdatesRef, liveChannelRef }
 }

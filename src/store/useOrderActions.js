@@ -6,6 +6,8 @@ import {
   deductOrderIngredients,
 } from '../utils/inventory.js'
 import { persistOrder, requireQuery } from '../utils/orderPersistence.js'
+import { evaluateDeliveryForLocation } from '../utils/deliveryZones.js'
+import { computeStatusTransition } from '../utils/orderStatusTransition.js'
 import { uid, STATUSES, safeSb } from './helpers.js'
 
 export function useOrderActions({
@@ -51,7 +53,7 @@ export function useOrderActions({
     if (!cartLines.length) throw new Error('سلتك فارغة، أضف منتجات قبل تأكيد الطلب')
     for (const line of cartLines) {
       const availability = getProductAvailability(line.p)
-      if (line.p.active === false || line.qty <= 0 || line.qty > availability.maxServings) {
+      if (line.p.active === false || !Number.isInteger(line.qty) || line.qty <= 0 || line.qty > availability.maxServings) {
         throw new Error(`الكمية المطلوبة من ${line.p.name} غير متوفرة، عدّل السلة وحاول مجدداً`)
       }
     }
@@ -74,10 +76,21 @@ export function useOrderActions({
     }
     const effectiveCoupon = validatedCouponRes?.coupon || null
     const effectiveCouponDiscount = validatedCouponRes ? validatedCouponRes.discount : 0
+    // إعادة حساب رسوم التوصيل من الموقع ونطاقات المتجر بدل الاعتماد على القيمة القادمة من الواجهة
+    let verifiedDeliveryFee = customDeliveryFee
+    let verifiedDeliveryZone = deliveryZone
+    if (type === 'delivery') {
+      const delivery = evaluateDeliveryForLocation(deliveryLocation, db.deliveryZones, db.deliverySettings)
+      if (!delivery.isCovered || typeof delivery.fee !== 'number' || Number.isNaN(delivery.fee)) {
+        throw new Error('موقع التوصيل غير محدد أو خارج نطاقات التوصيل المدعومة')
+      }
+      verifiedDeliveryFee = delivery.fee
+      verifiedDeliveryZone = delivery.zone || null
+    }
     const { pointsDiscount, pointsUsed, deliveryFee, total } = calculateOrderTotal({
       subtotal: cartSubtotal,
       type,
-      deliveryFee: customDeliveryFee,
+      deliveryFee: verifiedDeliveryFee,
       couponDiscount: effectiveCouponDiscount,
       points: user?.points || 0,
       usePoints,
@@ -103,7 +116,7 @@ export function useOrderActions({
       table,
       address,
       deliveryLocation,
-      deliveryZone,
+      deliveryZone: verifiedDeliveryZone,
       mapLink,
       items: orderItems,
       subtotal: cartSubtotal,
@@ -132,15 +145,30 @@ export function useOrderActions({
         let saved
         try {
           saved = await persistOrder(supabase, {
-            order, customer: user, ingredients: changedIngredients, products: changedProducts, coupon: effectiveCoupon,
+            order,
+            customer: user,
           })
         } catch (error) {
           console.error('Order save failed:', error)
+          const msg = String(error?.message || '')
+          if (msg.includes('INSUFFICIENT_PRODUCT_STOCK') || msg.includes('INSUFFICIENT_INGREDIENT_STOCK')) {
+            throw new Error('المخزون لا يكفي لأحد أصناف سلتك حالياً، حدّث الصفحة وعدّل الكمية')
+          }
+          if (msg.includes('INVALID_COUPON') || msg.includes('COUPON_MIN_ORDER_NOT_MET')) {
+            throw new Error('الكوبون المستخدم غير صالح أو لم يبلغ الحد الأدنى للطلب')
+          }
           throw new Error('تعذر تأكيد حفظ الطلب. سلتك محفوظة، تحقق من اتصالك وحاول مجدداً')
         }
         order.no = saved.order_number
         order.createdAt = new Date(saved.created_at).getTime()
-        order.hasSyncWarning = saved.hasSyncWarning
+        if (saved.subtotal !== undefined) order.subtotal = Number(saved.subtotal)
+        if (saved.discount !== undefined) order.discount = Number(saved.discount)
+        if (saved.points_discount !== undefined) order.pointsDiscount = Number(saved.points_discount)
+        if (saved.points_used !== undefined) order.pointsUsed = Number(saved.points_used)
+        if (saved.delivery_fee !== undefined) order.deliveryFee = Number(saved.delivery_fee)
+        if (saved.total !== undefined) order.total = Number(saved.total)
+        if (saved.points_earned !== undefined) order.pointsEarned = Number(saved.points_earned)
+        order.hasSyncWarning = Boolean(saved.hasSyncWarning)
       }
 
       patch((d) => ({
@@ -154,7 +182,7 @@ export function useOrderActions({
           return changed ? { ...p, stock: changed.stock } : p
         }),
         coupons: d.coupons.map((c) => (effectiveCoupon && c.id === effectiveCoupon.id ? { ...c, uses: c.uses + 1 } : c)),
-        customers: d.customers.map((c) => (c.id === user.id ? { ...c, points: Math.max(0, user.points - pointsUsed + order.pointsEarned) } : c)),
+        customers: d.customers.map((c) => (c.id === user.id ? { ...c, points: Math.max(0, user.points - order.pointsUsed + order.pointsEarned) } : c)),
       }))
       setCart([])
       return order
@@ -268,11 +296,14 @@ export function useOrderActions({
     pendingStatusUpdatesRef.current[id] = { status: original.status, timestamp: Date.now(), saving: true }
     if (isSupabaseConfigured) {
       try {
-        await requireQuery(supabase.from('orders').update({ status }).eq('id', id).select('id').single())
+        // التحقق من أن الحالة لم تتغير من جهاز آخر قبل الكتابة (منع التكرار والتعارض)
+        await requireQuery(
+          supabase.from('orders').update({ status }).eq('id', id).eq('status', original.status).select('id').single()
+        )
       } catch (error) {
         console.error('Order status save failed:', error)
         delete pendingStatusUpdatesRef.current[id]
-        notify('تعذر حفظ حالة الطلب، بقيت الحالة السابقة. حاول مجدداً')
+        notify('تعذر حفظ حالة الطلب (ربما تغيّرت من جهاز آخر)، حدّث الصفحة وحاول مجدداً')
         return false
       }
     }
@@ -280,103 +311,34 @@ export function useOrderActions({
     const pending = { status, timestamp: Date.now(), saving: false }
     pendingStatusUpdatesRef.current[id] = pending
 
-    patch((d) => {
-      const o = d.orders.find((x) => x.id === id)
-      if (!o || o.status === status) return {}
-      let customers = d.customers
-      let products = d.products
-      let ingredients = d.ingredients
-      let orderPatch = { status }
-
-      if (status === 'ملغي' && o.status !== 'ملغي') {
-        if (o.customerId) {
-          const targetCust = d.customers.find((c) => c.id === o.customerId)
-          const currentPts = Number(targetCust?.points) || 0
-          const refundedUsed = Number(o.pointsUsed) || 0
-          const earnedToReverse = Number(o.pointsEarned) || 0
-          const updatedPoints = Math.max(0, currentPts + refundedUsed - earnedToReverse)
-          const netPointsDelta = currentPts + refundedUsed - updatedPoints
-          orderPatch.actualPointsDeducted = Math.max(0, netPointsDelta)
-          customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: updatedPoints } : c))
-          if (isSupabaseConfigured && supabase) {
-            safeSb(supabase.from('customers').update({ points: updatedPoints }).eq('id', o.customerId))
-          }
-        }
-        // استرجاع مخزون المنتجات والمواد الخام عند الإلغاء
-        const itemQtyMap = new Map()
-        for (const item of o.items || []) {
-          itemQtyMap.set(item.id, (itemQtyMap.get(item.id) || 0) + (Number(item.qty) || 0))
-        }
-        products = d.products.map((p) => {
-          const restored = itemQtyMap.get(p.id) || 0
-          if (!restored) return p
-          const nextStock = (Number(p.stock) || 0) + restored
-          if (isSupabaseConfigured && supabase) {
-            safeSb(supabase.from('products').update({ stock: nextStock }).eq('id', p.id))
-          }
-          return { ...p, stock: nextStock }
-        })
-        const ingRestoreMap = new Map()
-        for (const item of o.items || []) {
-          const prod = d.products.find((p) => p.id === item.id)
-          for (const part of prod?.recipe || []) {
-            ingRestoreMap.set(part.ingredientId, (ingRestoreMap.get(part.ingredientId) || 0) + (Number(part.amount) || 0) * (Number(item.qty) || 0))
-          }
-        }
-        ingredients = d.ingredients.map((ing) => {
-          const restored = ingRestoreMap.get(ing.id) || 0
-          if (!restored) return ing
-          const nextStock = Math.round(((Number(ing.stock) || 0) + restored) * 100) / 100
-          if (isSupabaseConfigured && supabase) {
-            safeSb(supabase.from('ingredients').update({ stock: nextStock }).eq('id', ing.id))
-          }
-          return { ...ing, stock: nextStock }
-        })
-      }
-
-      if (o.status === 'ملغي' && status !== 'ملغي') {
-        if (o.customerId) {
-          const targetCust = d.customers.find((c) => c.id === o.customerId)
-          const currentPts = Number(targetCust?.points) || 0
-          const usedToReapply = Number(o.pointsUsed) || 0
-          const earnedToRestore = o.actualPointsDeducted !== undefined ? Number(o.actualPointsDeducted) : (Number(o.pointsEarned) || 0)
-          const updatedPoints = Math.max(0, currentPts - usedToReapply + earnedToRestore)
-          orderPatch.actualPointsDeducted = undefined
-          customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: updatedPoints } : c))
-          if (isSupabaseConfigured && supabase) {
-            safeSb(supabase.from('customers').update({ points: updatedPoints }).eq('id', o.customerId))
-          }
-        }
-        const itemQtyMap = new Map()
-        for (const item of o.items || []) {
-          itemQtyMap.set(item.id, (itemQtyMap.get(item.id) || 0) + (Number(item.qty) || 0))
-        }
-        products = d.products.map((p) => {
-          const deducted = itemQtyMap.get(p.id) || 0
-          if (!deducted) return p
-          const nextStock = Math.max(0, (Number(p.stock) || 0) - deducted)
-          if (isSupabaseConfigured && supabase) {
-            safeSb(supabase.from('products').update({ stock: nextStock }).eq('id', p.id))
-          }
-          return { ...p, stock: nextStock }
-        })
-        ingredients = deductOrderIngredients(d.ingredients || [], o.items || [], d.products)
-        if (isSupabaseConfigured && supabase) {
-          ingredients.forEach((ing, idx) => {
-            if (ing.stock !== d.ingredients[idx]?.stock) {
-              safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id))
-            }
-          })
-        }
-      }
-
-      return {
-        orders: d.orders.map((x) => (x.id === id ? { ...x, ...orderPatch } : x)),
-        customers,
-        products,
-        ingredients,
-      }
+    // حساب آثار النقاط والمخزون مرة واحدة فقط خارج مُحدِّث الحالة
+    const transition = computeStatusTransition(original, status, {
+      customers: db.customers,
+      products: db.products,
+      ingredients: db.ingredients || [],
     })
+    const productStock = new Map(transition.productUpdates.map((u) => [u.id, u.stock]))
+    const ingredientStock = new Map(transition.ingredientUpdates.map((u) => [u.id, u.stock]))
+    const custUpdate = transition.customerUpdate
+
+    patch((d) => ({
+      orders: d.orders.map((x) => (x.id === id ? { ...x, ...transition.orderPatch } : x)),
+      customers: custUpdate
+        ? d.customers.map((c) => (c.id === custUpdate.id ? { ...c, points: custUpdate.points } : c))
+        : d.customers,
+      products: productStock.size
+        ? d.products.map((p) => (productStock.has(p.id) ? { ...p, stock: productStock.get(p.id) } : p))
+        : d.products,
+      ingredients: ingredientStock.size
+        ? d.ingredients.map((ing) => (ingredientStock.has(ing.id) ? { ...ing, stock: ingredientStock.get(ing.id) } : ing))
+        : d.ingredients,
+    }))
+
+    if (isSupabaseConfigured && supabase) {
+      if (custUpdate) safeSb(supabase.from('customers').update({ points: custUpdate.points }).eq('id', custUpdate.id))
+      transition.productUpdates.forEach((u) => safeSb(supabase.from('products').update({ stock: u.stock }).eq('id', u.id)))
+      transition.ingredientUpdates.forEach((u) => safeSb(supabase.from('ingredients').update({ stock: u.stock }).eq('id', u.id)))
+    }
 
     setTimeout(() => {
       if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]

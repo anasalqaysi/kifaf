@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../store.jsx'
+import { isSupabaseConfigured } from '../supabase.js'
 import { normalizeDigits } from '../utils/phoneUtils.js'
 
 export function ResetPasswordPage() {
   const { confirmEmailPasswordReset } = useStore()
   const nav = useNavigate()
+  const minPassLen = isSupabaseConfigured ? 6 : 4
   const [email, setEmail] = useState(() => {
     if (typeof window === 'undefined') return ''
     return new URLSearchParams(window.location.search).get('email') || ''
@@ -20,8 +22,8 @@ export function ResetPasswordPage() {
   const handleReset = async (e) => {
     e.preventDefault()
     setErr('')
-    if (!newPass || newPass.length < 4) {
-      setErr('كلمة المرور الجديدة يجب ألا تقل عن 4 خانات')
+    if (!newPass || newPass.length < minPassLen) {
+      setErr(`كلمة المرور الجديدة يجب ألا تقل عن ${minPassLen} خانات`)
       return
     }
     if (newPass !== confirmPass) {
@@ -56,11 +58,11 @@ export function ResetPasswordPage() {
 
       <form className="panel form" onSubmit={handleReset}>
         <div>
-          <label htmlFor="rp-email">البريد الإلكتروني المسجل</label>
+          <label htmlFor="rp-email">البريد الإلكتروني المسجل (اختياري عند الدخول من رابط الرسالة)</label>
           <input
             id="rp-email"
             type="email"
-            required
+            required={Boolean(code.trim())}
             dir="ltr"
             placeholder="name@example.com"
             value={email}

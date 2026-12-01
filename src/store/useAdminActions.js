@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../supabase.js'
-import { hashPassword, generateSecureId } from '../utils/cryptoUtils.js'
+import { hashPassword, isHashedPassword, generateSecureId } from '../utils/cryptoUtils.js'
 import { sendCustomerNotification } from '../utils/notifications.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
@@ -12,8 +12,8 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       if (!isAdmin) return
       // Generate once so local and cloud records always share the same ID.
       item = { ...item, id: item.id || uid() }
-      if (key === 'customers' && item.pass && !String(item.pass).startsWith('sha256:')) {
-        item = { ...item, pass: await hashPassword(item.pass) }
+      if (key === 'customers' && item.pass && !isHashedPassword(item.pass)) {
+        item = { ...item, pass: await hashPassword(item.pass, item.phone) }
       }
       patch((d) => ({
         [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], item],
@@ -53,9 +53,11 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
         } else if (key === 'customers') {
           safeSb(supabase.from('customers').upsert({
             id: item.id,
+            ...(item.userId ? { user_id: item.userId } : {}),
             name: item.name,
-            phone: item.phone,
-            password_hash: item.pass,
+            phone: item.phone || null,
+            email: item.email || null,
+            password_hash: item.pass || null,
             points: item.points || 0,
             role: item.role || 'customer',
             needs_password_change: Boolean(item.needsPasswordChange),

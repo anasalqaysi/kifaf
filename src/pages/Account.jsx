@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore, money, ADMIN_PHONES } from '../store.jsx'
+import { isSupabaseConfigured } from '../supabase.js'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from '../utils/phoneUtils.js'
 import { I } from '../components/icons.jsx'
 import { isActiveOrder } from '../utils/orderStatus.js'
@@ -10,6 +11,7 @@ export function Account() {
   const {
     db,
     user,
+    isAdmin,
     login,
     logout,
     updateCustomerPassword,
@@ -20,9 +22,12 @@ export function Account() {
     confirmEmailPasswordReset,
   } = useStore()
   const nav = useNavigate()
+  const minPassLen = isSupabaseConfigured ? 6 : 4
+  const pendingPostLoginRedirectRef = useRef(false)
   const [mode, setMode] = useState('login') // 'login' | 'signup' | 'verify-signup' | 'forgot' | 'verify-forgot'
   const [f, setF] = useState({ name: '', phone: '', email: '', pass: '' })
   const [otpCode, setOtpCode] = useState('')
+  const [recoveryDisplay, setRecoveryDisplay] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
   const [resetData, setResetData] = useState({ newPass: '', confirmPass: '' })
   const [err, setErr] = useState('')
@@ -34,6 +39,16 @@ export function Account() {
     const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000)
     return () => clearTimeout(timer)
   }, [resendCooldown])
+
+  useEffect(() => {
+    if (!pendingPostLoginRedirectRef.current || !user) return
+    pendingPostLoginRedirectRef.current = false
+    if (isAdmin || user.role === 'admin' || (!isSupabaseConfigured && ADMIN_PHONES.includes(user.phone))) {
+      nav('/admin')
+    } else {
+      nav('/')
+    }
+  }, [isAdmin, nav, user])
 
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || loading) return
@@ -76,8 +91,8 @@ export function Account() {
       setPassErr('يرجى إدخال كلمة المرور الحالية')
       return
     }
-    if (!nextP || nextP.length < 4) {
-      setPassErr('كلمة المرور الجديدة يجب ألا تقل عن 4 خانات')
+    if (!nextP || nextP.length < minPassLen) {
+      setPassErr(`كلمة المرور الجديدة يجب ألا تقل عن ${minPassLen} خانات`)
       return
     }
     if (nextP !== confP) {
@@ -127,10 +142,15 @@ export function Account() {
     if (mode === 'login') {
       const idVal = String(f.phone || '').trim()
       if (!idVal) {
-        setErr('يرجى إدخال رقم الجوال أو البريد الإلكتروني')
+        setErr(isSupabaseConfigured ? 'يرجى إدخال البريد الإلكتروني المسجل' : 'يرجى إدخال رقم الجوال أو البريد الإلكتروني')
         return
       }
-      if (!idVal.includes('@')) {
+      if (isSupabaseConfigured) {
+        if (!idVal.includes('@')) {
+          setErr('يرجى إدخال البريد الإلكتروني المسجل أو تسجيل الدخول عبر Google')
+          return
+        }
+      } else if (!idVal.includes('@')) {
         const clean = formatSaudiPhone(idVal)
         if (!isValidSaudiPhone(clean)) {
           setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 أو البريد الإلكتروني المسجل')
@@ -138,20 +158,12 @@ export function Account() {
         }
       }
       setLoading(true)
+      pendingPostLoginRedirectRef.current = true
       const r = await login({ identifier: idVal, pass: f.pass })
       setLoading(false)
       if (r) {
+        pendingPostLoginRedirectRef.current = false
         setErr(r)
-      } else {
-        const clean = formatSaudiPhone(idVal)
-        const loggedUser = db.customers.find(
-          (x) => x.phone === clean || (x.email && x.email.toLowerCase() === idVal.toLowerCase())
-        )
-        if (loggedUser?.role === 'admin' || ADMIN_PHONES.includes(loggedUser?.phone)) {
-          nav('/admin')
-        } else {
-          nav('/')
-        }
       }
       return
     }
@@ -170,8 +182,8 @@ export function Account() {
         setErr('يرجى إدخال بريد إلكتروني صحيح لإرسال رمز التحقق')
         return
       }
-      if (!f.pass || String(f.pass).length < 4) {
-        setErr('كلمة المرور يجب ألا تقل عن 4 خانات')
+      if (!f.pass || String(f.pass).length < minPassLen) {
+        setErr(`كلمة المرور يجب ألا تقل عن ${minPassLen} خانات`)
         return
       }
       setLoading(true)
@@ -208,7 +220,7 @@ export function Account() {
       if (res?.error) {
         setErr(res.error)
       } else {
-        setF((prev) => ({ ...prev, email: res.email }))
+        setRecoveryDisplay(res?.maskedEmail || 'بريدك الإلكتروني المسجل')
         setOtpCode('')
         setResendCooldown(60)
         setMode('verify-forgot')
@@ -223,7 +235,7 @@ export function Account() {
       }
       setLoading(true)
       const errorMsg = await confirmEmailPasswordReset({
-        email: f.email,
+        email: f.email.includes('@') ? f.email : '',
         code: otpCode,
         newPass: resetData.newPass,
       })
@@ -353,15 +365,18 @@ export function Account() {
           {mode === 'login' && (
             <>
               <div>
-                <label htmlFor="ap">رقم الجوال السعودي أو البريد الإلكتروني</label>
+                <label htmlFor="ap">
+                  {isSupabaseConfigured ? 'البريد الإلكتروني' : 'رقم الجوال السعودي أو البريد الإلكتروني'}
+                </label>
                 <input
                   id="ap"
                   required
-                  type="text"
+                  type={isSupabaseConfigured ? 'email' : 'text'}
+                  autoComplete="email"
                   dir="ltr"
-                  placeholder="05XXXXXXXX أو name@example.com"
+                  placeholder={isSupabaseConfigured ? 'name@example.com' : '05XXXXXXXX أو name@example.com'}
                   value={f.phone}
-                  onChange={(e) => setF({ ...f, phone: normalizeDigits(e.target.value) })}
+                  onChange={(e) => setF({ ...f, phone: isSupabaseConfigured ? e.target.value : normalizeDigits(e.target.value) })}
                 />
               </div>
 
@@ -370,6 +385,7 @@ export function Account() {
                 <input
                   id="aw"
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={f.pass}
                   onChange={set('pass')}
@@ -383,19 +399,24 @@ export function Account() {
             <>
               <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px solid var(--line)', textAlign: 'center' }}>
                 <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
-                  أدخل بريدك الإلكتروني (أو رقم جوالك المسجل) وسنرسل لك فوراً رمز استعادة كلمة المرور ورابط التعيين المباشر إلى بريدك.
+                  {isSupabaseConfigured
+                    ? 'أدخل بريدك الإلكتروني المسجل وسنرسل لك فوراً رمز استعادة كلمة المرور ورابط التعيين المباشر.'
+                    : 'أدخل بريدك الإلكتروني (أو رقم جوالك المسجل) وسنرسل لك فوراً رمز استعادة كلمة المرور ورابط التعيين المباشر إلى بريدك.'}
                 </p>
               </div>
               <div>
-                <label htmlFor="forgot-input">البريد الإلكتروني أو رقم الجوال المسجل</label>
+                <label htmlFor="forgot-input">
+                  {isSupabaseConfigured ? 'البريد الإلكتروني المسجل' : 'البريد الإلكتروني أو رقم الجوال المسجل'}
+                </label>
                 <input
                   id="forgot-input"
-                  type="text"
+                  type={isSupabaseConfigured ? 'email' : 'text'}
+                  autoComplete="email"
                   required
                   dir="ltr"
-                  placeholder="name@example.com أو 05XXXXXXXX"
+                  placeholder={isSupabaseConfigured ? 'name@example.com' : 'name@example.com أو 05XXXXXXXX'}
                   value={f.email}
-                  onChange={(e) => setF({ ...f, email: normalizeDigits(e.target.value) })}
+                  onChange={(e) => setF({ ...f, email: isSupabaseConfigured ? e.target.value : normalizeDigits(e.target.value) })}
                   autoFocus
                 />
               </div>
@@ -406,7 +427,7 @@ export function Account() {
             <>
               <div style={{ background: 'var(--bg-2)', padding: 14, borderRadius: 12, border: '1px dashed var(--gold-2)', textAlign: 'center' }}>
                 <p style={{ fontSize: 13, color: 'var(--cream)', margin: 0 }}>
-                  تم إرسال رمز الاستعادة إلى بريدك: <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{f.email}</strong>
+                  تم إرسال رمز الاستعادة إلى: <strong dir="ltr" style={{ color: 'var(--gold-2)' }}>{recoveryDisplay || 'بريدك الإلكتروني المسجل'}</strong>
                 </p>
               </div>
               <div>
@@ -512,7 +533,7 @@ export function Account() {
   }
 
   const mine = db.orders
-    .filter((o) => o.customerId === user.id || (user.phone && o.phone === user.phone))
+    .filter((o) => o.customerId === user.id || (!o.customerId && user.phone && o.phone === user.phone))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
   const activeOrders = mine.filter(isActiveOrder)
   const archivedOrders = mine.filter((order) => !isActiveOrder(order))

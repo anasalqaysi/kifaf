@@ -12,10 +12,7 @@ const fixture = () => ({
     note: 'سكر خفيف', address: 'عنوان الاختبار', deliveryZone: { name: 'نطاق الاختبار' },
     mapLink: 'https://maps.google.com/?q=16.95,42.54',
   },
-  customer: { id: 'c1', name: 'عميل الاختبار', phone: '0551111111', pass: 'test-pass', points: 120, role: 'customer' },
-  ingredients: [{ id: 'milk', stock: 560 }],
-  products: [{ id: 'p1', stock: 18 }],
-  coupon: { id: 'coupon1', uses: 3 },
+  customer: { id: 'c1', name: 'عميل الاختبار', phone: '0551111111', points: 120, role: 'customer' },
 })
 
 function database(handler = () => null) {
@@ -29,9 +26,20 @@ function database(handler = () => null) {
         calls.push(call)
         const failure = handler(call)
         if (failure) return new Response(JSON.stringify(failure), { status: 400, headers: { 'Content-Type': 'application/json' } })
-        const row = call.table === 'orders'
-          ? { id: 'test-order', order_number: 2042, created_at: '2026-10-10T10:00:00Z' }
-          : { id: call.body?.id || url.searchParams.get('id')?.slice(3) }
+        const row = {
+          id: 'test-order',
+          order_number: 2042,
+          created_at: '2026-10-10T10:00:00Z',
+          subtotal: 48,
+          discount: 5,
+          points_discount: 10,
+          points_used: 100,
+          delivery_fee: 15,
+          total: 48,
+          points_earned: 48,
+          coupon_code: 'TEST5',
+          status: 'جديد',
+        }
         return new Response(JSON.stringify(row), { status: 200, headers: { 'Content-Type': 'application/json' } })
       },
     },
@@ -39,46 +47,38 @@ function database(handler = () => null) {
   return { client, calls }
 }
 
-test('confirmed order uses its database number and synchronizes stock, points and coupon', async () => {
+test('confirmed order uses a single atomic insert and returns server-computed fields', async () => {
   const { client, calls } = database()
   const result = await persistOrder(client, fixture())
   assert.equal(result.order_number, 2042)
+  assert.equal(result.total, 48)
+  assert.equal(result.points_earned, 48)
   assert.equal(result.hasSyncWarning, false)
-  const insert = calls.find((call) => call.table === 'orders')
+  // Must NOT issue direct client writes to customers, products, ingredients, or coupons
+  assert.deepEqual(calls.map((call) => [call.table, call.method]), [['orders', 'POST']])
+  const insert = calls[0]
   assert.equal(insert.body.id, 'test-order')
   assert.equal(insert.body.customer_id, 'c1')
+  assert.equal(insert.body.status, 'جديد')
   assert.equal('order_number' in insert.body, false)
   assert.match(insert.body.notes, /سكر خفيف\nالعنوان: عنوان الاختبار/)
   assert.match(insert.body.notes, /https:\/\/maps.google.com/)
-  assert.equal(calls[0].body.points, 120, 'points must not change before order confirmation')
-  assert.equal(calls.find((call) => call.table === 'customers' && call.method === 'PATCH').body.points, 68)
-  assert.equal(calls.find((call) => call.table === 'products').body.stock, 18)
-  assert.equal(calls.find((call) => call.table === 'ingredients').body.stock, 560)
-  assert.equal(calls.find((call) => call.table === 'coupons').body.uses, 4)
 })
 
-test('failed order save does not deduct inventory, points or coupon usage', async () => {
-  const { client, calls } = database((call) => call.table === 'orders' ? { code: 'TEST_FAILURE', message: 'Order denied' } : null)
-  await assert.rejects(persistOrder(client, fixture()), (error) => error.code === 'TEST_FAILURE')
-  assert.deepEqual(calls.map((call) => [call.table, call.method]), [['customers', 'POST'], ['orders', 'POST']])
-  assert.equal(calls[0].body.points, 120)
+test('pickup order always submits zero delivery fee regardless of client value', async () => {
+  const { client, calls } = database()
+  const data = fixture()
+  data.order.type = 'pickup'
+  data.order.deliveryFee = 25
+  await persistOrder(client, data)
+  assert.equal(calls[0].body.delivery_fee, 0)
 })
 
-test('customer save failure prevents creating an unlinked order', async () => {
-  const { client, calls } = database(() => ({ code: 'CUSTOMER_FAILURE', message: 'Customer denied' }))
-  await assert.rejects(persistOrder(client, fixture()), (error) => error.code === 'CUSTOMER_FAILURE')
+test('failed order insert rejects cleanly without side-effect writes', async () => {
+  const { client, calls } = database(() => ({ code: 'P0001', message: 'INSUFFICIENT_PRODUCT_STOCK: ماتشا' }))
+  await assert.rejects(persistOrder(client, fixture()), (error) => error.code === 'P0001')
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].table, 'customers')
-})
-
-test('inventory failure after order confirmation returns a warning without retrying the order', async (t) => {
-  t.mock.method(console, 'error', () => {})
-  const { client, calls } = database((call) => call.table === 'ingredients' ? { code: 'STOCK_FAILURE', message: 'Stock denied' } : null)
-  const result = await persistOrder(client, fixture())
-  assert.equal(result.order_number, 2042)
-  assert.equal(result.hasSyncWarning, true)
-  assert.equal(calls.filter((call) => call.table === 'orders').length, 1)
-  assert.ok(calls.some((call) => call.table === 'products'), 'other updates still finish')
+  assert.equal(calls[0].table, 'orders')
 })
 
 test('query handling supports Supabase thenables and rejects reported errors', async () => {

@@ -49,6 +49,14 @@ export function getOrderStatusNotification(order, status) {
 }
 
 /**
+ * يسمح فقط بروابط داخلية تبدأ بـ "/" (ويمنع "//" والروابط الخارجية مثل javascript: أو https://)
+ */
+export function safeInternalUrl(url) {
+  const value = String(url || '')
+  return /^\/(?!\/)[^\s\\]*$/.test(value) ? value : '/'
+}
+
+/**
  * إرسال إشعار داخلي للعميل (يظهر فقط في شريط التنبيهات المنزلق أعلى الشاشة + نغمة لطيفة)
  */
 export async function sendCustomerNotification({
@@ -66,7 +74,7 @@ export async function sendCustomerNotification({
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent('kifaf:notification', {
-        detail: { title, body, url, tag, icon },
+        detail: { title: String(title || ''), body: String(body || ''), url: safeInternalUrl(url), tag, icon: safeInternalUrl(icon) },
       })
     )
   }

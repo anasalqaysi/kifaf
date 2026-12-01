@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store.jsx'
+import { isSupabaseConfigured } from '../supabase.js'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from '../utils/phoneUtils.js'
 import { useOverlay } from './useOverlay.js'
 
 /* ---------------- نافذة تسجيل الدخول السريعة الذكية (Smart Auth Modal) ---------------- */
 export function CheckoutAuthModal({ onClose, onSuccess }) {
   const dialogRef = useOverlay(onClose)
+  const minPassLen = isSupabaseConfigured ? 6 : 4
   const {
     login,
     loginWithGoogle,
@@ -20,6 +22,7 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [otpCode, setOtpCode] = useState('')
+  const [recoveryDisplay, setRecoveryDisplay] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
   const [resetNewPass, setResetNewPass] = useState('')
   const [resetConfirmPass, setResetConfirmPass] = useState('')
@@ -75,8 +78,8 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
         setErr('يرجى إدخال بريد إلكتروني صحيح لإرسال رمز التفعيل')
         return
       }
-      if (!pass || pass.length < 4) {
-        setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+      if (!pass || pass.length < minPassLen) {
+        setErr(`كلمة المرور يجب أن لا تقل عن ${minPassLen} خانات`)
         return
       }
       setLoading(true)
@@ -107,18 +110,23 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
     if (mode === 'login') {
       const idVal = phone.trim()
       if (!idVal) {
-        setErr('يرجى إدخال رقم الجوال أو البريد الإلكتروني')
+        setErr(isSupabaseConfigured ? 'يرجى إدخال البريد الإلكتروني المسجل' : 'يرجى إدخال رقم الجوال أو البريد الإلكتروني')
         return
       }
-      if (!idVal.includes('@')) {
+      if (isSupabaseConfigured) {
+        if (!idVal.includes('@')) {
+          setErr('يرجى إدخال البريد الإلكتروني المسجل أو تسجيل الدخول عبر Google')
+          return
+        }
+      } else if (!idVal.includes('@')) {
         const cleanPhone = formatSaudiPhone(idVal)
         if (!isValidSaudiPhone(cleanPhone)) {
           setErr('يرجى إدخال رقم جوال سعودي يبدأ بـ 05 أو البريد الإلكتروني')
           return
         }
       }
-      if (!pass || pass.length < 4) {
-        setErr('كلمة المرور يجب أن لا تقل عن 4 خانات')
+      if (!pass || pass.length < minPassLen) {
+        setErr(`كلمة المرور يجب أن لا تقل عن ${minPassLen} خانات`)
         return
       }
       setLoading(true)
@@ -139,7 +147,7 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
       if (res?.error) {
         setErr(res.error)
       } else {
-        setEmail(res.email)
+        setRecoveryDisplay(res?.maskedEmail || 'بريدك الإلكتروني المسجل')
         setOtpCode('')
         setResendCooldown(60)
         setMode('verify-forgot')
@@ -154,7 +162,7 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
       }
       setLoading(true)
       const errorMsg = await confirmEmailPasswordReset({
-        email,
+        email: email.includes('@') ? email : '',
         code: otpCode,
         newPass: resetNewPass,
       })
@@ -317,14 +325,17 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
           {mode === 'login' && (
             <>
               <div>
-                <label htmlFor="checkout-login-id">رقم الجوال السعودي أو البريد الإلكتروني</label>
+                <label htmlFor="checkout-login-id">
+                  {isSupabaseConfigured ? 'البريد الإلكتروني' : 'رقم الجوال السعودي أو البريد الإلكتروني'}
+                </label>
                 <input
                   id="checkout-login-id"
-                  type="text"
+                  type={isSupabaseConfigured ? 'email' : 'text'}
+                  autoComplete="email"
                   dir="ltr"
-                  placeholder="05XXXXXXXX أو name@example.com"
+                  placeholder={isSupabaseConfigured ? 'name@example.com' : '05XXXXXXXX أو name@example.com'}
                   value={phone}
-                  onChange={(e) => setPhone(normalizeDigits(e.target.value))}
+                  onChange={(e) => setPhone(isSupabaseConfigured ? e.target.value : normalizeDigits(e.target.value))}
                 />
               </div>
               <div>
@@ -352,14 +363,17 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
 
           {mode === 'forgot' && (
             <div>
-              <label htmlFor="checkout-forgot-email">البريد الإلكتروني أو رقم الجوال المسجل</label>
+              <label htmlFor="checkout-forgot-email">
+                {isSupabaseConfigured ? 'البريد الإلكتروني المسجل' : 'البريد الإلكتروني أو رقم الجوال المسجل'}
+              </label>
               <input
                 id="checkout-forgot-email"
-                type="text"
+                type={isSupabaseConfigured ? 'email' : 'text'}
+                autoComplete="email"
                 dir="ltr"
-                placeholder="name@example.com أو 05XXXXXXXX"
+                placeholder={isSupabaseConfigured ? 'name@example.com' : 'name@example.com أو 05XXXXXXXX'}
                 value={email}
-                onChange={(e) => setEmail(normalizeDigits(e.target.value))}
+                onChange={(e) => setEmail(isSupabaseConfigured ? e.target.value : normalizeDigits(e.target.value))}
                 autoFocus
               />
             </div>
@@ -368,7 +382,7 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
           {mode === 'verify-forgot' && (
             <>
               <div>
-                <label htmlFor="checkout-recovery-otp">رمز الاستعادة المرسل لبريدك ({email})</label>
+                <label htmlFor="checkout-recovery-otp">رمز الاستعادة المرسل إلى ({recoveryDisplay || 'بريدك الإلكتروني المسجل'})</label>
                 <input
                   id="checkout-recovery-otp"
                   type="text"

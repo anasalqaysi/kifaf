@@ -18,12 +18,18 @@ export function OrderTracking() {
   // البحث عن جميع طلبات هذا العميل لتمكينه من التبديل بينها ومتابعتها إذا كان لديه أكثر من طلب
   let savedLocalOrderIds = []
   try {
-    savedLocalOrderIds = JSON.parse(localStorage.getItem('kifaf.customer_order_ids') || '[]')
+    savedLocalOrderIds = JSON.parse(sessionStorage.getItem('kifaf.customer_order_ids') || '[]')
+    if (!Array.isArray(savedLocalOrderIds)) savedLocalOrderIds = []
   } catch {}
+
+  const isUserOrder = (orderItem) => Boolean(
+    user && (orderItem.customerId === user.id || (!orderItem.customerId && user.phone && orderItem.phone === user.phone))
+  )
 
   const isOrderOwnedByCurrentSession = (orderItem) => Boolean(
     orderItem && (
-      (user && (orderItem.customerId === user.id || (user.phone && orderItem.phone === user.phone) || user.role === 'admin')) ||
+      isUserOrder(orderItem) ||
+      user?.role === 'admin' ||
       savedLocalOrderIds.includes(orderItem.id)
     )
   )
@@ -31,7 +37,7 @@ export function OrderTracking() {
   const o = db.orders.find((x) => x.id === id || (String(x.no) === id && isOrderOwnedByCurrentSession(x)))
 
   const myOrders = db.orders.filter((x) => {
-    if (user && (x.customerId === user.id || (user.phone && x.phone === user.phone))) return true
+    if (isUserOrder(x)) return true
     if (savedLocalOrderIds.includes(x.id)) return true
     return false
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
