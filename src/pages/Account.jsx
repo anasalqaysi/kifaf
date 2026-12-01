@@ -15,6 +15,7 @@ export function Account() {
     login,
     logout,
     updateCustomerPassword,
+    updateCustomerProfile,
     loginWithGoogle,
     startSignupWithEmailOtp,
     verifySignupEmailOtp,
@@ -78,6 +79,39 @@ export function Account() {
   const [passErr, setPassErr] = useState('')
   const [passSuccess, setPassSuccess] = useState('')
   const [passLoading, setPassLoading] = useState(false)
+
+  // حالة إضافة/تعديل رقم الجوال للحساب (خصوصاً بعد تسجيل الدخول عبر Google)
+  const [showPhoneForm, setShowPhoneForm] = useState(false)
+  const [phoneInput, setPhoneInput] = useState('')
+  const [phoneErr, setPhoneErr] = useState('')
+  const [phoneSuccess, setPhoneSuccess] = useState('')
+  const [phoneLoading, setPhoneLoading] = useState(false)
+
+  const handleSavePhone = async (e) => {
+    e.preventDefault()
+    setPhoneErr('')
+    setPhoneSuccess('')
+    const clean = formatSaudiPhone(phoneInput)
+    if (!isValidSaudiPhone(clean)) {
+      setPhoneErr('يرجى إدخال رقم جوال سعودي صحيح يبدأ بـ 05 ويتكون من 10 أرقام')
+      return
+    }
+    setPhoneLoading(true)
+    try {
+      const errorMsg = await updateCustomerProfile({ name: user?.name, phone: clean })
+      if (errorMsg) {
+        setPhoneErr(errorMsg)
+      } else {
+        setPhoneSuccess('تم حفظ رقم الجوال في حسابك بنجاح')
+        setTimeout(() => {
+          setShowPhoneForm(false)
+          setPhoneSuccess('')
+        }, 1500)
+      }
+    } finally {
+      setPhoneLoading(false)
+    }
+  }
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault()
@@ -567,23 +601,86 @@ export function Account() {
 
 
 
-        {/* قسم أمان الحساب وتغيير كلمة المرور */}
+        {/* قسم أمان الحساب ورقم الجوال وتغيير كلمة المرور */}
         <section className="account-orders account-security" aria-labelledby="security-title">
           <div className="account-section-heading">
             <div>
-              <h2 id="security-title">أمان الحساب وكلمة المرور</h2>
+              <h2 id="security-title">بيانات الحساب والأمان</h2>
+              {user.email && (
+                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
+                  البريد الإلكتروني: <span dir="ltr" style={{ fontWeight: 600 }}>{user.email}</span>
+                </p>
+              )}
               <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
-                رقم الجوال: <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
+                رقم الجوال:{' '}
+                {user.phone ? (
+                  <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
+                ) : (
+                  <span style={{ color: 'var(--gold-2)', fontWeight: 600 }}>غير مضاف بعد (مطلوب للتوصيل والتواصل)</span>
+                )}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => { setShowPassModal(!showPassModal); setPassErr(''); setPassSuccess('') }}
-            >
-              {showPassModal ?'إلغاء' : 'تعديل كلمة المرور'}
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                className={user.phone ? 'btn btn-ghost btn-sm' : 'btn btn-gold btn-sm'}
+                onClick={() => {
+                  const nextOpen = !showPhoneForm
+                  setShowPhoneForm(nextOpen)
+                  if (nextOpen) {
+                    setPhoneInput(user.phone || '')
+                    setShowPassModal(false)
+                  }
+                  setPhoneErr('')
+                  setPhoneSuccess('')
+                }}
+              >
+                {showPhoneForm ? 'إلغاء' : (user.phone ? 'تعديل الجوال' : 'إضافة رقم الجوال')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const nextOpen = !showPassModal
+                  setShowPassModal(nextOpen)
+                  if (nextOpen) setShowPhoneForm(false)
+                  setPassErr('')
+                  setPassSuccess('')
+                }}
+              >
+                {showPassModal ? 'إلغاء' : 'تعديل كلمة المرور'}
+              </button>
+            </div>
           </div>
+
+          {showPhoneForm && (
+            <form onSubmit={handleSavePhone} className="form panel" style={{ marginTop: 12, padding: 16 }}>
+              <div>
+                <label htmlFor="account-phone-edit">رقم الجوال السعودي</label>
+                <div className="saudi-phone-input-wrap">
+                  <span className="saudi-flag-prefix">+966</span>
+                  <input
+                    id="account-phone-edit"
+                    type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
+                    required
+                    placeholder="05XXXXXXXX"
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(normalizeDigits(e.target.value))}
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              {phoneErr && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{phoneErr}</div>}
+              {phoneSuccess && <div style={{ color: 'var(--green)', fontSize: 13, background: 'rgba(46, 204, 113, 0.1)', padding: '8px 12px', borderRadius: 8 }}>{phoneSuccess}</div>}
+
+              <button className="btn btn-gold" type="submit" disabled={phoneLoading} style={{ marginTop: 6, justifyContent: 'center' }}>
+                {phoneLoading ? 'جاري الحفظ...' : 'حفظ رقم الجوال'}
+              </button>
+            </form>
+          )}
 
           {showPassModal && (
             <form onSubmit={handleUpdatePassword} className="form panel" style={{ marginTop: 12, padding: 16 }}>

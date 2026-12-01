@@ -197,6 +197,7 @@ export function StoreProvider({ children }) {
     logout,
     resetPassword,
     updateCustomerPassword,
+    updateCustomerProfile,
     loginWithGoogle,
     startSignupWithEmailOtp,
     verifySignupEmailOtp,
@@ -250,7 +251,7 @@ export function StoreProvider({ children }) {
 
   const value = {
     db, user, isAdmin, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
-    addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword,
+    addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, updateCustomerProfile,
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
     applyCoupon, placeOrder, whatsappLink,
     setOrderStatus, api, saveSettings, resetAll, notify,

@@ -787,12 +787,63 @@ export function useAuthActions({
     }
   }
 
+  const updateCustomerProfile = async ({ name, phone }) => {
+    try {
+      if (!user) return 'يرجى تسجيل الدخول أولاً'
+      const cleanName = String(name !== undefined ? name : user.name || '').trim()
+      const cleanPhone = formatSaudiPhone(phone)
+
+      if (!cleanName) return 'يرجى إدخال الاسم الكامل'
+      if (!isValidSaudiPhone(cleanPhone)) {
+        return 'يرجى إدخال رقم جوال سعودي صحيح يبدأ بـ 05 (10 أرقام)'
+      }
+
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase
+          .from('customers')
+          .update({ name: cleanName, phone: cleanPhone })
+          .eq('id', user.id)
+          .select('*')
+          .single()
+
+        if (error) {
+          console.error('[updateCustomerProfile error]', error)
+          if (error.code === '23505') {
+            return 'رقم الجوال مسجّل مسبقاً بحساب آخر، يرجى استخدام رقم آخر'
+          }
+          return 'تعذر حفظ رقم الجوال، يرجى المحاولة مجدداً'
+        }
+
+        const mapped = mapDbCustomer(data)
+        upsertLocalCustomer(mapped)
+        if (supabase.auth) {
+          supabase.auth.updateUser({ data: { name: cleanName, phone: cleanPhone } }).catch(() => {})
+        }
+        notify('تم حفظ رقم الجوال وبيانات الحساب بنجاح')
+        return null
+      }
+
+      if (db.customers.some((c) => c.id !== user.id && c.phone === cleanPhone)) {
+        return 'رقم الجوال مسجّل مسبقاً بحساب آخر'
+      }
+      patch((d) => ({
+        customers: d.customers.map((c) => (c.id === user.id ? { ...c, name: cleanName, phone: cleanPhone } : c)),
+      }))
+      notify('تم حفظ رقم الجوال وبيانات الحساب بنجاح')
+      return null
+    } catch (err) {
+      console.error('[updateCustomerProfile exception]', err)
+      return 'حدث خطأ أثناء حفظ البيانات'
+    }
+  }
+
   return {
     signup,
     login,
     logout,
     resetPassword,
     updateCustomerPassword,
+    updateCustomerProfile,
     loginWithGoogle,
     startSignupWithEmailOtp,
     verifySignupEmailOtp,
