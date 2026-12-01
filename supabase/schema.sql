@@ -50,9 +50,10 @@ create table if not exists public.customers (
   phone text unique,
   email text,
   password_hash text,
-  points int default 20 check (points >= 0),
+  points int default 0 check (points >= 0),
   role text default 'customer' check (role in ('customer', 'admin')),
   needs_password_change boolean default false,
+  welcome_bonus_claimed boolean not null default false,
   created_at timestamptz default now()
 );
 
@@ -94,6 +95,13 @@ create table if not exists public.orders (
 
 -- التأكد من وجود الأعمدة الحديثة في حال كانت الجداول منشأة مسبقاً
 alter table public.orders add column if not exists table_number text;
+alter table public.customers add column if not exists welcome_bonus_claimed boolean not null default false;
+alter table public.customers alter column points set default 0;
+update public.customers
+set welcome_bonus_claimed = true
+where phone is not null
+  and btrim(phone) ~ '^05[0-9]{8}$'
+  and welcome_bonus_claimed = false;
 
 -- إضافة الجداول لبث Realtime بأمان (يتجاهل الخطأ إذا كان الجدول مضافاً مسبقاً)
 do $$
@@ -166,26 +174,89 @@ revoke all on function private.current_customer_id() from public, anon;
 grant execute on function private.current_customer_id() to authenticated, service_role;
 
 -- =========================================================================
--- مشغّل حماية جدول العملاء: منع العميل من ترقية صلاحيته أو التلاعب بنقاطه
+-- مشغّلات جدول العملاء:
+-- 1) ربط نقاط الترحيب (20 نقطة) بإدخال رقم جوال سعودي صحيح (مرة واحدة فقط)
+-- 2) منع العميل من ترقية صلاحيته أو التلاعب بنقاطه
 -- =========================================================================
+create or replace function private.handle_new_customer()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_has_valid_phone boolean := (new.phone is not null and btrim(new.phone) ~ '^05[0-9]{8}$');
+begin
+  if new.phone is not null and btrim(new.phone) = '' then
+    new.phone := null;
+  end if;
+
+  -- للسماح لعمليات النظام أو الأدمن بإدخال بيانات مخصصة
+  if current_user not in ('anon', 'authenticated') or private.is_kifaf_admin() then
+    if v_has_valid_phone then
+      new.welcome_bonus_claimed := true;
+    end if;
+    return new;
+  end if;
+
+  if v_has_valid_phone then
+    new.phone := btrim(new.phone);
+    new.points := 20;
+    new.welcome_bonus_claimed := true;
+  else
+    new.phone := null;
+    new.points := 0;
+    new.welcome_bonus_claimed := false;
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function private.handle_new_customer() from public, anon, authenticated;
+
+drop trigger if exists trg_handle_new_customer on public.customers;
+create trigger trg_handle_new_customer
+  before insert on public.customers
+  for each row
+  execute function private.handle_new_customer();
+
 create or replace function private.guard_customer_update()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_is_privileged boolean := (current_user not in ('anon', 'authenticated') or private.is_kifaf_admin());
+  v_old_has_phone boolean := (old.phone is not null and btrim(old.phone) ~ '^05[0-9]{8}$');
+  v_new_has_phone boolean := (new.phone is not null and btrim(new.phone) ~ '^05[0-9]{8}$');
 begin
-  -- السماح لعمليات النظام الداخلية (مثل مشغّل الطلبات أو SQL Editor) وللأدمن
-  if current_user not in ('anon', 'authenticated') or private.is_kifaf_admin() then
-    return new;
+  if new.phone is not null and btrim(new.phone) = '' then
+    new.phone := null;
+  elsif v_new_has_phone then
+    new.phone := btrim(new.phone);
   end if;
 
-  -- العميل العادي لا يمكنه تعديل المعرف أو الدور أو النقاط أو ربط المستخدم
-  new.id := old.id;
-  new.user_id := old.user_id;
-  new.role := old.role;
-  new.points := old.points;
-  new.created_at := old.created_at;
+  if not v_is_privileged then
+    -- العميل العادي لا يمكنه تعديل المعرف أو الدور أو النقاط أو ربط المستخدم
+    new.id := old.id;
+    new.user_id := old.user_id;
+    new.role := old.role;
+    new.points := old.points;
+    new.welcome_bonus_claimed := old.welcome_bonus_claimed;
+    new.created_at := old.created_at;
+  end if;
+
+  -- منح الـ 20 نقطة الترحيبية تلقائياً مرة واحدة فقط فور إضافة رقم الجوال السعودي لأول مرة
+  if not coalesce(old.welcome_bonus_claimed, false)
+     and not v_old_has_phone
+     and v_new_has_phone
+     and new.points = old.points then
+    new.points := coalesce(old.points, 0) + 20;
+    new.welcome_bonus_claimed := true;
+  end if;
+
   return new;
 end;
 $$;
@@ -374,8 +445,12 @@ begin
     v_redeem_value := 10;
   end if;
 
-  -- التحقق من استبدال النقاط وحساب خصم النقاط من رصيد العميل الحقيقي
-  if v_customer.id is not null and coalesce(new.points_used, 0) > 0 and v_redeem_value > 0 then
+  -- التحقق من استبدال النقاط وحساب خصم النقاط من رصيد العميل الحقيقي (يشترط وجود رقم جوال موثّق بالحساب)
+  if v_customer.id is not null
+     and v_customer.phone is not null
+     and btrim(v_customer.phone) ~ '^05[0-9]{8}$'
+     and coalesce(new.points_used, 0) > 0
+     and v_redeem_value > 0 then
     v_redeem_units := floor(least(coalesce(v_customer.points, 0), new.points_used)::numeric / v_redeem_points)::int;
     v_max_discount_units := floor(greatest(0, v_subtotal - v_discount) / v_redeem_value)::int;
     v_redeem_units := greatest(0, least(v_redeem_units, v_max_discount_units));
@@ -394,7 +469,14 @@ begin
   end if;
 
   v_total := greatest(0, round((v_subtotal - v_discount - v_points_discount + v_delivery_fee)::numeric, 2));
-  v_points_earned := greatest(0, floor(v_total * v_points_per_riyal)::int);
+  -- لا تُضاف نقاط الولاء للطلب إلا بعد إضافة رقم الجوال السعودي للحساب
+  if v_customer.id is not null
+     and v_customer.phone is not null
+     and btrim(v_customer.phone) ~ '^05[0-9]{8}$' then
+    v_points_earned := greatest(0, floor(v_total * v_points_per_riyal)::int);
+  else
+    v_points_earned := 0;
+  end if;
 
   -- تثبيت القيم المعتمدة من الخادم على الطلب
   new.items := v_clean_items;

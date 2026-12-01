@@ -572,9 +572,11 @@ export function Account() {
   const activeOrders = mine.filter(isActiveOrder)
   const archivedOrders = mine.filter((order) => !isActiveOrder(order))
   const s = db.settings || {}
+  const hasVerifiedPhone = isValidSaudiPhone(user?.phone || '')
   const userPts = Number(user?.points) || 0
   const redeemPointsVal = Math.max(1, Number(s.redeemPoints) || 100)
   const progress = userPts % redeemPointsVal
+  const isPhoneFormVisible = showPhoneForm || (!hasVerifiedPhone && !showPassModal)
   return (
     <div className="account-page">
       <header className="account-heading">
@@ -588,9 +590,23 @@ export function Account() {
       <div className="account-overview">
         <section className="account-rewards" aria-labelledby="rewards-title">
           <div className="account-rewards-heading">
-            <div><h2 id="rewards-title">نقاطي</h2><p>رصيدك الحالي</p></div>
+            <div><h2 id="rewards-title">نقاطي</h2><p>{hasVerifiedPhone ? 'رصيدك الحالي' : 'بانتظار توثيق رقم الجوال'}</p></div>
             <div className="account-points"><strong>{user.points}</strong><span>نقطة</span></div>
           </div>
+          {!hasVerifiedPhone && (
+            <div style={{
+              margin: '10px 0 12px',
+              padding: '10px 12px',
+              borderRadius: 12,
+              background: 'rgba(214, 167, 106, 0.14)',
+              border: '1px dashed var(--gold-2)',
+              fontSize: 13,
+              lineHeight: 1.6,
+              color: 'var(--cream)',
+            }}>
+              أضف رقم جوالك السعودي أدناه لاستلام <strong>20 نقطة ترحيبية</strong> وتفعيل كسب واستبدال نقاط الولاء على طلباتك.
+            </div>
+          )}
           <div className="account-progress-copy">باقي <strong>{s.redeemPoints - progress}</strong> نقطة للمكافأة التالية</div>
           <div className="account-progress" role="progressbar" aria-label="التقدم للمكافأة التالية" aria-valuemin={0} aria-valuemax={s.redeemPoints} aria-valuenow={progress}>
             <span style={{ width: `${(progress / s.redeemPoints) * 100}%` }} />
@@ -613,30 +629,32 @@ export function Account() {
               )}
               <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 0' }}>
                 رقم الجوال:{' '}
-                {user.phone ? (
+                {hasVerifiedPhone ? (
                   <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
                 ) : (
-                  <span style={{ color: 'var(--gold-2)', fontWeight: 600 }}>غير مضاف بعد (مطلوب للتوصيل والتواصل)</span>
+                  <span style={{ color: 'var(--gold-2)', fontWeight: 600 }}>مطلوب لتفعيل نقاط الولاء واستلام 20 نقطة ترحيبية</span>
                 )}
               </p>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
-                type="button"
-                className={user.phone ? 'btn btn-ghost btn-sm' : 'btn btn-gold btn-sm'}
-                onClick={() => {
-                  const nextOpen = !showPhoneForm
-                  setShowPhoneForm(nextOpen)
-                  if (nextOpen) {
-                    setPhoneInput(user.phone || '')
-                    setShowPassModal(false)
-                  }
-                  setPhoneErr('')
-                  setPhoneSuccess('')
-                }}
-              >
-                {showPhoneForm ? 'إلغاء' : (user.phone ? 'تعديل الجوال' : 'إضافة رقم الجوال')}
-              </button>
+              {hasVerifiedPhone && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const nextOpen = !showPhoneForm
+                    setShowPhoneForm(nextOpen)
+                    if (nextOpen) {
+                      setPhoneInput(user.phone || '')
+                      setShowPassModal(false)
+                    }
+                    setPhoneErr('')
+                    setPhoneSuccess('')
+                  }}
+                >
+                  {showPhoneForm ? 'إلغاء' : 'تعديل الجوال'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -653,7 +671,7 @@ export function Account() {
             </div>
           </div>
 
-          {showPhoneForm && (
+          {isPhoneFormVisible && (
             <form onSubmit={handleSavePhone} className="form panel" style={{ marginTop: 12, padding: 16 }}>
               <div>
                 <label htmlFor="account-phone-edit">رقم الجوال السعودي</label>
@@ -668,7 +686,6 @@ export function Account() {
                     placeholder="05XXXXXXXX"
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(normalizeDigits(e.target.value))}
-                    autoFocus
                   />
                 </div>
               </div>
@@ -677,7 +694,11 @@ export function Account() {
               {phoneSuccess && <div style={{ color: 'var(--green)', fontSize: 13, background: 'rgba(46, 204, 113, 0.1)', padding: '8px 12px', borderRadius: 8 }}>{phoneSuccess}</div>}
 
               <button className="btn btn-gold" type="submit" disabled={phoneLoading} style={{ marginTop: 6, justifyContent: 'center' }}>
-                {phoneLoading ? 'جاري الحفظ...' : 'حفظ رقم الجوال'}
+                {phoneLoading
+                  ? 'جاري الحفظ...'
+                  : hasVerifiedPhone
+                    ? 'حفظ رقم الجوال'
+                    : 'حفظ الجوال وتفعيل 20 نقطة ترحيبية'}
               </button>
             </form>
           )}

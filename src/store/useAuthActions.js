@@ -133,24 +133,26 @@ export function useAuthActions({
 
     const metaName = authUser.user_metadata?.full_name || authUser.user_metadata?.name || email.split('@')[0]
     const metaPhone = formatSaudiPhone(authUser.user_metadata?.phone || '')
+    const hasValidMetaPhone = isValidSaudiPhone(metaPhone)
     const payload = {
       id: uid(),
       user_id: authUser.id,
       name: metaName,
-      phone: isValidSaudiPhone(metaPhone) ? metaPhone : null,
+      phone: hasValidMetaPhone ? metaPhone : null,
       email,
       password_hash: null,
-      points: 20,
+      points: hasValidMetaPhone ? 20 : 0,
       role: 'customer',
       needs_password_change: false,
+      welcome_bonus_claimed: hasValidMetaPhone,
     }
 
     let insertRes = await supabase.from('customers').insert(payload).select('*').single()
     if (insertRes.error?.code === '23505' && payload.phone) {
-      // في حال تعارض رقم الجوال مع حساب آخر أثناء دخول OAuth، ننشئ الملف بدون الجوال ليكمله العميل لاحقاً
+      // في حال تعارض رقم الجوال مع حساب آخر أثناء دخول OAuth، ننشئ الملف بدون جوال وبدون نقاط ترحيب حتى يضيف رقمه
       insertRes = await supabase
         .from('customers')
-        .insert({ ...payload, phone: null })
+        .insert({ ...payload, phone: null, points: 0, welcome_bonus_claimed: false })
         .select('*')
         .single()
     }
@@ -174,7 +176,11 @@ export function useAuthActions({
     upsertLocalCustomer(mapped)
     establishSession(mapped)
     if (welcomeOnCreate) {
-      notify('مرحباً بك! تم تفعيل حسابك وحصلت على 20 نقطة ترحيبية')
+      notify(
+        mapped.phone
+          ? 'مرحباً بك! تم تفعيل حسابك وحصلت على 20 نقطة ترحيبية'
+          : 'مرحباً بك! أضف رقم جوالك في حسابك لاستلام 20 نقطة ترحيبية وتفعيل نقاط الولاء'
+      )
     }
     return { customer: mapped, created: true }
   }, [establishSession, notify, setAuthUser, upsertLocalCustomer])
@@ -815,21 +821,41 @@ export function useAuthActions({
         }
 
         const mapped = mapDbCustomer(data)
+        const earnedWelcomeBonus = !user.welcomeBonusClaimed && !user.phone && mapped.points > (Number(user.points) || 0)
         upsertLocalCustomer(mapped)
         if (supabase.auth) {
           supabase.auth.updateUser({ data: { name: cleanName, phone: cleanPhone } }).catch(() => {})
         }
-        notify('تم حفظ رقم الجوال وبيانات الحساب بنجاح')
+        notify(
+          earnedWelcomeBonus
+            ? 'تم حفظ رقم جوالك وإضافة 20 نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!'
+            : 'تم حفظ رقم الجوال وبيانات الحساب بنجاح'
+        )
         return null
       }
 
       if (db.customers.some((c) => c.id !== user.id && c.phone === cleanPhone)) {
         return 'رقم الجوال مسجّل مسبقاً بحساب آخر'
       }
+      const grantOfflineBonus = !user.welcomeBonusClaimed && !isValidSaudiPhone(user.phone || '')
       patch((d) => ({
-        customers: d.customers.map((c) => (c.id === user.id ? { ...c, name: cleanName, phone: cleanPhone } : c)),
+        customers: d.customers.map((c) => (
+          c.id === user.id
+            ? {
+              ...c,
+              name: cleanName,
+              phone: cleanPhone,
+              points: (Number(c.points) || 0) + (grantOfflineBonus ? 20 : 0),
+              welcomeBonusClaimed: true,
+            }
+            : c
+        )),
       }))
-      notify('تم حفظ رقم الجوال وبيانات الحساب بنجاح')
+      notify(
+        grantOfflineBonus
+          ? 'تم حفظ رقم جوالك وإضافة 20 نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!'
+          : 'تم حفظ رقم الجوال وبيانات الحساب بنجاح'
+      )
       return null
     } catch (err) {
       console.error('[updateCustomerProfile exception]', err)

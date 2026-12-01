@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
+import { isValidSaudiPhone } from '../utils/phoneUtils.js'
 import {
   calculateRecipeConsumption,
   deductRecipeFromIngredients,
@@ -87,13 +88,14 @@ export function useOrderActions({
       verifiedDeliveryFee = delivery.fee
       verifiedDeliveryZone = delivery.zone || null
     }
+    const hasVerifiedPhone = isValidSaudiPhone(user?.phone || '')
     const { pointsDiscount, pointsUsed, deliveryFee, total } = calculateOrderTotal({
       subtotal: cartSubtotal,
       type,
       deliveryFee: verifiedDeliveryFee,
       couponDiscount: effectiveCouponDiscount,
-      points: user?.points || 0,
-      usePoints,
+      points: hasVerifiedPhone ? (user?.points || 0) : 0,
+      usePoints: hasVerifiedPhone && usePoints,
       redeemPoints: s.redeemPoints,
       redeemValue: s.redeemValue,
     })
@@ -127,7 +129,7 @@ export function useOrderActions({
       coupon: effectiveCoupon?.code || null,
       total,
       status: 'جديد',
-      pointsEarned: Math.floor(total * s.pointsPerRiyal),
+      pointsEarned: hasVerifiedPhone ? Math.floor(total * s.pointsPerRiyal) : 0,
       pointsCredited: true,
       paymentMethod,
       createdAt: Date.now(),

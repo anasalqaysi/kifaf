@@ -1,5 +1,4 @@
 import { parseOrderNotes } from '../utils/orderNotes.js'
-import { ADMIN_PHONES } from './seed.js'
 
 export function mapDbOrder(row) {
   if (!row) return null
@@ -37,18 +36,17 @@ export function mapDbOrder(row) {
 
 export function mapDbCustomer(row) {
   if (!row) return null
-  const phone = row.phone || ''
-  const isAdminPhone = ADMIN_PHONES.includes(phone)
   return {
     id: String(row.id),
     userId: row.user_id || null,
     name: row.name || 'عميل',
-    phone,
+    phone: row.phone || '',
     email: row.email || '',
     pass: row.password_hash || '',
     points: Number(row.points) || 0,
-    role: isAdminPhone ? 'admin' : (row.role || 'customer'),
+    role: row.role === 'admin' ? 'admin' : 'customer',
     needsPasswordChange: Boolean(row.needs_password_change),
+    welcomeBonusClaimed: Boolean(row.welcome_bonus_claimed),
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   }
 }
