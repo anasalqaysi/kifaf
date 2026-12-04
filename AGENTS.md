@@ -9,7 +9,7 @@
   - `email-templates/`: قوالب HTML لإيميلات تأكيد التسجيل واستعادة كلمة المرور.
 - `src/pages/`: صفحات التطبيق المستقلة (`Home.jsx`, `Account.jsx`, `AccountOrderCards.jsx`, `OrderTracking.jsx`, `ProductCard.jsx`, `ResetPassword.jsx`).
 - `src/components/`: مكونات الواجهة المشتركة (`CartDrawer.jsx`, `Checkout.jsx`, `DirectCheckout.jsx`, `CheckoutAuthModal.jsx`, `DeliveryMap.jsx`, `FloatingActiveOrderBar.jsx`, `ForceChangePasswordModal.jsx`, `InAppPushNotificationToast.jsx`, `LegalModals.jsx`, `ResponsiveTable.jsx`, `icons.jsx`, `useOverlay.js`).
-- `src/admin/`: صفحات ومكونات لوحة التحكم (`AdminShared.jsx`, `Dashboard.jsx`, `Orders.jsx`, `Products.jsx`, `Inventory.jsx`, `Preparations.jsx`, `RecipeEditor.jsx`, `CostBreakdown.jsx`, `DeliveryZonesManager.jsx`, `Customers.jsx`, `Coupons.jsx`, `Offers.jsx`, `Settings.jsx`).
+- `src/admin/`: صفحات ومكونات لوحة التحكم (`AdminShared.jsx`, `Dashboard.jsx`, `Orders.jsx`, `Products.jsx`, `ProductImagesUploader.jsx`, `Inventory.jsx`, `Preparations.jsx`, `RecipeEditor.jsx`, `CostBreakdown.jsx`, `DeliveryZonesManager.jsx`, `Customers.jsx`, `Coupons.jsx`, `Offers.jsx`, `Settings.jsx`).
 - `src/store/`: طبقة الحالة والبيانات مقسّمة حسب المسؤولية:
   - `StoreContext.jsx`: موفر السياق العام `StoreProvider` و`useStore` ومكوّن `money`.
   - `seed.js`: البيانات الأولية وتحميل قاعدة البيانات المحلية.
@@ -19,7 +19,7 @@
   - `useAuthActions.js`: المصادقة، تسجيل الدخول عبر Google وOTP، وتحديث/استعادة كلمة المرور.
   - `useOrderActions.js`: الكوبونات، تأكيد الطلبات، خصم المخزون، وإدارة حالة الطلب.
   - `useAdminActions.js`: عمليات الإدارة (CRUD، الإعدادات، النطاقات، الدفع، الإشعارات).
-- `src/utils/`: الأدوات والمنطق الصافي المستقل (`pricing.js`, `costing.js`, `inventory.js`, `deliveryZones.js`, `paymentMethods.js`, `cryptoUtils.js`, `phoneUtils.js`, `orderNotes.js`, `orderPersistence.js`, `orderStatus.js`, `notifications.js`, `audio.js`, `chimePresets.js`).
+- `src/utils/`: الأدوات والمنطق الصافي المستقل (`pricing.js`, `costing.js`, `inventory.js`, `imageUpload.js`, `deliveryZones.js`, `paymentMethods.js`, `cryptoUtils.js`, `phoneUtils.js`, `orderNotes.js`, `orderPersistence.js`, `orderStatus.js`, `notifications.js`, `audio.js`, `chimePresets.js`).
 - `src/styles/`: ملفات CSS (`index.css`, `responsive.css`, `checkout.css`, `directCheckout.css`).
 - `src/tests/`: جميع اختبارات الوحدة (`*.test.js`).
 
@@ -33,7 +33,7 @@
 ## التحقق الإلزامي قبل أي Push
 يجب نجاح جميع الفحوصات التالية بدون أي تحذير أو خطأ:
 1. فحص الجودة: `npm run lint` (أو `.\node_modules\.bin\oxlint`) — النتيجة المطلوبة: `0 warnings and 0 errors`.
-2. اختبارات الوحدة: `npm test` (أو `node --test src/tests/*.test.js`) — نجاح جميع الاختبارات (49/49).
+2. اختبارات الوحدة: `npm test` (أو `node --test src/tests/*.test.js`) — نجاح جميع الاختبارات (52/52).
 3. بناء الإنتاج: `npm run build` (أو `.\node_modules\.bin\vite build`).
 
 ## قواعد الأمان وسلامة البيانات

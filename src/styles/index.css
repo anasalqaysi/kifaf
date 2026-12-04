@@ -35,6 +35,11 @@ input, select, textarea {
   font-family: inherit; font-size: 15px; color: var(--cream); background: var(--bg-2);
   border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; width: 100%; outline: none; transition: .2s;
 }
+input[type="number"] {
+  direction: ltr;
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+}
 input:focus, select:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(214,167,106,.15); }
 select option { background: var(--bg-2); }
 label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
@@ -755,6 +760,46 @@ body {
   transform: scale(1.05);
 }
 
+.kifaf-card-gallery-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(31, 20, 22, 0.58);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  z-index: 2;
+}
+.kifaf-card-gallery-nav.prev { right: 8px; }
+.kifaf-card-gallery-nav.next { left: 8px; }
+.kifaf-card-dots {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(31, 20, 22, 0.48);
+  z-index: 2;
+}
+.kifaf-card-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+}
+.kifaf-card-dots span.on {
+  background: #fff;
+  width: 14px;
+}
+
 .kifaf-out-badge {
   position: absolute;
   top: 12px;
@@ -1136,6 +1181,89 @@ body {
 .quick-qty-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .quick-qty-btns button { padding: 4px 8px; font-size: 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-2); }
 .quick-qty-btns button:hover { border-color: var(--gold); color: var(--gold-2); }
+
+/* ================= PRODUCT MULTI-IMAGE UPLOADER ================= */
+.img-uploader-zone {
+  border: 1.5px dashed var(--gold);
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  background: rgba(110, 31, 39, 0.04);
+  cursor: pointer;
+  transition: border-color .2s, background-color .2s;
+}
+.img-uploader-zone:hover,
+.img-uploader-zone.dragging {
+  background: rgba(110, 31, 39, 0.1);
+}
+.img-uploader-prompt {
+  display: grid;
+  gap: 4px;
+}
+.img-uploader-prompt strong {
+  font-size: 14px;
+  color: var(--gold-2);
+}
+.img-uploader-prompt span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.img-uploader-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.img-uploader-tile {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card-2);
+  display: grid;
+}
+.img-uploader-tile img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.img-uploader-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.img-uploader-actions {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  justify-content: space-between;
+  align-items: center;
+}
+.img-uploader-actions .btn {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.thumb-count-badge {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
 
 /* One decorative lily behind content, clipped above the navigation. */
 .floral-bg {

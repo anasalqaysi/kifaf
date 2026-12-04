@@ -2,7 +2,7 @@ import { useId, cloneElement, Children, isValidElement } from 'react'
 import { useOverlay } from '../components/useOverlay.js'
 
 export const pill = (s) => <span className={`pill s-${s.split(' ')[0]}`}>{s}</span>
-export const fmt = (t) => new Date(t).toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' })
+export const fmt = (t) => new Date(t).toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' })
 
 export function Modal({ title, onClose, children }) {
   const dialogRef = useOverlay(onClose)

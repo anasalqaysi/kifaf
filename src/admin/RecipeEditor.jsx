@@ -136,6 +136,9 @@ export function RecipeEditor({
             const compatible = getCompatibleUnits(stockUnit)
             const currentUnit = item.unit || stockUnit
             const costLine = costTree.items[idx]
+            const rawAmount = recipe.find(
+              (r) => (r.type === 'prep' ? 'prep' : 'ingredient') === item.type && String(r.id || r.ingredientId || '') === item.id
+            )?.amount
 
             return (
               <div className="recipe-row" key={`${item.type}:${item.id}`}>
@@ -155,8 +158,8 @@ export function RecipeEditor({
                     min="0.001"
                     step="any"
                     style={{ width: 85, padding: '6px 8px' }}
-                    value={item.amount}
-                    onChange={(e) => updateItem(item.type, item.id, { amount: Number(e.target.value) || 0 })}
+                    value={rawAmount === '' ? '' : item.amount}
+                    onChange={(e) => updateItem(item.type, item.id, { amount: e.target.value === '' ? '' : Number(e.target.value) })}
                   />
                   {compatible.length > 1 ? (
                     <select

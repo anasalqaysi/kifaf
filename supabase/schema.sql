@@ -50,6 +50,7 @@ create table if not exists public.products (
   price numeric not null default 0 check (price >= 0),
   category text not null,
   image text default '',
+  images jsonb default '[]'::jsonb,
   stock int default 100 check (stock >= 0),
   min_stock int default 10 check (min_stock >= 0),
   recipe jsonb default '[]'::jsonb,
@@ -109,6 +110,7 @@ create table if not exists public.orders (
 
 -- التأكد من وجود الأعمدة الحديثة في حال كانت الجداول منشأة مسبقاً
 alter table public.orders add column if not exists table_number text;
+alter table public.products add column if not exists images jsonb default '[]'::jsonb;
 alter table public.ingredients add column if not exists package_price numeric not null default 0;
 alter table public.ingredients add column if not exists package_size numeric not null default 0;
 alter table public.customers add column if not exists welcome_bonus_claimed boolean not null default false;
@@ -871,6 +873,36 @@ create policy "Allow admin delete orders"
   on public.orders for delete
   to authenticated
   using (private.is_kifaf_admin());
+
+-- 7. حاوية تخزين صور المنتجات (Supabase Storage)
+insert into storage.buckets (id, name, public)
+values ('product-images', 'product-images', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Allow public read product images" on storage.objects;
+drop policy if exists "Allow admin insert product images" on storage.objects;
+drop policy if exists "Allow admin update product images" on storage.objects;
+drop policy if exists "Allow admin delete product images" on storage.objects;
+
+create policy "Allow public read product images"
+  on storage.objects for select
+  using (bucket_id = 'product-images');
+
+create policy "Allow admin insert product images"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'product-images' and private.is_kifaf_admin());
+
+create policy "Allow admin update product images"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'product-images' and private.is_kifaf_admin())
+  with check (bucket_id = 'product-images' and private.is_kifaf_admin());
+
+create policy "Allow admin delete product images"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'product-images' and private.is_kifaf_admin());
 
 -- =========================================================================
 -- ملاحظة ترقية حساب الأدمن (تُشغَّل مرة واحدة فقط بعد تسجيل حسابك في الموقع):

@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useStore, money } from '../store.jsx'
 import { getMaxServings } from '../utils/inventory.js'
 import { buildCostTree } from '../utils/costing.js'
+import { normalizeProductImages } from '../utils/imageUpload.js'
 import { formatAmount } from '../utils/pricing.js'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
 import { Modal, Field, Head, Switch } from './AdminShared.jsx'
 import { RecipeEditor } from './RecipeEditor.jsx'
+import { ProductImagesUploader } from './ProductImagesUploader.jsx'
 
 export function Products() {
   const { db, api } = useStore()
@@ -16,7 +18,7 @@ export function Products() {
   const preparations = db.preparations || []
 
   const blank = {
-    name: '', desc: '', price: 0, cat: db.categories[0]?.id, img: '', stock: 20, minStock: 5, active: true,
+    name: '', desc: '', price: 0, cat: db.categories[0]?.id, img: '', images: [], stock: 20, minStock: 5, active: true,
     recipe: [],
   }
 
@@ -37,9 +39,17 @@ export function Products() {
           const possible = hasRecipe ? getMaxServings(recipeItems, ingredients, preparations).maxServings : null
           const costInfo = hasRecipe ? buildCostTree(recipeItems, { ingredients, preparations }) : null
           const margin = costInfo && p.price > 0 ? Math.round(((p.price - costInfo.totalCost) / p.price) * 100) : null
+          const { images, img } = normalizeProductImages(p)
           return (
             <tr key={p.id}>
-              <td><img className="thumb" src={p.img} alt="" /></td>
+              <td>
+                <div style={{ position: 'relative', display: 'inline-block' }}>
+                  <img className="thumb" src={img || '/icon-192.png'} alt="" />
+                  {images.length > 1 && (
+                    <span className="thumb-count-badge">{images.length}</span>
+                  )}
+                </div>
+              </td>
               <td>
                 <div style={{ fontWeight: 600 }}>{p.name}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.desc}</div>
@@ -90,7 +100,10 @@ export function Products() {
                 <Field label="حد التنبيه"><input type="number" min="0" value={ed.minStock} onChange={set('minStock')} /></Field>
               </div>
             )}
-            <Field label="رابط الصورة"><input value={ed.img} onChange={set('img')} /></Field>
+            <ProductImagesUploader
+              images={normalizeProductImages(ed).images}
+              onChange={(images) => setEd({ ...ed, images, img: images[0] || '' })}
+            />
 
             <RecipeEditor
               recipe={ed.recipe || []}

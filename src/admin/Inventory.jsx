@@ -13,7 +13,7 @@ export function Inventory() {
   const { db, api } = useStore()
   const [tab, setTab] = useState('ingredients') // 'ingredients' | 'preparations' | 'recipes' | 'finished'
   const [edIng, setEdIng] = useState(null)
-  const [pkgCount, setPkgCount] = useState(1)
+  const [pkgCount, setPkgCount] = useState('')
   const [recipeEditingProd, setRecipeEditingProd] = useState(null)
 
   const ingredients = db.ingredients || []
@@ -23,30 +23,33 @@ export function Inventory() {
   const blankIng = {
     name: '',
     unit: 'جرام',
-    packagePrice: 0,
-    packageSize: 500,
-    stock: 500,
-    minStock: 200,
+    packagePrice: '',
+    packageSize: '',
+    stock: '',
+    minStock: '',
     costPerUnit: 0,
   }
 
   const openNewIng = () => {
-    setPkgCount(1)
+    setPkgCount('')
     setEdIng(blankIng)
   }
 
   const openEditIng = (ing) => {
     const size = Number(ing.packageSize) || 0
-    setPkgCount(size > 0 ? roundQty((Number(ing.stock) || 0) / size) : 0)
+    setPkgCount(size > 0 ? roundQty((Number(ing.stock) || 0) / size) : '')
     setEdIng({
       ...ing,
-      packagePrice: Number(ing.packagePrice) || 0,
-      packageSize: size,
+      packagePrice: ing.packagePrice ? Number(ing.packagePrice) : '',
+      packageSize: size || '',
     })
   }
 
   const setIng = (k) => (e) => {
-    const val = e.target.type === 'number' ? Number(e.target.value) : e.target.value
+    const val =
+      e.target.type === 'number'
+        ? (e.target.value === '' ? '' : Number(e.target.value))
+        : e.target.value
     setEdIng((prev) => {
       const next = { ...prev, [k]: val }
       next.costPerUnit = ingredientUnitCost(next)
@@ -55,6 +58,11 @@ export function Inventory() {
   }
 
   const handlePkgCountChange = (countVal) => {
+    if (countVal === '') {
+      setPkgCount('')
+      setEdIng((prev) => ({ ...prev, stock: prev.id ? prev.stock : '' }))
+      return
+    }
     const c = Math.max(0, Number(countVal) || 0)
     setPkgCount(c)
     setEdIng((prev) => {
@@ -65,11 +73,19 @@ export function Inventory() {
   }
 
   const handlePkgSizeChange = (sizeVal) => {
+    if (sizeVal === '') {
+      setEdIng((prev) => {
+        const next = { ...prev, packageSize: '' }
+        next.costPerUnit = ingredientUnitCost(next)
+        return next
+      })
+      return
+    }
     const size = Math.max(0, Number(sizeVal) || 0)
     setEdIng((prev) => {
       const next = { ...prev, packageSize: size }
-      if (!prev.id && size > 0) {
-        next.stock = roundQty(pkgCount * size)
+      if (!prev.id && size > 0 && pkgCount !== '') {
+        next.stock = roundQty(Number(pkgCount) * size)
       }
       next.costPerUnit = ingredientUnitCost(next)
       return next
@@ -346,7 +362,14 @@ export function Inventory() {
             className="form"
             onSubmit={(e) => {
               e.preventDefault()
-              api.ingredients.save({ ...edIng, costPerUnit: ingredientUnitCost(edIng) })
+              const sanitized = {
+                ...edIng,
+                packagePrice: Math.max(0, Number(edIng.packagePrice) || 0),
+                packageSize: Math.max(0, Number(edIng.packageSize) || 0),
+                stock: Math.max(0, Number(edIng.stock) || 0),
+                minStock: Math.max(0, Number(edIng.minStock) || 0),
+              }
+              api.ingredients.save({ ...sanitized, costPerUnit: ingredientUnitCost(sanitized) })
               setEdIng(null)
             }}
           >
@@ -362,7 +385,7 @@ export function Inventory() {
                 </select>
               </Field>
               <Field label="سعر العبوة الواحدة (ريال)">
-                <input type="number" min="0" step="any" required value={edIng.packagePrice} onChange={setIng('packagePrice')} />
+                <input type="number" min="0" step="any" required placeholder="مثلاً: 40" value={edIng.packagePrice} onChange={setIng('packagePrice')} />
               </Field>
             </div>
             <div className="two compact-fields">
@@ -372,6 +395,7 @@ export function Inventory() {
                   min="0.001"
                   step="any"
                   required
+                  placeholder="مثلاً: 500"
                   value={edIng.packageSize}
                   onChange={(e) => handlePkgSizeChange(e.target.value)}
                 />
@@ -381,6 +405,7 @@ export function Inventory() {
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="مثلاً: 3"
                   value={pkgCount}
                   onChange={(e) => handlePkgCountChange(e.target.value)}
                 />
@@ -388,10 +413,10 @@ export function Inventory() {
             </div>
             <div className="two compact-fields">
               <Field label={`إجمالي المخزون (${edIng.unit})`}>
-                <input type="number" min="0" step="any" required value={edIng.stock} onChange={setIng('stock')} />
+                <input type="number" min="0" step="any" required placeholder="مثلاً: 1500" value={edIng.stock} onChange={setIng('stock')} />
               </Field>
               <Field label={`حد التنبيه (${edIng.unit})`}>
-                <input type="number" min="0" step="any" required value={edIng.minStock} onChange={setIng('minStock')} />
+                <input type="number" min="0" step="any" required placeholder="مثلاً: 200" value={edIng.minStock} onChange={setIng('minStock')} />
               </Field>
             </div>
 
@@ -401,7 +426,7 @@ export function Inventory() {
                 <strong>{modalUnitCost.toFixed(4).replace(/\.?0+$/, '') || '0'} ريال</strong>
               </span>
               <span>
-                إجمالي المخزون: <strong>{edIng.stock} {edIng.unit}</strong>
+                إجمالي المخزون: <strong>{edIng.stock || 0} {edIng.unit}</strong>
               </span>
             </div>
 

@@ -3,6 +3,7 @@ import { hashPassword, isHashedPassword, generateSecureId } from '../utils/crypt
 import { sendCustomerNotification } from '../utils/notifications.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { ingredientUnitCost, roundQty } from '../utils/costing.js'
+import { normalizeProductImages } from '../utils/imageUpload.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
 import { uid, safeSb } from './helpers.js'
 
@@ -13,6 +14,10 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       if (!isAdmin) return
       // Generate once so local and cloud records always share the same ID.
       item = { ...item, id: item.id || uid() }
+      if (key === 'products') {
+        const { images, img } = normalizeProductImages(item)
+        item = { ...item, images, img }
+      }
       if (key === 'customers' && item.pass && !isHashedPassword(item.pass)) {
         item = { ...item, pass: await hashPassword(item.pass, item.phone) }
       }
@@ -28,6 +33,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             price: item.price,
             category: item.cat || 'iced',
             image: item.img || '',
+            images: item.images || [],
             stock: item.stock || 0,
             min_stock: item.minStock || 0,
             recipe: item.recipe || [],

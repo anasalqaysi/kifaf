@@ -153,7 +153,7 @@ export function OrderTracking() {
           <div className="eyebrow">متابعة مسار الطلب</div>
           <h1>طلب رقم <bdi>#{o.no}</bdi></h1>
           <p className="order-track-time">
-            تم الطلب في {new Date(o.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
+            تم الطلب في {new Date(o.createdAt).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}
             {' • '}
             {typeLabels[o.type] || o.type}
           </p>

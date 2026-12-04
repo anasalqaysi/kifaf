@@ -30,7 +30,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
   else if (o.status === 'مكتمل') stepIdx = 3
 
   const dateStr = o.createdAt
-    ? new Date(o.createdAt).toLocaleDateString('ar-SA', {
+    ? new Date(o.createdAt).toLocaleDateString('ar-SA-u-nu-latn', {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
@@ -281,7 +281,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
 
 export function ArchivedOrder({ order }) {
   const type = { pickup: 'استلام من الفرع', delivery: 'توصيل' }[order.type] || 'استلام من الفرع'
-  const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA', {
+  const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA-u-nu-latn', {
     year: 'numeric', month: 'short', day: 'numeric',
   }) : ''
   const payment = getPaymentMethodLabel(order.paymentMethod, order.type)
@@ -307,7 +307,7 @@ export function ArchivedOrder({ order }) {
           </div>
           <dl>
             <div><dt>طريقة الدفع</dt><dd>{payment}</dd></div>
-            {order.createdAt && <div><dt>وقت الطلب</dt><dd>{new Date(order.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}</dd></div>}
+            {order.createdAt && <div><dt>وقت الطلب</dt><dd>{new Date(order.createdAt).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</dd></div>}
             {order.address && order.type === 'delivery' && <div><dt>عنوان التوصيل</dt><dd>{order.address}</dd></div>}
             {order.note && <div><dt>ملاحظات الطلب</dt><dd>{order.note}</dd></div>}
           </dl>

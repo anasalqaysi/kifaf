@@ -1,4 +1,5 @@
 import { parseOrderNotes } from '../utils/orderNotes.js'
+import { normalizeProductImages } from '../utils/imageUpload.js'
 
 export function mapDbOrder(row) {
   if (!row) return null
@@ -53,13 +54,18 @@ export function mapDbCustomer(row) {
 
 export function mapDbProduct(row) {
   if (!row) return null
+  const { images, img } = normalizeProductImages({
+    images: Array.isArray(row.images) ? row.images : [],
+    img: row.image || '',
+  })
   return {
     id: String(row.id),
     name: row.name,
     desc: row.description || '',
     price: Number(row.price) || 0,
     cat: row.category || 'iced',
-    img: row.image || '',
+    img,
+    images,
     stock: Number(row.stock) || 0,
     minStock: Number(row.min_stock) || 0,
     active: true,

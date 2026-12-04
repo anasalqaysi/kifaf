@@ -10,7 +10,7 @@ function getDailyStats(done) {
     const d = new Date()
     d.setDate(d.getDate() - (6 - i))
     const sum = done.filter((o) => new Date(o.createdAt).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0)
-    return { l: d.toLocaleDateString('ar-SA', { weekday: 'short' }), v: sum }
+    return { l: d.toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'short' }), v: sum }
   })
   const max = Math.max(...days.map((d) => d.v), 1)
   return { todays, days, max }
