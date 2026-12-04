@@ -25,6 +25,20 @@ create table if not exists public.ingredients (
   stock numeric not null default 0 check (stock >= 0),
   min_stock numeric not null default 0 check (min_stock >= 0),
   cost_per_unit numeric not null default 0 check (cost_per_unit >= 0),
+  package_price numeric not null default 0 check (package_price >= 0),
+  package_size numeric not null default 0 check (package_size >= 0),
+  created_at timestamptz default now()
+);
+
+-- 2ب. جدول المواد نصف المصنّعة (Preparations)
+create table if not exists public.preparations (
+  id text primary key,
+  name text not null,
+  yield_amount numeric not null default 0 check (yield_amount >= 0),
+  yield_unit text not null default 'جرام',
+  stock numeric not null default 0 check (stock >= 0),
+  min_stock numeric not null default 0 check (min_stock >= 0),
+  items jsonb not null default '[]'::jsonb,
   created_at timestamptz default now()
 );
 
@@ -95,6 +109,8 @@ create table if not exists public.orders (
 
 -- التأكد من وجود الأعمدة الحديثة في حال كانت الجداول منشأة مسبقاً
 alter table public.orders add column if not exists table_number text;
+alter table public.ingredients add column if not exists package_price numeric not null default 0;
+alter table public.ingredients add column if not exists package_size numeric not null default 0;
 alter table public.customers add column if not exists welcome_bonus_claimed boolean not null default false;
 alter table public.customers alter column points set default 0;
 update public.customers
@@ -108,7 +124,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['orders', 'products', 'ingredients', 'customers', 'coupons', 'settings']
+  foreach tbl in array array['orders', 'products', 'ingredients', 'preparations', 'customers', 'coupons', 'settings']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
@@ -269,6 +285,26 @@ create trigger trg_guard_customer_update
   for each row
   execute function private.guard_customer_update();
 
+-- دالة تحويل الوحدات المتوافقة (جرام <-> كجم، مل <-> لتر)
+create or replace function private.convert_unit(p_amount numeric, p_from text, p_to text)
+returns numeric
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_amount is null then 0
+    when coalesce(p_from, '') = '' or coalesce(p_to, '') = '' or p_from = p_to then p_amount
+    when p_from = 'كجم' and p_to = 'جرام' then round((p_amount * 1000.0)::numeric, 4)
+    when p_from = 'جرام' and p_to = 'كجم' then round((p_amount / 1000.0)::numeric, 4)
+    when p_from = 'لتر' and p_to = 'مل' then round((p_amount * 1000.0)::numeric, 4)
+    when p_from = 'مل' and p_to = 'لتر' then round((p_amount / 1000.0)::numeric, 4)
+    else p_amount
+  end;
+$$;
+
+revoke all on function private.convert_unit(numeric, text, text) from public, anon, authenticated;
+
 -- =========================================================================
 -- مشغّل معالجة الطلبات الذري (Atomic Server-Side Order Processing)
 -- يتحقق من الأسعار والمخزون والكوبون والنقاط ويخصمها داخل نفس المعاملة بأمان تام
@@ -288,9 +324,13 @@ declare
   v_item_qty int;
   v_prod public.products%rowtype;
   v_recipe_part jsonb;
-  v_ing_id text;
+  v_part_type text;
+  v_part_id text;
+  v_part_unit text;
+  v_part_amt numeric;
   v_ing_need numeric;
   v_ing public.ingredients%rowtype;
+  v_prep public.preparations%rowtype;
   v_clean_items jsonb := '[]'::jsonb;
   v_subtotal numeric := 0;
   v_coupon public.coupons%rowtype;
@@ -351,36 +391,55 @@ begin
       raise exception 'PRODUCT_NOT_FOUND: %', v_item_id;
     end if;
 
-    if coalesce(v_prod.stock, 0) < v_item_qty then
-      raise exception 'INSUFFICIENT_PRODUCT_STOCK: %', v_prod.name;
-    end if;
-
-    update public.products
-    set stock = coalesce(stock, 0) - v_item_qty
-    where id = v_prod.id;
-
-    -- خصم المواد الخام حسب وصفة المنتج المخزنة في قاعدة البيانات
-    if v_prod.recipe is not null and jsonb_typeof(v_prod.recipe) = 'array' then
+    -- المنتجات ذات الوصفة تخصم من المواد الخام ونصف المصنّعة، والمنتجات بدون وصفة تخصم من المخزون الجاهز
+    if v_prod.recipe is not null and jsonb_typeof(v_prod.recipe) = 'array' and jsonb_array_length(v_prod.recipe) > 0 then
       for v_recipe_part in select * from jsonb_array_elements(v_prod.recipe)
       loop
-        v_ing_id := coalesce(v_recipe_part ->> 'ingredientId', '');
-        v_ing_need := coalesce((v_recipe_part ->> 'amount')::numeric, 0) * v_item_qty;
+        v_part_type := coalesce(v_recipe_part ->> 'type', 'ingredient');
+        v_part_id := coalesce(nullif(v_recipe_part ->> 'id', ''), v_recipe_part ->> 'ingredientId', '');
+        v_part_unit := coalesce(v_recipe_part ->> 'unit', '');
+        v_part_amt := coalesce((v_recipe_part ->> 'amount')::numeric, 0) * v_item_qty;
 
-        if v_ing_id <> '' and v_ing_need > 0 then
-          select * into v_ing
-          from public.ingredients
-          where id = v_ing_id
-          for update;
+        if v_part_id <> '' and v_part_amt > 0 then
+          if v_part_type = 'prep' then
+            select * into v_prep
+            from public.preparations
+            where id = v_part_id
+            for update;
 
-          if not found or coalesce(v_ing.stock, 0) < v_ing_need then
-            raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_ing_id);
+            v_ing_need := private.convert_unit(v_part_amt, v_part_unit, coalesce(v_prep.yield_unit, 'جرام'));
+            if not found or coalesce(v_prep.stock, 0) < v_ing_need then
+              raise exception 'INSUFFICIENT_PREPARATION_STOCK: %', coalesce(v_prep.name, v_part_id);
+            end if;
+
+            update public.preparations
+            set stock = greatest(0, round((stock - v_ing_need)::numeric, 4))
+            where id = v_prep.id;
+          else
+            select * into v_ing
+            from public.ingredients
+            where id = v_part_id
+            for update;
+
+            v_ing_need := private.convert_unit(v_part_amt, v_part_unit, coalesce(v_ing.unit, 'جرام'));
+            if not found or coalesce(v_ing.stock, 0) < v_ing_need then
+              raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_part_id);
+            end if;
+
+            update public.ingredients
+            set stock = greatest(0, round((stock - v_ing_need)::numeric, 4))
+            where id = v_ing.id;
           end if;
-
-          update public.ingredients
-          set stock = greatest(0, round((stock - v_ing_need)::numeric, 4))
-          where id = v_ing.id;
         end if;
       end loop;
+    else
+      if coalesce(v_prod.stock, 0) < v_item_qty then
+        raise exception 'INSUFFICIENT_PRODUCT_STOCK: %', v_prod.name;
+      end if;
+
+      update public.products
+      set stock = coalesce(stock, 0) - v_item_qty
+      where id = v_prod.id;
     end if;
 
     v_subtotal := v_subtotal + (v_prod.price * v_item_qty);
@@ -513,6 +572,7 @@ create trigger trg_process_new_order
 -- =========================================================================
 alter table public.settings enable row level security;
 alter table public.ingredients enable row level security;
+alter table public.preparations enable row level security;
 alter table public.products enable row level security;
 alter table public.customers enable row level security;
 alter table public.coupons enable row level security;
@@ -627,6 +687,42 @@ create policy "Allow admin update ingredients"
 
 create policy "Allow admin delete ingredients"
   on public.ingredients for delete
+  to authenticated
+  using (private.is_kifaf_admin());
+
+-- 3ب. سياسات جدول المواد نصف المصنّعة (Preparations)
+drop policy if exists "Allow public read preparations" on public.preparations;
+drop policy if exists "Allow admin insert preparations" on public.preparations;
+drop policy if exists "Allow admin update preparations" on public.preparations;
+drop policy if exists "Allow admin delete preparations" on public.preparations;
+
+create policy "Allow public read preparations"
+  on public.preparations for select
+  using (true);
+
+create policy "Allow admin insert preparations"
+  on public.preparations for insert
+  to authenticated
+  with check (
+    private.is_kifaf_admin()
+    and yield_amount >= 0
+    and stock >= 0
+    and min_stock >= 0
+  );
+
+create policy "Allow admin update preparations"
+  on public.preparations for update
+  to authenticated
+  using (private.is_kifaf_admin())
+  with check (
+    private.is_kifaf_admin()
+    and yield_amount >= 0
+    and stock >= 0
+    and min_stock >= 0
+  );
+
+create policy "Allow admin delete preparations"
+  on public.preparations for delete
   to authenticated
   using (private.is_kifaf_admin());
 

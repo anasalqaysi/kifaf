@@ -995,53 +995,140 @@ body {
   border-radius: 12px;
   border: 1px dashed var(--gold);
 }
-.calc-panel {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 24px;
-  margin-bottom: 24px;
+.unit-select {
+  width: auto;
+  min-width: 72px;
+  padding: 6px 8px;
 }
-.calc-header {
+.cost-tree {
+  margin-top: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.cost-tree-summary {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
-.calc-controls {
+.cost-tree-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cost-tree-total {
+  font-size: 16px;
+  color: var(--gold-2);
+}
+.cost-tree-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
-  background: var(--bg-2);
-  padding: 18px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  align-items: flex-end;
+  gap: 6px;
 }
-.calc-metrics {
+.cost-tree-item {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
-}
-.metric-box {
-  background: var(--card-2);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
   gap: 4px;
 }
-.metric-box span { font-size: 13px; color: var(--muted); }
-.metric-box b { font-size: 24px; color: var(--gold-2); font-family: var(--display); }
-.metric-box.success { border-color: rgba(31, 138, 76, 0.4); background: rgba(31, 138, 76, 0.08); }
-.metric-box.success b { color: var(--green); }
-.metric-box.danger { border-color: rgba(180, 53, 42, 0.4); background: rgba(180, 53, 42, 0.08); }
-.metric-box.danger b { color: var(--red); }
+.cost-tree-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 8px;
+  background: var(--card-2);
+  border-radius: 8px;
+}
+.cost-tree-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cost-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.cost-tree-qty {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cost-tree-amount {
+  color: var(--gold-2);
+  white-space: nowrap;
+}
+.cost-tree-children {
+  display: grid;
+  gap: 4px;
+  margin-inline-start: 18px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--gold-line);
+}
+.cost-tree-child-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 6px;
+}
+.prep-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.prep-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--card-2);
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.prep-metrics span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.prep-metrics b {
+  font-size: 14px;
+  color: var(--gold-2);
+}
+.prep-produce-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.prep-cost-preview {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.prep-cost-preview strong {
+  color: var(--gold-2);
+}
 .tag-ok { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(31, 138, 76, 0.15); color: var(--green); font-size: 12px; font-weight: 500; }
 .tag-warn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(180, 114, 15, 0.15); color: var(--amber); font-size: 12px; font-weight: 500; }
 .tag-err { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(180, 53, 42, 0.15); color: var(--red); font-size: 12px; font-weight: 500; }

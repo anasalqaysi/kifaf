@@ -79,12 +79,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .admin .chips .chip { flex-shrink: 0; padding-inline: 16px; }
 .admin .sub-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .admin .sub-tabs .chip { border-radius: 12px; padding: 10px 8px; font-size: 14px; }
-.calc-controls { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: start; }
-.calc-controls > div:last-child { grid-column: 1 / -1; }
-.calc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .quick-qty-btns button { min-width: 44px; min-height: 44px; font-size: 14px; }
-.metric-box b { line-height: 1.6; overflow-wrap: anywhere; }
-.calc-header h2 { display: flex; align-items: start; gap: 8px; line-height: 1.5; }
 .admin-new-order-banner { --gold-2: var(--brand-cream); --gold: #b58c58; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; animation: banner-slide-down .25s ease; }
 .admin-new-order-banner .banner-title { color: var(--brand-cream); }
 .banner-content { flex-basis: 250px; }
@@ -315,13 +310,6 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .orders-table td:nth-child(7), .orders-table td:nth-child(8) { grid-column: 1 / -1; }
   .orders-table .cell-actions:nth-child(8) { border-top: 1px solid var(--line); padding-top: 12px; }
   .order-type-tag { display: inline-block; white-space: normal; }
-  .calc-panel { padding: 16px; }
-  .calc-controls { padding: 14px; gap: 12px; }
-  .calc-metrics { gap: 10px; }
-  .metric-box { padding: 12px; }
-  .metric-box b { font-size: 19px; }
-  .calc-header h2 { font-size: 20px !important; }
-  .calc-header > .btn { width: 100%; }
   .account-overview { grid-template-columns: minmax(0, 1fr); }
   .account-overview > section { padding: 18px; }
   .account-security h2 { font-size: 19px; }
@@ -354,11 +342,10 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .recipe-row > div:first-child { grid-column: 1 / -1; }
   .recipe-row > div:nth-child(2) { flex-wrap: wrap; }
   .recipe-add-box { padding: 10px; gap: 10px; }
-  .calc-controls { grid-template-columns: minmax(0, 1fr); }
+  .prep-metrics { grid-template-columns: minmax(0, 1fr); }
   .quick-qty-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .quick-qty-btns button { padding: 8px 4px; }
   .responsive-table .quick-qty-btns { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .calc-metrics > .metric-box:first-child, .calc-metrics > .metric-box:nth-child(2) { grid-column: 1 / -1; }
   .customer-order-card > div:first-child { gap: 12px !important; }
   .customer-order-card > div:first-child > div:last-child { width: 100%; justify-content: space-between; }
   .customer-order-details { grid-template-columns: minmax(0, 1fr); }

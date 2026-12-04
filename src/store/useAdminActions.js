@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { hashPassword, isHashedPassword, generateSecureId } from '../utils/cryptoUtils.js'
 import { sendCustomerNotification } from '../utils/notifications.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
+import { ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
 import { uid, safeSb } from './helpers.js'
 
@@ -32,13 +33,26 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             recipe: item.recipe || [],
           }))
         } else if (key === 'ingredients') {
+          const unitCost = ingredientUnitCost(item)
           safeSb(supabase.from('ingredients').upsert({
             id: item.id,
             name: item.name,
             unit: item.unit,
             stock: item.stock || 0,
             min_stock: item.minStock || 0,
-            cost_per_unit: item.costPerUnit || 0,
+            cost_per_unit: unitCost,
+            package_price: item.packagePrice || 0,
+            package_size: item.packageSize || 0,
+          }))
+        } else if (key === 'preparations') {
+          safeSb(supabase.from('preparations').upsert({
+            id: item.id,
+            name: item.name,
+            yield_amount: item.yieldAmount || 0,
+            yield_unit: item.yieldUnit || 'جرام',
+            stock: item.stock || 0,
+            min_stock: item.minStock || 0,
+            items: item.items || [],
           }))
         } else if (key === 'coupons') {
           safeSb(supabase.from('coupons').upsert({
@@ -68,7 +82,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
     remove: (id) => {
       if (!isAdmin) return
       patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
-      if (isSupabaseConfigured && ['products', 'ingredients', 'coupons', 'customers'].includes(key)) {
+      if (isSupabaseConfigured && ['products', 'ingredients', 'preparations', 'coupons', 'customers'].includes(key)) {
         safeSb(supabase.from(key).delete().eq('id', id))
       }
     },
@@ -76,10 +90,10 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       if (!isAdmin) return
       const item = db[key].find((x) => x.id === id)
       if (!item) return
-      const newStock = Math.max(0, Math.round(((Number(item.stock) || 0) + Number(delta)) * 100) / 100)
+      const newStock = Math.max(0, roundQty((Number(item.stock) || 0) + Number(delta)))
       patch((d) => ({ [key]: d[key].map((x) => x.id === id ? { ...x, stock: newStock } : x) }))
       // Keep network writes outside React state updaters, which can run twice.
-      if (isSupabaseConfigured && ['products', 'ingredients'].includes(key)) {
+      if (isSupabaseConfigured && ['products', 'ingredients', 'preparations'].includes(key)) {
         safeSb(supabase.from(key).update({ stock: newStock }).eq('id', id))
       }
     },
@@ -88,6 +102,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
   const api = {
     products: crud('products'),
     ingredients: crud('ingredients'),
+    preparations: crud('preparations'),
     coupons: crud('coupons'),
     offers: crud('offers'),
     categories: crud('categories'),

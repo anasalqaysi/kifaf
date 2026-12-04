@@ -76,6 +76,21 @@ export function mapDbIngredient(row) {
     stock: Number(row.stock) || 0,
     minStock: Number(row.min_stock) || 0,
     costPerUnit: Number(row.cost_per_unit) || 0,
+    packagePrice: Number(row.package_price) || 0,
+    packageSize: Number(row.package_size) || 0,
+  }
+}
+
+export function mapDbPreparation(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    name: row.name,
+    yieldAmount: Number(row.yield_amount) || 0,
+    yieldUnit: row.yield_unit || 'جرام',
+    stock: Number(row.stock) || 0,
+    minStock: Number(row.min_stock) || 0,
+    items: Array.isArray(row.items) ? row.items : [],
   }
 }
 

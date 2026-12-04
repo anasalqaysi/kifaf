@@ -1,100 +1,94 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  calculateRecipeConsumption,
   getMaxServings,
+  getMaxPrepBatches,
   deductRecipeFromIngredients,
-  deductOrderIngredients,
+  deductOrderStock,
 } from '../utils/inventory.js'
 
 const sampleIngredients = [
-  { id: 'sugar', name: 'سكر', unit: 'جرام', stock: 100 },
+  { id: 'sugar', name: 'سكر', unit: 'كجم', stock: 0.1 }, // 100g
   { id: 'flour', name: 'طحين', unit: 'جرام', stock: 250 },
   { id: 'egg', name: 'بيض', unit: 'حبة', stock: 5 },
 ]
 
-// قطعة كيك واحدة تحتاج: 20 جرام سكر، 50 جرام طحين، 1 بيضة
-const cakeRecipe = [
-  { ingredientId: 'sugar', amount: 20 },
-  { ingredientId: 'flour', amount: 50 },
-  { ingredientId: 'egg', amount: 1 },
+const samplePreparations = [
+  {
+    id: 'cream',
+    name: 'كريمة تراميسو',
+    yieldAmount: 1000,
+    yieldUnit: 'جرام',
+    stock: 400,
+    items: [{ type: 'ingredient', id: 'sugar', amount: 50, unit: 'جرام' }],
+  },
 ]
 
-test('calculateRecipeConsumption calculates exact deduction for 1 piece of cake', () => {
-  const result = calculateRecipeConsumption(cakeRecipe, 1, sampleIngredients)
-  assert.equal(result.isAllSufficient, true)
-  assert.equal(result.items.length, 3)
+// قطعة كيك واحدة تحتاج: 20 جرام سكر، 50 جرام طحين، 1 بيضة
+const cakeRecipe = [
+  { ingredientId: 'sugar', amount: 20, unit: 'جرام' },
+  { ingredientId: 'flour', amount: 50, unit: 'جرام' },
+  { ingredientId: 'egg', amount: 1, unit: 'حبة' },
+]
 
-  const sugar = result.items.find((i) => i.ingredientId === 'sugar')
-  assert.equal(sugar.requiredPerUnit, 20)
-  assert.equal(sugar.totalRequired, 20)
-  assert.equal(sugar.currentStock, 100)
-  assert.equal(sugar.remainingStock, 80)
-  assert.equal(sugar.isSufficient, true)
-
-  const flour = result.items.find((i) => i.ingredientId === 'flour')
-  assert.equal(flour.totalRequired, 50)
-  assert.equal(flour.remainingStock, 200)
-
-  const egg = result.items.find((i) => i.ingredientId === 'egg')
-  assert.equal(egg.totalRequired, 1)
-  assert.equal(egg.remainingStock, 4)
-})
-
-test('calculateRecipeConsumption calculates exact deduction and shortage for 6 pieces of cake', () => {
-  // 6 pieces need: 120g sugar (we have 100g -> shortage 20g), 300g flour (we have 250g -> shortage 50g), 6 eggs (we have 5 -> shortage 1)
-  const result = calculateRecipeConsumption(cakeRecipe, 6, sampleIngredients)
-  assert.equal(result.isAllSufficient, false)
-
-  const sugar = result.items.find((i) => i.ingredientId === 'sugar')
-  assert.equal(sugar.totalRequired, 120)
-  assert.equal(sugar.isSufficient, false)
-  assert.equal(sugar.shortage, 20)
-})
-
-test('getMaxServings calculates maximum possible servings correctly', () => {
-  // sugar: 100 / 20 = 5
-  // flour: 250 / 50 = 5
-  // egg: 5 / 1 = 5
-  // Total = 5
+test('getMaxServings calculates maximum possible servings with unit conversion and preparations', () => {
+  // sugar: 0.1kg (100g) / 20g = 5; flour: 250/50 = 5; egg: 5/1 = 5
   assert.equal(getMaxServings(cakeRecipe, sampleIngredients).maxServings, 5)
 
-  // If egg stock is reduced to 2:
-  const limitedIngredients = sampleIngredients.map((i) => (i.id === 'egg' ? { ...i, stock: 2 } : i))
-  const res = getMaxServings(cakeRecipe, limitedIngredients)
+  // With prep: cream stock 400g, needs 150g per piece -> max 2 pieces
+  const tiramisuRecipe = [
+    { type: 'ingredient', id: 'egg', amount: 1, unit: 'حبة' },
+    { type: 'prep', id: 'cream', amount: 150, unit: 'جرام' },
+  ]
+  const res = getMaxServings(tiramisuRecipe, sampleIngredients, samplePreparations)
   assert.equal(res.maxServings, 2)
-  assert.equal(res.limitingIngredient.id, 'egg')
+  assert.equal(res.limitingIngredient.id, 'cream')
+  assert.equal(res.limitingIngredient.type, 'prep')
 })
 
-test('deductRecipeFromIngredients accurately subtracts used quantities', () => {
+test('getMaxPrepBatches calculates maximum preparation batches from raw ingredients', () => {
+  // sugar has 0.1kg = 100g, prep needs 50g -> 2 batches
+  assert.equal(getMaxPrepBatches(samplePreparations[0], sampleIngredients).maxServings, 2)
+})
+
+test('deductRecipeFromIngredients accurately subtracts converted quantities', () => {
   const updated = deductRecipeFromIngredients(sampleIngredients, cakeRecipe, 2)
   const sugar = updated.find((i) => i.id === 'sugar')
   const flour = updated.find((i) => i.id === 'flour')
   const egg = updated.find((i) => i.id === 'egg')
 
-  // 2 cakes = 40g sugar, 100g flour, 2 eggs
-  assert.equal(sugar.stock, 60)
+  // 2 cakes = 40g (0.04kg) sugar, 100g flour, 2 eggs
+  assert.equal(sugar.stock, 0.06)
   assert.equal(flour.stock, 150)
   assert.equal(egg.stock, 3)
 })
 
-test('deductOrderIngredients subtracts multiple product recipes from order items', () => {
+test('deductOrderStock deducts ingredients and preps for recipe products without touching product.stock, and deducts product.stock only for non-recipe products', () => {
   const products = [
-    { id: 'cake', name: 'كيك', recipe: cakeRecipe },
-    { id: 'coffee', name: 'قهوة', recipe: [{ ingredientId: 'sugar', amount: 5 }] },
+    { id: 'cake', name: 'كيك', stock: 10, recipe: cakeRecipe },
+    { id: 'tiramisu', name: 'تراميسو', stock: 10, recipe: [{ type: 'prep', id: 'cream', amount: 100, unit: 'جرام' }] },
+    { id: 'water', name: 'ماء', stock: 15, recipe: [] },
   ]
   const orderItems = [
-    { id: 'cake', qty: 1 }, // 20g sugar, 50g flour, 1 egg
-    { id: 'coffee', qty: 2 }, // 10g sugar
+    { id: 'cake', qty: 1 }, // 20g (0.02kg) sugar, 50g flour, 1 egg
+    { id: 'tiramisu', qty: 2 }, // 200g cream
+    { id: 'water', qty: 3 }, // 3 bottles
   ]
 
-  const updated = deductOrderIngredients(sampleIngredients, orderItems, products)
-  const sugar = updated.find((i) => i.id === 'sugar')
-  const flour = updated.find((i) => i.id === 'flour')
-  const egg = updated.find((i) => i.id === 'egg')
+  const result = deductOrderStock({
+    ingredients: sampleIngredients,
+    preparations: samplePreparations,
+    orderItems,
+    products,
+  })
 
-  // Total sugar used: 20 + 10 = 30 -> 100 - 30 = 70
-  assert.equal(sugar.stock, 70)
-  assert.equal(flour.stock, 200)
-  assert.equal(egg.stock, 4)
+  assert.equal(result.ingredients.find((i) => i.id === 'sugar').stock, 0.08)
+  assert.equal(result.ingredients.find((i) => i.id === 'flour').stock, 200)
+  assert.equal(result.ingredients.find((i) => i.id === 'egg').stock, 4)
+  assert.equal(result.preparations.find((p) => p.id === 'cream').stock, 200)
+
+  // Recipe products keep stock untouched; non-recipe product stock decreases
+  assert.equal(result.products.find((p) => p.id === 'cake').stock, 10)
+  assert.equal(result.products.find((p) => p.id === 'tiramisu').stock, 10)
+  assert.equal(result.products.find((p) => p.id === 'water').stock, 12)
 })

@@ -1,10 +1,11 @@
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
 import { isValidSaudiPhone } from '../utils/phoneUtils.js'
+import { convertUnit, normalizeRecipe, roundQty } from '../utils/costing.js'
 import {
-  calculateRecipeConsumption,
   deductRecipeFromIngredients,
-  deductOrderIngredients,
+  deductOrderStock,
+  getMaxPrepBatches,
 } from '../utils/inventory.js'
 import { persistOrder, requireQuery } from '../utils/orderPersistence.js'
 import { evaluateDeliveryForLocation } from '../utils/deliveryZones.js'
@@ -59,15 +60,33 @@ export function useOrderActions({
       }
     }
     const ingredientUse = new Map()
+    const prepUse = new Map()
     for (const line of cartLines) {
-      for (const part of line.p.recipe || []) {
-        ingredientUse.set(part.ingredientId, (ingredientUse.get(part.ingredientId) || 0) + Number(part.amount) * line.qty)
+      for (const part of normalizeRecipe(line.p.recipe || [])) {
+        if (part.amount <= 0) continue
+        if (part.type === 'prep') {
+          const prep = (db.preparations || []).find((item) => item.id === part.id)
+          const unit = prep?.yieldUnit || 'جرام'
+          const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
+          if (need > 0) prepUse.set(part.id, (prepUse.get(part.id) || 0) + need)
+        } else {
+          const ing = (db.ingredients || []).find((item) => item.id === part.id)
+          const unit = ing?.unit || 'جرام'
+          const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
+          if (need > 0) ingredientUse.set(part.id, (ingredientUse.get(part.id) || 0) + need)
+        }
       }
     }
     for (const [id, needed] of ingredientUse) {
-      const ingredient = db.ingredients.find((item) => item.id === id)
+      const ingredient = (db.ingredients || []).find((item) => item.id === id)
       if (!ingredient || Number(ingredient.stock) < needed) {
         throw new Error('المخزون لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+      }
+    }
+    for (const [id, needed] of prepUse) {
+      const prep = (db.preparations || []).find((item) => item.id === id)
+      if (!prep || Number(prep.stock) < needed) {
+        throw new Error('مخزون الخلطات نصف المصنّعة لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
       }
     }
     const s = db.settings
@@ -135,12 +154,16 @@ export function useOrderActions({
       createdAt: Date.now(),
     }
 
-    // خصم المواد الخام المستهلكة في الطلب بناءً على وصفة كل منتج
-    const updatedIngredients = deductOrderIngredients(db.ingredients || [], orderItems, db.products)
-    const changedIngredients = updatedIngredients.filter((ing, index) => ing.stock !== db.ingredients[index].stock)
-    const changedProducts = cartLines.map((line) => ({
-      ...line.p, stock: Math.max(0, line.p.stock - line.qty),
-    }))
+    // خصم المواد الخام ونصف المصنّعة (للمنتجات ذات الوصفة) أو المخزون الجاهز (للمنتجات بدون وصفة)
+    const deducted = deductOrderStock({
+      ingredients: db.ingredients || [],
+      preparations: db.preparations || [],
+      orderItems,
+      products: db.products,
+    })
+    const changedIngredients = deducted.ingredients.filter((ing, index) => ing.stock !== (db.ingredients || [])[index]?.stock)
+    const changedPreparations = deducted.preparations.filter((prep, index) => prep.stock !== (db.preparations || [])[index]?.stock)
+    const changedProducts = deducted.products.filter((prod, index) => prod.stock !== db.products[index]?.stock)
     placingOrderRef.current = true
     try {
       if (isSupabaseConfigured) {
@@ -153,7 +176,11 @@ export function useOrderActions({
         } catch (error) {
           console.error('Order save failed:', error)
           const msg = String(error?.message || '')
-          if (msg.includes('INSUFFICIENT_PRODUCT_STOCK') || msg.includes('INSUFFICIENT_INGREDIENT_STOCK')) {
+          if (
+            msg.includes('INSUFFICIENT_PRODUCT_STOCK') ||
+            msg.includes('INSUFFICIENT_INGREDIENT_STOCK') ||
+            msg.includes('INSUFFICIENT_PREPARATION_STOCK')
+          ) {
             throw new Error('المخزون لا يكفي لأحد أصناف سلتك حالياً، حدّث الصفحة وعدّل الكمية')
           }
           if (msg.includes('INVALID_COUPON') || msg.includes('COUPON_MIN_ORDER_NOT_MET')) {
@@ -175,9 +202,13 @@ export function useOrderActions({
 
       patch((d) => ({
         orders: [order, ...d.orders.filter((o) => o.id !== order.id)],
-        ingredients: d.ingredients.map((ing) => {
+        ingredients: (d.ingredients || []).map((ing) => {
           const changed = changedIngredients.find((item) => item.id === ing.id)
           return changed ? { ...ing, stock: changed.stock } : ing
+        }),
+        preparations: (d.preparations || []).map((prep) => {
+          const changed = changedPreparations.find((item) => item.id === prep.id)
+          return changed ? { ...prep, stock: changed.stock } : prep
         }),
         products: d.products.map((p) => {
           const changed = changedProducts.find((item) => item.id === p.id)
@@ -193,72 +224,46 @@ export function useOrderActions({
     }
   }
 
-  // ---------- Batch Production / Kitchen Baking ----------
-  const produceProductBatch = (productId, qty) => {
+  // ---------- Semi-Finished Preparation Batch Production ----------
+  const producePreparationBatch = (prepId, batches = 1) => {
     if (!isAdmin) return { error: 'غير مصرح بهذه العملية' }
-    const quantity = Math.max(1, Number(qty) || 1)
-    const p = db.products.find((x) => x.id === productId)
-    if (!p) return { error: 'المنتج غير موجود' }
+    const count = Math.max(1, Number(batches) || 1)
+    const prep = (db.preparations || []).find((x) => x.id === prepId)
+    if (!prep) return { error: 'الصنف نصف المصنّع غير موجود' }
 
-    const recipe = p.recipe || []
-    if (recipe.length === 0) {
-      patch((d) => ({
-        products: d.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x)),
-      }))
-      if (isSupabaseConfigured && supabase) {
-        safeSb(supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId))
-      }
-      notify(`تمت إضافة ${quantity} قطعة إلى مخزون ${p.name}`)
-      return { success: true }
+    const items = normalizeRecipe(prep.items || [])
+    if (items.length === 0) {
+      const msg = 'هذا الصنف نصف المصنّع لا يحتوي على مكونات خام بعد'
+      notify(msg)
+      return { error: msg }
     }
 
-    const consumption = calculateRecipeConsumption(recipe, quantity, db.ingredients)
-    if (!consumption.isAllSufficient) {
-      const shortItem = consumption.items.find((i) => !i.isSufficient)
-      return {
-        error: `المخزون غير كافٍ: يحتاج ${shortItem?.name} إلى ${shortItem?.totalRequired} ${shortItem?.unit} (المتوفر: ${shortItem?.currentStock} ${shortItem?.unit})`,
-      }
+    const { maxServings, limitingIngredient } = getMaxPrepBatches(prep, db.ingredients || [])
+    if (maxServings < count) {
+      const msg = limitingIngredient
+        ? `المخزون غير كافٍ: يحتاج ${limitingIngredient.name} (المتوفر: ${limitingIngredient.stock} ${limitingIngredient.unit})`
+        : 'المخزون غير كافٍ لتحضير هذه الدفعة'
+      notify(msg)
+      return { error: msg }
     }
 
-    const newIngs = deductRecipeFromIngredients(db.ingredients, recipe, quantity)
-    const newProds = db.products.map((x) => (x.id === productId ? { ...x, stock: (Number(x.stock) || 0) + quantity } : x))
+    const newIngs = deductRecipeFromIngredients(db.ingredients || [], items, count)
+    const addedAmount = roundQty((Number(prep.yieldAmount) || 0) * count)
+    const nextPrepStock = roundQty((Number(prep.stock) || 0) + addedAmount)
+    const newPreps = (db.preparations || []).map((x) => (x.id === prepId ? { ...x, stock: nextPrepStock } : x))
 
-    patch(() => ({ ingredients: newIngs, products: newProds }))
+    patch(() => ({ ingredients: newIngs, preparations: newPreps }))
 
-    if (isSupabaseConfigured) {
-      newIngs.forEach((ing) => safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id)))
-      safeSb(supabase.from('products').update({ stock: (Number(p.stock) || 0) + quantity }).eq('id', productId))
+    if (isSupabaseConfigured && supabase) {
+      newIngs.forEach((ing, idx) => {
+        if (ing.stock !== (db.ingredients || [])[idx]?.stock) {
+          safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id))
+        }
+      })
+      safeSb(supabase.from('preparations').update({ stock: nextPrepStock }).eq('id', prepId))
     }
 
-    notify(`تم تحضير ${quantity} قطعة من ${p.name} وخصم المواد الخام من المخزون بنجاح`)
-    return { success: true }
-  }
-
-  const consumeIngredientsDirectly = (productId, qty) => {
-    if (!isAdmin) return { error: 'غير مصرح بهذه العملية' }
-    const quantity = Math.max(1, Number(qty) || 1)
-    const p = db.products.find((x) => x.id === productId)
-    if (!p) return { error: 'المنتج غير موجود' }
-
-    const recipe = p.recipe || []
-    if (recipe.length === 0) return { error: 'هذا المنتج ليس له وصفة مكونات محددة' }
-
-    const consumption = calculateRecipeConsumption(recipe, quantity, db.ingredients)
-    if (!consumption.isAllSufficient) {
-      const shortItem = consumption.items.find((i) => !i.isSufficient)
-      return {
-        error: `المخزون غير كافٍ: يحتاج ${shortItem?.name} إلى ${shortItem?.totalRequired} ${shortItem?.unit} (المتوفر: ${shortItem?.currentStock} ${shortItem?.unit})`,
-      }
-    }
-
-    const newIngs = deductRecipeFromIngredients(db.ingredients, recipe, quantity)
-    patch(() => ({ ingredients: newIngs }))
-
-    if (isSupabaseConfigured) {
-      newIngs.forEach((ing) => safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id)))
-    }
-
-    notify(`تم خصم استهلاك ${quantity} قطعة من ${p.name} من مخزون المواد الخام`)
+    notify(`تم تحضير ${count} دفعة من ${prep.name} (+${addedAmount} ${prep.yieldUnit}) وخصم المواد الخام بنجاح`)
     return { success: true }
   }
 
@@ -318,9 +323,11 @@ export function useOrderActions({
       customers: db.customers,
       products: db.products,
       ingredients: db.ingredients || [],
+      preparations: db.preparations || [],
     })
     const productStock = new Map(transition.productUpdates.map((u) => [u.id, u.stock]))
     const ingredientStock = new Map(transition.ingredientUpdates.map((u) => [u.id, u.stock]))
+    const prepStock = new Map(transition.preparationUpdates.map((u) => [u.id, u.stock]))
     const custUpdate = transition.customerUpdate
 
     patch((d) => ({
@@ -334,12 +341,16 @@ export function useOrderActions({
       ingredients: ingredientStock.size
         ? d.ingredients.map((ing) => (ingredientStock.has(ing.id) ? { ...ing, stock: ingredientStock.get(ing.id) } : ing))
         : d.ingredients,
+      preparations: prepStock.size
+        ? (d.preparations || []).map((prep) => (prepStock.has(prep.id) ? { ...prep, stock: prepStock.get(prep.id) } : prep))
+        : d.preparations,
     }))
 
     if (isSupabaseConfigured && supabase) {
       if (custUpdate) safeSb(supabase.from('customers').update({ points: custUpdate.points }).eq('id', custUpdate.id))
       transition.productUpdates.forEach((u) => safeSb(supabase.from('products').update({ stock: u.stock }).eq('id', u.id)))
       transition.ingredientUpdates.forEach((u) => safeSb(supabase.from('ingredients').update({ stock: u.stock }).eq('id', u.id)))
+      transition.preparationUpdates.forEach((u) => safeSb(supabase.from('preparations').update({ stock: u.stock }).eq('id', u.id)))
     }
 
     setTimeout(() => {
@@ -351,8 +362,7 @@ export function useOrderActions({
   return {
     applyCoupon,
     placeOrder,
-    produceProductBatch,
-    consumeIngredientsDirectly,
+    producePreparationBatch,
     whatsappLink,
     setOrderStatus,
   }

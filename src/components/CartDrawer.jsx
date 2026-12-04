@@ -167,7 +167,11 @@ export function CartDrawer() {
                   <div className="qty">
                     <button type="button" aria-label={`تقليل كمية ${l.p.name}`} onClick={() => setQty(l.id, l.qty - 1)}>−</button>
                     <span style={{ minWidth: 18, textAlign: 'center' }}>{l.qty}</span>
-                    <button type="button" aria-label={`زيادة كمية ${l.p.name}`} onClick={() => l.qty < l.p.stock && setQty(l.id, l.qty + 1)}>+</button>
+                    <button
+                      type="button"
+                      aria-label={`زيادة كمية ${l.p.name}`}
+                      onClick={() => l.qty < s.getProductAvailability(l.p).maxServings && setQty(l.id, l.qty + 1)}
+                    >+</button>
                   </div>
                 </div>
               ))}

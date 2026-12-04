@@ -10,6 +10,7 @@ import {
   mapDbCustomer,
   mapDbProduct,
   mapDbIngredient,
+  mapDbPreparation,
   mapDbCoupon,
   mapDbSettings,
 } from './mappers.js'
@@ -32,9 +33,10 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const fetchPublicCatalog = async () => {
       try {
-        const [prodsRes, ingsRes, couponsRes, settingsRes] = await Promise.all([
+        const [prodsRes, ingsRes, prepsRes, couponsRes, settingsRes] = await Promise.all([
           supabase.from('products').select('*'),
           supabase.from('ingredients').select('*'),
+          supabase.from('preparations').select('*'),
           supabase.from('coupons').select('*'),
           supabase.from('settings').select('*'),
         ])
@@ -49,6 +51,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           }
           if (ingsRes.data && !ingsRes.error) {
             next.ingredients = ingsRes.data.map(mapDbIngredient)
+          }
+          if (prepsRes.data && !prepsRes.error) {
+            next.preparations = prepsRes.data.map(mapDbPreparation)
           }
           if (couponsRes.data && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
@@ -196,6 +201,20 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
             ingredients: prev.ingredients.some((x) => x.id === ing.id)
               ? prev.ingredients.map((x) => (x.id === ing.id ? ing : x))
               : [...prev.ingredients, ing],
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'preparations' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, preparations: prev.preparations.filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const prep = mapDbPreparation(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            preparations: prev.preparations.some((x) => x.id === prep.id)
+              ? prev.preparations.map((x) => (x.id === prep.id ? prep : x))
+              : [...prev.preparations, prep],
           }))
         }
       })

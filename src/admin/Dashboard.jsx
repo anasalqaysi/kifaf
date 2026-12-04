@@ -22,10 +22,11 @@ export function Dashboard() {
   const done = useMemo(() => db.orders.filter((o) => o.status !== 'ملغي'), [db.orders])
   const { todays, days, max } = useMemo(() => getDailyStats(done), [done])
 
-  // تنبيهات المخزون تشمل المواد الخام (سكر، طحين...) والمنتجات
+  // تنبيهات المخزون تشمل المواد الخام، المواد نصف المصنّعة، والمنتجات الجاهزة (بدون وصفة)
   const lowIngs = (db.ingredients || []).filter((i) => (Number(i.stock) || 0) <= (Number(i.minStock) || 0))
-  const lowProds = db.products.filter((p) => p.stock <= p.minStock)
-  const totalLow = lowIngs.length + lowProds.length
+  const lowPreps = (db.preparations || []).filter((p) => (Number(p.stock) || 0) <= (Number(p.minStock) || 0))
+  const lowProds = db.products.filter((p) => !(p.recipe && p.recipe.length > 0) && p.stock <= p.minStock)
+  const totalLow = lowIngs.length + lowPreps.length + lowProds.length
 
   const sold = {}
   done.forEach((o) => o.items.forEach((i) => { sold[i.name] = (sold[i.name] || 0) + i.qty }))
@@ -56,6 +57,16 @@ export function Dashboard() {
                     <div className="bar low"><i style={{ width: `${Math.min(100, (ing.stock / (ing.minStock || 1)) * 100)}%` }} /></div>
                   </div>
                   <b style={{ color: 'var(--amber)', textAlign: 'left' }}>{ing.stock} {ing.unit}</b>
+                </div>
+              ))}
+              {lowPreps.map((prep) => (
+                <div className="stock-row" key={prep.id}>
+                  <div>
+                    <span style={{ fontWeight: 600 }}>{prep.name} (نصف مصنّع)</span>
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>حد التنبيه: {prep.minStock} {prep.yieldUnit}</div>
+                    <div className="bar low"><i style={{ width: `${Math.min(100, (prep.stock / (prep.minStock || 1)) * 100)}%` }} /></div>
+                  </div>
+                  <b style={{ color: 'var(--amber)', textAlign: 'left' }}>{prep.stock} {prep.yieldUnit}</b>
                 </div>
               ))}
               {lowProds.map((p) => (

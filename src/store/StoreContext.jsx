@@ -26,7 +26,7 @@ export function StoreProvider({ children }) {
     const initial = load()
     // عند الربط السحابي نبدأ بقوائم نظيفة وتُجلب البيانات الفعلية حصراً من Supabase
     return isSupabaseConfigured
-      ? { ...initial, products: [], ingredients: [], coupons: [], offers: [], customers: [], orders: [] }
+      ? { ...initial, products: [], ingredients: [], preparations: [], coupons: [], offers: [], customers: [], orders: [] }
       : initial
   })
   const [authUser, setAuthUser] = useState(null)
@@ -135,7 +135,7 @@ export function StoreProvider({ children }) {
     notify,
   })
 
-  // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام
+  // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام ونصف المصنّعة (أو المخزون الجاهز للمنتجات بدون وصفة)
   const getProductAvailability = useCallback((p) => {
     if (!p) return { available: false, maxServings: 0, limitingIngredient: null }
     const recipe = p.recipe || []
@@ -143,15 +143,13 @@ export function StoreProvider({ children }) {
       const stock = Number(p.stock) || 0
       return { available: stock > 0, maxServings: stock, limitingIngredient: null }
     }
-    const { maxServings: recipeServings, limitingIngredient } = getMaxServings(recipe, db.ingredients || [])
-    const productStock = p.stock !== undefined ? Number(p.stock) : Infinity
-    const maxServings = Math.min(productStock, recipeServings)
+    const { maxServings, limitingIngredient } = getMaxServings(recipe, db.ingredients || [], db.preparations || [])
     return {
       available: maxServings > 0,
       maxServings,
       limitingIngredient,
     }
-  }, [db.ingredients])
+  }, [db.ingredients, db.preparations])
 
   // ---------- Cart ----------
   const addToCart = (p) => {
@@ -220,8 +218,7 @@ export function StoreProvider({ children }) {
   const {
     applyCoupon,
     placeOrder,
-    produceProductBatch,
-    consumeIngredientsDirectly,
+    producePreparationBatch,
     whatsappLink,
     setOrderStatus,
   } = useOrderActions({
@@ -257,7 +254,7 @@ export function StoreProvider({ children }) {
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
     applyCoupon, placeOrder, whatsappLink,
     setOrderStatus, api, saveSettings, resetAll, notify,
-    getProductAvailability, produceProductBatch, consumeIngredientsDirectly,
+    getProductAvailability, producePreparationBatch,
     saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
     savePaymentSettings,
     sendAdminNotification,
