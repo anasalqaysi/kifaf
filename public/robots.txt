@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /reset-password
+Disallow: /order/
+Disallow: /track/
+
+Sitemap: https://kifaf.app/sitemap.xml

@@ -145,13 +145,6 @@ export default function Layout() {
             </button>
           </div>
 
-          <div className="footer-payment-badges" aria-label="طرق الدفع الإلكتروني المعتمدة">
-            <span className="payment-badge-item" title="مدى"><img src="/payment/mada.svg" alt="مدى" height="14" /></span>
-            <span className="payment-badge-item" title="Apple Pay"><img src="/payment/apple-pay.svg" alt="Apple Pay" height="15" /></span>
-            <span className="payment-badge-item" title="Visa"><img src="/payment/visa.svg" alt="Visa" height="12" /></span>
-            <span className="payment-badge-item" title="Mastercard"><img src="/payment/mastercard.svg" alt="Mastercard" height="13" /></span>
-          </div>
-
           <div className="footer-copy-line">
             <span className="footer-copy">جميع الحقوق محفوظة © {CURRENT_YEAR} {db.settings.name}</span>
           </div>

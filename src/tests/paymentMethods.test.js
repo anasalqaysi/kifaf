@@ -56,20 +56,20 @@ test('builds admin WhatsApp bank transfer and payment link URLs with order detai
       iban: 'SA1234567890123456789012',
     },
     mode: 'bank',
-    origin: 'https://kifaf.vercel.app',
+    origin: 'https://kifaf.app',
   })
   assert.ok(bankUrl.startsWith('https://wa.me/966551234567?text='))
   const decodedBank = decodeURIComponent(bankUrl.split('text=')[1])
   assert.ok(decodedBank.includes('#1042'))
   assert.ok(decodedBank.includes('مصرف الراجحي'))
   assert.ok(decodedBank.includes('SA1234567890123456789012'))
-  assert.ok(decodedBank.includes('https://kifaf.vercel.app/order/ord_123'))
+  assert.ok(decodedBank.includes('https://kifaf.app/order/ord_123'))
 
   const linkUrl = buildAdminPaymentWhatsAppUrl({
     order: sampleOrder,
     mode: 'link',
     customPaymentLink: 'https://pay.example.com/inv/1042',
-    origin: 'https://kifaf.vercel.app',
+    origin: 'https://kifaf.app',
   })
   const decodedLink = decodeURIComponent(linkUrl.split('text=')[1])
   assert.ok(decodedLink.includes('https://pay.example.com/inv/1042'))

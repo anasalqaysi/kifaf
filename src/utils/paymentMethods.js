@@ -158,7 +158,7 @@ function buildOrderItemsSummary(order) {
 
 function getOrderTrackingUrl(order, originOverride) {
   const origin = originOverride
-    || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://kifaf.vercel.app')
+    || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://kifaf.app')
   return order?.id ? `${origin}/order/${order.id}` : origin
 }
 

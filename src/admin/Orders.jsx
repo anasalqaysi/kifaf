@@ -14,7 +14,7 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
   if (!order || !order.phone) return '#'
   const cleanPhone = String(order.phone).replace(/\D/g, '').replace(/^0/, '966')
   const status = targetStatus || order.status || 'قيد التحضير'
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kifaf.vercel.app'
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kifaf.app'
   const orderUrl = `${origin}/order/${order.id}`
 
   let statusMsg = ''
