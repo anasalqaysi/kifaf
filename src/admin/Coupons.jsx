@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore, money } from '../store.jsx'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
+import { NumInput } from '../components/NumInput.jsx'
 import { Modal, Field, Head, Switch } from './AdminShared.jsx'
 
 export function Coupons() {
@@ -28,9 +29,9 @@ export function Coupons() {
             <Field label="الكود"><input required value={ed.code} onChange={(e) => setEd({ ...ed, code: e.target.value })} /></Field>
             <div className="two compact-fields">
               <Field label="النوع"><select value={ed.type} onChange={(e) => setEd({ ...ed, type: e.target.value })}><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت</option></select></Field>
-              <Field label="القيمة"><input type="number" min="0" required value={ed.value} onChange={(e) => setEd({ ...ed, value: Number(e.target.value) })} /></Field>
+              <Field label="القيمة"><NumInput min="0" required value={ed.value} onChange={(e) => setEd({ ...ed, value: Number(e.target.value) })} /></Field>
             </div>
-            <Field label="الحد الأدنى للطلب"><input type="number" min="0" value={ed.minOrder} onChange={(e) => setEd({ ...ed, minOrder: Number(e.target.value) })} /></Field>
+            <Field label="الحد الأدنى للطلب"><NumInput min="0" value={ed.minOrder} onChange={(e) => setEd({ ...ed, minOrder: Number(e.target.value) })} /></Field>
             <div className="actions"><button className="btn btn-gold" type="submit">حفظ</button><button type="button" className="btn btn-ghost" onClick={() => setEd(null)}>إلغاء</button></div>
           </form>
         </Modal>

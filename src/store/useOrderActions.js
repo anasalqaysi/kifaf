@@ -3,6 +3,11 @@ import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
 import { isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { convertUnit, normalizeRecipe, roundQty } from '../utils/costing.js'
 import {
+  resolveProductRecipe,
+  getAddonRecipeItems,
+  getEffectiveProductPrice,
+} from '../utils/productHelpers.js'
+import {
   deductRecipeFromIngredients,
   deductOrderStock,
   getMaxPrepBatches,
@@ -54,7 +59,7 @@ export function useOrderActions({
     if (!user) throw new Error('سجّل دخولك قبل تأكيد الطلب')
     if (!cartLines.length) throw new Error('سلتك فارغة، أضف منتجات قبل تأكيد الطلب')
     for (const line of cartLines) {
-      const availability = getProductAvailability(line.p)
+      const availability = getProductAvailability(line.p, line.selectedAddons || [])
       if (line.p.active === false || !Number.isInteger(line.qty) || line.qty <= 0 || line.qty > availability.maxServings) {
         throw new Error(`الكمية المطلوبة من ${line.p.name} غير متوفرة، عدّل السلة وحاول مجدداً`)
       }
@@ -62,7 +67,9 @@ export function useOrderActions({
     const ingredientUse = new Map()
     const prepUse = new Map()
     for (const line of cartLines) {
-      for (const part of normalizeRecipe(line.p.recipe || [])) {
+      const recipeParts = normalizeRecipe(resolveProductRecipe(line.p, db.recipes || []))
+      const addonParts = normalizeRecipe(getAddonRecipeItems(line.selectedAddons || []))
+      for (const part of [...recipeParts, ...addonParts]) {
         if (part.amount <= 0) continue
         if (part.type === 'prep') {
           const prep = (db.preparations || []).find((item) => item.id === part.id)
@@ -119,7 +126,23 @@ export function useOrderActions({
       redeemValue: s.redeemValue,
     })
     const no = Math.max(1000, ...db.orders.map((o) => Number(o.no) || 0)) + 1
-    const orderItems = cartLines.map((l) => ({ id: l.p.id, name: l.p.name, price: l.p.price, qty: l.qty, img: l.p.img }))
+    const orderItems = cartLines.map((l) => ({
+      id: l.p.id,
+      name: l.p.name,
+      price: l.unitPrice,
+      basePrice: getEffectiveProductPrice(l.p).finalPrice,
+      qty: l.qty,
+      img: l.p.img,
+      addons: (l.selectedAddons || []).map((a) => ({
+        id: a.id,
+        name: a.name,
+        price: a.price,
+        linkType: a.linkType,
+        linkId: a.linkId,
+        linkAmount: a.linkAmount,
+        linkUnit: a.linkUnit,
+      })),
+    }))
 
     const mapLink =
       deliveryLocation?.lat && deliveryLocation?.lng
@@ -158,6 +181,7 @@ export function useOrderActions({
     const deducted = deductOrderStock({
       ingredients: db.ingredients || [],
       preparations: db.preparations || [],
+      recipes: db.recipes || [],
       orderItems,
       products: db.products,
     })
@@ -272,7 +296,10 @@ export function useOrderActions({
     const lines = [
       `*طلب جديد #${o.no} — ${db.settings.name}*`,
       '',
-      ...o.items.map((i) => `• ${i.name} × ${i.qty} = ${formatAmount(i.price * i.qty)} ريال`),
+      ...o.items.map((i) => {
+        const addonText = i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''
+        return `• ${i.name}${addonText} × ${i.qty} = ${formatAmount(i.price * i.qty)} ريال`
+      }),
       '',
       `المجموع: ${formatAmount(o.subtotal)} ريال`,
       o.discount ? `خصم الكوبون (${o.coupon}): -${formatAmount(o.discount)} ريال` : null,
@@ -324,6 +351,7 @@ export function useOrderActions({
       products: db.products,
       ingredients: db.ingredients || [],
       preparations: db.preparations || [],
+      recipes: db.recipes || [],
     })
     const productStock = new Map(transition.productUpdates.map((u) => [u.id, u.stock]))
     const ingredientStock = new Map(transition.ingredientUpdates.map((u) => [u.id, u.stock]))

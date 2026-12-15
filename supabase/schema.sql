@@ -42,18 +42,32 @@ create table if not exists public.preparations (
   created_at timestamptz default now()
 );
 
+-- 2ج. جدول الوصفات المستقلة (Recipes)
+create table if not exists public.recipes (
+  id text primary key,
+  name text not null,
+  size text default '',
+  notes text default '',
+  items jsonb not null default '[]'::jsonb,
+  created_at timestamptz default now()
+);
+
 -- 3. جدول المنتجات والوصفات (Products)
 create table if not exists public.products (
   id text primary key,
   name text not null,
   description text default '',
   price numeric not null default 0 check (price >= 0),
+  discount_type text not null default 'none' check (discount_type in ('none', 'percent', 'fixed')),
+  discount_value numeric not null default 0 check (discount_value >= 0),
   category text not null,
   image text default '',
   images jsonb default '[]'::jsonb,
   stock int default 100 check (stock >= 0),
   min_stock int default 10 check (min_stock >= 0),
+  recipe_id text references public.recipes(id) on delete set null,
   recipe jsonb default '[]'::jsonb,
+  addons jsonb default '[]'::jsonb,
   created_at timestamptz default now()
 );
 
@@ -111,6 +125,10 @@ create table if not exists public.orders (
 -- التأكد من وجود الأعمدة الحديثة في حال كانت الجداول منشأة مسبقاً
 alter table public.orders add column if not exists table_number text;
 alter table public.products add column if not exists images jsonb default '[]'::jsonb;
+alter table public.products add column if not exists recipe_id text references public.recipes(id) on delete set null;
+alter table public.products add column if not exists discount_type text not null default 'none';
+alter table public.products add column if not exists discount_value numeric not null default 0;
+alter table public.products add column if not exists addons jsonb default '[]'::jsonb;
 alter table public.ingredients add column if not exists package_price numeric not null default 0;
 alter table public.ingredients add column if not exists package_size numeric not null default 0;
 alter table public.customers add column if not exists welcome_bonus_claimed boolean not null default false;
@@ -126,7 +144,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['orders', 'products', 'ingredients', 'preparations', 'customers', 'coupons', 'settings']
+  foreach tbl in array array['orders', 'products', 'ingredients', 'preparations', 'recipes', 'customers', 'coupons', 'settings']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
@@ -325,6 +343,8 @@ declare
   v_item_id text;
   v_item_qty int;
   v_prod public.products%rowtype;
+  v_linked_recipe public.recipes%rowtype;
+  v_recipe_items jsonb;
   v_recipe_part jsonb;
   v_part_type text;
   v_part_id text;
@@ -333,6 +353,18 @@ declare
   v_ing_need numeric;
   v_ing public.ingredients%rowtype;
   v_prep public.preparations%rowtype;
+  v_effective_price numeric := 0;
+  v_addons_total numeric := 0;
+  v_clean_addons jsonb := '[]'::jsonb;
+  v_req_addon jsonb;
+  v_req_addon_id text;
+  v_prod_addon jsonb;
+  v_addon_price numeric := 0;
+  v_addon_link_type text;
+  v_addon_link_id text;
+  v_addon_link_amt numeric;
+  v_addon_link_unit text;
+  v_unit_price numeric := 0;
   v_clean_items jsonb := '[]'::jsonb;
   v_subtotal numeric := 0;
   v_coupon public.coupons%rowtype;
@@ -393,9 +425,20 @@ begin
       raise exception 'PRODUCT_NOT_FOUND: %', v_item_id;
     end if;
 
+    -- تحديد الوصفة الحية المرتبطة (من مكتبة الوصفات أو الوصفة المدمجة)
+    v_recipe_items := v_prod.recipe;
+    if v_prod.recipe_id is not null and btrim(v_prod.recipe_id) <> '' then
+      select * into v_linked_recipe
+      from public.recipes
+      where id = v_prod.recipe_id;
+      if found and v_linked_recipe.items is not null and jsonb_typeof(v_linked_recipe.items) = 'array' then
+        v_recipe_items := v_linked_recipe.items;
+      end if;
+    end if;
+
     -- المنتجات ذات الوصفة تخصم من المواد الخام ونصف المصنّعة، والمنتجات بدون وصفة تخصم من المخزون الجاهز
-    if v_prod.recipe is not null and jsonb_typeof(v_prod.recipe) = 'array' and jsonb_array_length(v_prod.recipe) > 0 then
-      for v_recipe_part in select * from jsonb_array_elements(v_prod.recipe)
+    if v_recipe_items is not null and jsonb_typeof(v_recipe_items) = 'array' and jsonb_array_length(v_recipe_items) > 0 then
+      for v_recipe_part in select * from jsonb_array_elements(v_recipe_items)
       loop
         v_part_type := coalesce(v_recipe_part ->> 'type', 'ingredient');
         v_part_id := coalesce(nullif(v_recipe_part ->> 'id', ''), v_recipe_part ->> 'ingredientId', '');
@@ -444,14 +487,94 @@ begin
       where id = v_prod.id;
     end if;
 
-    v_subtotal := v_subtotal + (v_prod.price * v_item_qty);
+    -- حساب سعر المنتج بعد الخصم الاختياري من قاعدة البيانات
+    v_effective_price := greatest(0, coalesce(v_prod.price, 0));
+    if coalesce(v_prod.discount_type, 'none') = 'percent' and coalesce(v_prod.discount_value, 0) > 0 then
+      v_effective_price := greatest(0, round((v_effective_price * (1 - least(100, v_prod.discount_value) / 100.0))::numeric, 2));
+    elsif coalesce(v_prod.discount_type, 'none') = 'fixed' and coalesce(v_prod.discount_value, 0) > 0 then
+      v_effective_price := greatest(0, round((v_effective_price - v_prod.discount_value)::numeric, 2));
+    end if;
+
+    -- التحقق من إضافات العميل المختارة وحساب أسعارها وخصم مخزون الإضافات المرتبطة
+    v_addons_total := 0;
+    v_clean_addons := '[]'::jsonb;
+    if v_item ? 'addons' and jsonb_typeof(v_item -> 'addons') = 'array' and v_prod.addons is not null and jsonb_typeof(v_prod.addons) = 'array' then
+      for v_req_addon in select * from jsonb_array_elements(v_item -> 'addons')
+      loop
+        v_req_addon_id := coalesce(v_req_addon ->> 'id', '');
+        if v_req_addon_id <> '' then
+          select elem into v_prod_addon
+          from jsonb_array_elements(v_prod.addons) as elem
+          where elem ->> 'id' = v_req_addon_id
+          limit 1;
+
+          if v_prod_addon is not null then
+            v_addon_price := greatest(0, coalesce((v_prod_addon ->> 'price')::numeric, 0));
+            v_addons_total := v_addons_total + v_addon_price;
+            v_addon_link_type := coalesce(v_prod_addon ->> 'linkType', 'none');
+            v_addon_link_id := coalesce(v_prod_addon ->> 'linkId', '');
+            v_addon_link_amt := coalesce((v_prod_addon ->> 'linkAmount')::numeric, 0) * v_item_qty;
+            v_addon_link_unit := coalesce(v_prod_addon ->> 'linkUnit', '');
+
+            if v_addon_link_id <> '' and v_addon_link_amt > 0 then
+              if v_addon_link_type = 'prep' then
+                select * into v_prep
+                from public.preparations
+                where id = v_addon_link_id
+                for update;
+
+                v_ing_need := private.convert_unit(v_addon_link_amt, v_addon_link_unit, coalesce(v_prep.yield_unit, 'جرام'));
+                if not found or coalesce(v_prep.stock, 0) < v_ing_need then
+                  raise exception 'INSUFFICIENT_PREPARATION_STOCK: %', coalesce(v_prep.name, v_addon_link_id);
+                end if;
+
+                update public.preparations
+                set stock = greatest(0, round((stock - v_ing_need)::numeric, 4))
+                where id = v_prep.id;
+              elsif v_addon_link_type = 'ingredient' then
+                select * into v_ing
+                from public.ingredients
+                where id = v_addon_link_id
+                for update;
+
+                v_ing_need := private.convert_unit(v_addon_link_amt, v_addon_link_unit, coalesce(v_ing.unit, 'جرام'));
+                if not found or coalesce(v_ing.stock, 0) < v_ing_need then
+                  raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_addon_link_id);
+                end if;
+
+                update public.ingredients
+                set stock = greatest(0, round((stock - v_ing_need)::numeric, 4))
+                where id = v_ing.id;
+              end if;
+            end if;
+
+            v_clean_addons := v_clean_addons || jsonb_build_array(
+              jsonb_build_object(
+                'id', v_req_addon_id,
+                'name', coalesce(v_prod_addon ->> 'name', ''),
+                'price', v_addon_price,
+                'linkType', v_addon_link_type,
+                'linkId', v_addon_link_id,
+                'linkAmount', coalesce((v_prod_addon ->> 'linkAmount')::numeric, 0),
+                'linkUnit', v_addon_link_unit
+              )
+            );
+          end if;
+        end if;
+      end loop;
+    end if;
+
+    v_unit_price := round((v_effective_price + v_addons_total)::numeric, 2);
+    v_subtotal := v_subtotal + (v_unit_price * v_item_qty);
     v_clean_items := v_clean_items || jsonb_build_array(
       jsonb_build_object(
         'id', v_prod.id,
         'name', v_prod.name,
-        'price', v_prod.price,
+        'price', v_unit_price,
+        'basePrice', v_effective_price,
         'qty', v_item_qty,
-        'img', coalesce(v_prod.image, '')
+        'img', coalesce(v_prod.image, ''),
+        'addons', v_clean_addons
       )
     );
   end loop;
@@ -575,6 +698,7 @@ create trigger trg_process_new_order
 alter table public.settings enable row level security;
 alter table public.ingredients enable row level security;
 alter table public.preparations enable row level security;
+alter table public.recipes enable row level security;
 alter table public.products enable row level security;
 alter table public.customers enable row level security;
 alter table public.coupons enable row level security;
@@ -725,6 +849,38 @@ create policy "Allow admin update preparations"
 
 create policy "Allow admin delete preparations"
   on public.preparations for delete
+  to authenticated
+  using (private.is_kifaf_admin());
+
+-- 3ج. سياسات جدول الوصفات المستقلة (Recipes)
+drop policy if exists "Allow public read recipes" on public.recipes;
+drop policy if exists "Allow admin insert recipes" on public.recipes;
+drop policy if exists "Allow admin update recipes" on public.recipes;
+drop policy if exists "Allow admin delete recipes" on public.recipes;
+
+create policy "Allow public read recipes"
+  on public.recipes for select
+  using (true);
+
+create policy "Allow admin insert recipes"
+  on public.recipes for insert
+  to authenticated
+  with check (
+    private.is_kifaf_admin()
+    and btrim(coalesce(name, '')) <> ''
+  );
+
+create policy "Allow admin update recipes"
+  on public.recipes for update
+  to authenticated
+  using (private.is_kifaf_admin())
+  with check (
+    private.is_kifaf_admin()
+    and btrim(coalesce(name, '')) <> ''
+  );
+
+create policy "Allow admin delete recipes"
+  on public.recipes for delete
   to authenticated
   using (private.is_kifaf_admin());
 

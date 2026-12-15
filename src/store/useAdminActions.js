@@ -4,6 +4,7 @@ import { sendCustomerNotification } from '../utils/notifications.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
+import { normalizeProductAddons } from '../utils/productHelpers.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
 import { uid, safeSb } from './helpers.js'
 
@@ -16,14 +17,28 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       item = { ...item, id: item.id || uid() }
       if (key === 'products') {
         const { images, img } = normalizeProductImages(item)
-        item = { ...item, images, img }
+        const addons = normalizeProductAddons(item.addons)
+        const discountType = item.discountType === 'percent' || item.discountType === 'fixed' ? item.discountType : 'none'
+        const discountValue = discountType === 'none' ? 0 : Math.max(0, Number(item.discountValue) || 0)
+        item = {
+          ...item,
+          images,
+          img,
+          addons,
+          discountType,
+          discountValue,
+          recipeId: item.recipeId ? String(item.recipeId) : '',
+        }
       }
       if (key === 'customers' && item.pass && !isHashedPassword(item.pass)) {
         item = { ...item, pass: await hashPassword(item.pass, item.phone) }
       }
-      patch((d) => ({
-        [key]: d[key].some((x) => x.id === item.id) ? d[key].map((x) => (x.id === item.id ? item : x)) : [...d[key], item],
-      }))
+      patch((d) => {
+        const list = Array.isArray(d[key]) ? d[key] : []
+        return {
+          [key]: list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item],
+        }
+      })
       if (isSupabaseConfigured) {
         if (key === 'products') {
           safeSb(supabase.from('products').upsert({
@@ -31,12 +46,24 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             name: item.name,
             description: item.desc || '',
             price: item.price,
+            discount_type: item.discountType || 'none',
+            discount_value: item.discountValue || 0,
             category: item.cat || 'iced',
             image: item.img || '',
             images: item.images || [],
             stock: item.stock || 0,
             min_stock: item.minStock || 0,
+            recipe_id: item.recipeId || null,
             recipe: item.recipe || [],
+            addons: item.addons || [],
+          }))
+        } else if (key === 'recipes') {
+          safeSb(supabase.from('recipes').upsert({
+            id: item.id,
+            name: item.name,
+            size: item.size || '',
+            notes: item.notes || '',
+            items: item.items || [],
           }))
         } else if (key === 'ingredients') {
           const unitCost = ingredientUnitCost(item)
@@ -87,8 +114,14 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
     },
     remove: (id) => {
       if (!isAdmin) return
-      patch((d) => ({ [key]: d[key].filter((x) => x.id !== id) }))
-      if (isSupabaseConfigured && ['products', 'ingredients', 'preparations', 'coupons', 'customers'].includes(key)) {
+      patch((d) => {
+        const next = { [key]: (d[key] || []).filter((x) => x.id !== id) }
+        if (key === 'recipes') {
+          next.products = (d.products || []).map((p) => (p.recipeId === id ? { ...p, recipeId: '' } : p))
+        }
+        return next
+      })
+      if (isSupabaseConfigured && ['products', 'ingredients', 'preparations', 'recipes', 'coupons', 'customers'].includes(key)) {
         safeSb(supabase.from(key).delete().eq('id', id))
       }
     },
@@ -109,6 +142,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
     products: crud('products'),
     ingredients: crud('ingredients'),
     preparations: crud('preparations'),
+    recipes: crud('recipes'),
     coupons: crud('coupons'),
     offers: crud('offers'),
     categories: crud('categories'),

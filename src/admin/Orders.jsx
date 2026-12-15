@@ -47,7 +47,7 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
     statusMsg,
     '',
     order.items?.length
-      ?`*الأصناف:* ${order.items.map((i) => `${i.name} × ${i.qty}`).join('،')}`
+      ? `*الأصناف:* ${order.items.map((i) => `${i.name}${i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''} × ${i.qty}`).join('، ')}`
       : null,
     order.type === 'delivery' && order.address ?`*العنوان:* ${order.address}` : null,
     '',
@@ -159,7 +159,7 @@ export function Orders() {
                     </td>
                     <td className="order-card-items" style={{ fontSize: 14 }}>
                       <div style={{ fontWeight: 500 }}>
-                        {o.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
+                        {o.items.map((i) => `${i.name}${i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''} × ${i.qty}`).join('، ')}
                       </div>
                       {o.note && <div style={{ color: 'var(--amber)', fontSize: 12, marginTop: 3 }}>ملاحظة: {o.note}</div>}
                     </td>

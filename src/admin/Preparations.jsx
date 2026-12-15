@@ -12,6 +12,7 @@ import { getMaxPrepBatches } from '../utils/inventory.js'
 import { formatAmount } from '../utils/pricing.js'
 import { Modal, Field } from './AdminShared.jsx'
 import { RecipeEditor } from './RecipeEditor.jsx'
+import { NumInput } from '../components/NumInput.jsx'
 
 export function Preparations() {
   const { db, api, producePreparationBatch } = useStore()
@@ -151,8 +152,7 @@ export function Preparations() {
                     ×2
                   </button>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <input
-                      type="number"
+                    <NumInput
                       min="1"
                       step="1"
                       style={{ width: 64, padding: '6px 8px' }}
@@ -219,7 +219,7 @@ export function Preparations() {
               </Field>
               <Field label={`كمية الناتج للدفعة (${edPrep.yieldUnit})`}>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input type="number" min="0.001" step="any" required placeholder="مثلاً: 1000" value={edPrep.yieldAmount} onChange={setField('yieldAmount')} />
+                  <NumInput min="0.001" step="any" required placeholder="مثلاً: 1000" value={edPrep.yieldAmount} onChange={setField('yieldAmount')} />
                   <button type="button" className="btn btn-ghost btn-sm" onClick={suggestYieldFromItems} title="حساب تلقائي من مجموع المكونات">
                     جمع
                   </button>
@@ -229,10 +229,10 @@ export function Preparations() {
 
             <div className="two compact-fields">
               <Field label={`المخزون الحالي (${edPrep.yieldUnit})`}>
-                <input type="number" min="0" step="any" required placeholder="0" value={edPrep.stock} onChange={setField('stock')} />
+                <NumInput min="0" step="any" required placeholder="0" value={edPrep.stock} onChange={setField('stock')} />
               </Field>
               <Field label={`حد التنبيه (${edPrep.yieldUnit})`}>
-                <input type="number" min="0" step="any" required placeholder="مثلاً: 200" value={edPrep.minStock} onChange={setField('minStock')} />
+                <NumInput min="0" step="any" required placeholder="مثلاً: 200" value={edPrep.minStock} onChange={setField('minStock')} />
               </Field>
             </div>
 

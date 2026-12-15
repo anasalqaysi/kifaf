@@ -158,19 +158,24 @@ export function CartDrawer() {
           <div style={{ display: 'contents' }}>
             <div className="body">
               {cartLines.map((l) => (
-                <div className="line" key={l.id}>
+                <div className="line" key={l.key}>
                   <img src={l.p.img} alt="" />
                   <div className="nm">
                     {l.p.name}
-                    <div style={{ color: 'var(--gold-2)', fontSize: 13 }}>{money(l.p.price * l.qty)}</div>
+                    {l.selectedAddons?.length > 0 && (
+                      <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                        + {l.selectedAddons.map((a) => (a.price > 0 ? `${a.name} (+${formatAmount(a.price)})` : a.name)).join('، ')}
+                      </div>
+                    )}
+                    <div style={{ color: 'var(--gold-2)', fontSize: 13 }}>{money(l.unitPrice * l.qty)}</div>
                   </div>
                   <div className="qty">
-                    <button type="button" aria-label={`تقليل كمية ${l.p.name}`} onClick={() => setQty(l.id, l.qty - 1)}>−</button>
+                    <button type="button" aria-label={`تقليل كمية ${l.p.name}`} onClick={() => setQty(l.key, l.qty - 1)}>−</button>
                     <span style={{ minWidth: 18, textAlign: 'center' }}>{l.qty}</span>
                     <button
                       type="button"
                       aria-label={`زيادة كمية ${l.p.name}`}
-                      onClick={() => l.qty < s.getProductAvailability(l.p).maxServings && setQty(l.id, l.qty + 1)}
+                      onClick={() => l.qty < s.getProductAvailability(l.p, l.selectedAddons).maxServings && setQty(l.key, l.qty + 1)}
                     >+</button>
                   </div>
                 </div>

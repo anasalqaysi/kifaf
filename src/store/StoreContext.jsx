@@ -2,6 +2,12 @@ import { createContext, useContext, useEffect, useState, useCallback, useRef } f
 import { isSupabaseConfigured } from '../supabase.js'
 import { formatAmount } from '../utils/pricing.js'
 import { getMaxServings } from '../utils/inventory.js'
+import {
+  resolveProductRecipe,
+  getAddonRecipeItems,
+  getCartLineKey,
+  computeCartLineUnitPrice,
+} from '../utils/productHelpers.js'
 import { ADMIN_PHONES, DB_STORAGE_KEY as KEY, loadDb as load } from './seed.js'
 import { uid, computeSessionProof, STATUSES } from './helpers.js'
 import { useSupabaseSync } from './useSupabaseSync.js'
@@ -26,7 +32,7 @@ export function StoreProvider({ children }) {
     const initial = load()
     // عند الربط السحابي نبدأ بقوائم نظيفة وتُجلب البيانات الفعلية حصراً من Supabase
     return isSupabaseConfigured
-      ? { ...initial, products: [], ingredients: [], preparations: [], coupons: [], offers: [], customers: [], orders: [] }
+      ? { ...initial, products: [], ingredients: [], preparations: [], recipes: [], coupons: [], offers: [], customers: [], orders: [] }
       : initial
   })
   const [authUser, setAuthUser] = useState(null)
@@ -135,28 +141,45 @@ export function StoreProvider({ children }) {
     notify,
   })
 
-  // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام ونصف المصنّعة (أو المخزون الجاهز للمنتجات بدون وصفة)
-  const getProductAvailability = useCallback((p) => {
+  // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام ونصف المصنّعة (والوصفة الحية والإضافات المرتبطة)
+  const getProductAvailability = useCallback((p, selectedAddons = []) => {
     if (!p) return { available: false, maxServings: 0, limitingIngredient: null }
-    const recipe = p.recipe || []
+    const recipe = resolveProductRecipe(p, db.recipes || [])
+    const addonItems = getAddonRecipeItems(selectedAddons)
+    const combined = [...recipe, ...addonItems]
+
     if (recipe.length === 0) {
       const stock = Number(p.stock) || 0
-      return { available: stock > 0, maxServings: stock, limitingIngredient: null }
+      if (addonItems.length === 0) {
+        return { available: stock > 0, maxServings: stock, limitingIngredient: null }
+      }
+      const addonAvail = getMaxServings(addonItems, db.ingredients || [], db.preparations || [])
+      const maxServings = Math.min(stock, addonAvail.maxServings)
+      return {
+        available: maxServings > 0,
+        maxServings,
+        limitingIngredient: addonAvail.maxServings < stock ? addonAvail.limitingIngredient : null,
+      }
     }
-    const { maxServings, limitingIngredient } = getMaxServings(recipe, db.ingredients || [], db.preparations || [])
+
+    const { maxServings, limitingIngredient } = getMaxServings(combined, db.ingredients || [], db.preparations || [])
     return {
       available: maxServings > 0,
       maxServings,
       limitingIngredient,
     }
-  }, [db.ingredients, db.preparations])
+  }, [db.ingredients, db.preparations, db.recipes])
 
   // ---------- Cart ----------
-  const addToCart = (p) => {
+  const addToCart = (p, selectedAddons = []) => {
+    const cleanAddons = Array.isArray(selectedAddons) ? selectedAddons : []
+    const addonIds = cleanAddons.map((a) => String(a.id))
+    const lineKey = getCartLineKey(p.id, addonIds)
+
     setCart((c) => {
-      const ex = c.find((i) => i.id === p.id)
+      const ex = c.find((i) => (i.key || String(i.id)) === lineKey)
       const qty = (ex?.qty || 0) + 1
-      const avail = getProductAvailability(p)
+      const avail = getProductAvailability(p, cleanAddons)
 
       if (qty > avail.maxServings) {
         if (avail.maxServings <= 0) {
@@ -168,28 +191,52 @@ export function StoreProvider({ children }) {
       }
 
       notify(`أُضيف: ${p.name}`)
-      return ex ? c.map((i) => (i.id === p.id ? { ...i, qty } : i)) : [...c, { id: p.id, qty: 1 }]
+      return ex
+        ? c.map((i) => ((i.key || String(i.id)) === lineKey ? { ...i, qty } : i))
+        : [...c, { key: lineKey, id: p.id, qty: 1, addonIds }]
     })
   }
 
-  const setQty = (id, qty) => {
+  const setQty = (lineKeyOrId, qty) => {
+    const targetKey = String(lineKeyOrId)
     setCart((c) => {
-      if (qty <= 0) return c.filter((i) => i.id !== id)
-      const p = db.products.find((x) => x.id === id)
+      const matches = (i) => (i.key || String(i.id)) === targetKey
+      if (qty <= 0) return c.filter((i) => !matches(i))
+      const entry = c.find(matches)
+      const p = entry ? db.products.find((x) => x.id === entry.id) : null
       if (p) {
-        const avail = getProductAvailability(p)
+        const selectedAddons = (entry.addonIds || [])
+          .map((aid) => (p.addons || []).find((a) => String(a.id) === String(aid)))
+          .filter(Boolean)
+        const avail = getProductAvailability(p, selectedAddons)
         if (qty > avail.maxServings) {
           notify(`الحد الأقصى المتاح حالياً هو ${avail.maxServings} قطعة`)
-          return c.map((i) => (i.id === id ? { ...i, qty: avail.maxServings } : i))
+          return c.map((i) => (matches(i) ? { ...i, qty: avail.maxServings } : i))
         }
       }
-      return c.map((i) => (i.id === id ? { ...i, qty } : i))
+      return c.map((i) => (matches(i) ? { ...i, qty } : i))
     })
   }
 
-  const cartLines = cart.map((i) => ({ ...i, p: db.products.find((p) => p.id === i.id) })).filter((l) => l.p)
+  const cartLines = cart
+    .map((i) => {
+      const p = db.products.find((prod) => prod.id === i.id)
+      if (!p) return null
+      const selectedAddons = (i.addonIds || [])
+        .map((aid) => (p.addons || []).find((a) => String(a.id) === String(aid)))
+        .filter(Boolean)
+      const unitPrice = computeCartLineUnitPrice(p, selectedAddons)
+      return {
+        ...i,
+        key: i.key || String(i.id),
+        p,
+        selectedAddons,
+        unitPrice,
+      }
+    })
+    .filter(Boolean)
   const cartCount = cart.reduce((s, i) => s + i.qty, 0)
-  const cartSubtotal = cartLines.reduce((s, l) => s + l.p.price * l.qty, 0)
+  const cartSubtotal = Math.round(cartLines.reduce((s, l) => s + l.unitPrice * l.qty, 0) * 100) / 100
 
   const {
     signup,

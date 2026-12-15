@@ -77,8 +77,10 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .stat b { font-size: clamp(24px, 3vw, 32px); line-height: 1.5; }
 .admin .chips { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 20px; padding: 3px 1px 10px; scrollbar-width: thin; }
 .admin .chips .chip { flex-shrink: 0; padding-inline: 16px; }
-.admin .sub-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.admin .sub-tabs .chip { border-radius: 12px; padding: 10px 8px; font-size: 14px; }
+.admin .sub-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 14px; background: rgba(110, 31, 39, 0.06); border: 1px solid var(--line); }
+.admin .sub-tabs .chip { border-radius: 10px; padding: 10px 12px; font-size: 14px; border: 1px solid transparent; background: transparent; color: var(--muted); font-weight: 500; }
+.admin .sub-tabs .chip:hover { color: var(--brand-wine); border-color: transparent; background: rgba(255, 255, 255, 0.55); }
+.admin .sub-tabs .chip.on { background: #fff; color: var(--brand-wine); border-color: rgba(110, 31, 39, 0.14); font-weight: 700; box-shadow: 0 2px 8px rgba(42, 26, 12, 0.08); }
 .quick-qty-btns button { min-width: 44px; min-height: 44px; font-size: 14px; }
 .admin-new-order-banner { --gold-2: var(--brand-cream); --gold: #b58c58; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; animation: banner-slide-down .25s ease; }
 .admin-new-order-banner .banner-title { color: var(--brand-cream); }
@@ -303,7 +305,8 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
   .atop .actions { width: 100%; }
   .atop .actions > .btn { flex: 1; }
   .atop input { width: 100% !important; }
-  .admin .sub-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin .sub-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; }
+  .admin .sub-tabs .chip { font-size: 13px; padding: 8px 6px; }
   .responsive-table:not(.orders-table) tbody { grid-template-columns: minmax(0, 1fr); }
   .orders-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; gap: 14px; }
   .orders-table td:nth-child(2) { grid-column: auto; }

@@ -1,5 +1,6 @@
 import { parseOrderNotes } from '../utils/orderNotes.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
+import { normalizeProductAddons } from '../utils/productHelpers.js'
 
 export function mapDbOrder(row) {
   if (!row) return null
@@ -63,13 +64,28 @@ export function mapDbProduct(row) {
     name: row.name,
     desc: row.description || '',
     price: Number(row.price) || 0,
+    discountType: row.discount_type === 'percent' || row.discount_type === 'fixed' ? row.discount_type : 'none',
+    discountValue: Math.max(0, Number(row.discount_value) || 0),
     cat: row.category || 'iced',
     img,
     images,
     stock: Number(row.stock) || 0,
     minStock: Number(row.min_stock) || 0,
     active: true,
+    recipeId: row.recipe_id ? String(row.recipe_id) : '',
     recipe: Array.isArray(row.recipe) ? row.recipe : [],
+    addons: normalizeProductAddons(row.addons),
+  }
+}
+
+export function mapDbRecipe(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    name: row.name || '',
+    size: row.size || '',
+    notes: row.notes || '',
+    items: Array.isArray(row.items) ? row.items : [],
   }
 }
 

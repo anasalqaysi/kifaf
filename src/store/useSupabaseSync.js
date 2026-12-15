@@ -11,6 +11,7 @@ import {
   mapDbProduct,
   mapDbIngredient,
   mapDbPreparation,
+  mapDbRecipe,
   mapDbCoupon,
   mapDbSettings,
 } from './mappers.js'
@@ -33,10 +34,11 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const fetchPublicCatalog = async () => {
       try {
-        const [prodsRes, ingsRes, prepsRes, couponsRes, settingsRes] = await Promise.all([
+        const [prodsRes, ingsRes, prepsRes, recipesRes, couponsRes, settingsRes] = await Promise.all([
           supabase.from('products').select('*'),
           supabase.from('ingredients').select('*'),
           supabase.from('preparations').select('*'),
+          supabase.from('recipes').select('*'),
           supabase.from('coupons').select('*'),
           supabase.from('settings').select('*'),
         ])
@@ -54,6 +56,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           }
           if (prepsRes.data && !prepsRes.error) {
             next.preparations = prepsRes.data.map(mapDbPreparation)
+          }
+          if (recipesRes.data && !recipesRes.error) {
+            next.recipes = recipesRes.data.map(mapDbRecipe)
           }
           if (couponsRes.data && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
@@ -216,6 +221,23 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
               ? prev.preparations.map((x) => (x.id === prep.id ? prep : x))
               : [...prev.preparations, prep],
           }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, recipes: (prev.recipes || []).filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const rec = mapDbRecipe(payload.new)
+          setDb((prev) => {
+            const list = prev.recipes || []
+            return {
+              ...prev,
+              recipes: list.some((x) => x.id === rec.id)
+                ? list.map((x) => (x.id === rec.id ? rec : x))
+                : [...list, rec],
+            }
+          })
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {

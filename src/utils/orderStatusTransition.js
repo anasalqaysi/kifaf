@@ -1,5 +1,6 @@
 import { convertUnit, normalizeRecipe, roundQty } from './costing.js'
 import { deductOrderStock } from './inventory.js'
+import { resolveProductRecipe, getAddonRecipeItems } from './productHelpers.js'
 
 const CANCELLED = 'ملغي'
 
@@ -10,7 +11,7 @@ const CANCELLED = 'ملغي'
 export function computeStatusTransition(
   order,
   nextStatus,
-  { customers = [], products = [], ingredients = [], preparations = [] } = {}
+  { customers = [], products = [], ingredients = [], preparations = [], recipes = [] } = {}
 ) {
   const result = {
     orderPatch: { status: nextStatus },
@@ -45,30 +46,39 @@ export function computeStatusTransition(
     const ingRestoreMap = new Map()
     const prepRestoreMap = new Map()
 
+    const restoreParts = (parts, qty) => {
+      for (const part of parts) {
+        if (part.amount <= 0) continue
+        if (part.type === 'prep') {
+          const prep = prepMap.get(part.id)
+          const unit = prep?.yieldUnit || 'جرام'
+          const restore = convertUnit(part.amount, part.unit || unit, unit) * qty
+          if (restore > 0) prepRestoreMap.set(part.id, (prepRestoreMap.get(part.id) || 0) + restore)
+        } else {
+          const ing = ingMap.get(part.id)
+          const unit = ing?.unit || 'جرام'
+          const restore = convertUnit(part.amount, part.unit || unit, unit) * qty
+          if (restore > 0) ingRestoreMap.set(part.id, (ingRestoreMap.get(part.id) || 0) + restore)
+        }
+      }
+    }
+
     for (const item of order.items || []) {
       const qty = Math.max(0, Number(item.qty) || 0)
       if (qty <= 0) continue
       const prod = prodMap.get(String(item.id))
       if (!prod) continue
 
-      const recipe = normalizeRecipe(prod.recipe || [])
+      const recipe = normalizeRecipe(resolveProductRecipe(prod, recipes))
       if (recipe.length > 0) {
-        for (const part of recipe) {
-          if (part.amount <= 0) continue
-          if (part.type === 'prep') {
-            const prep = prepMap.get(part.id)
-            const unit = prep?.yieldUnit || 'جرام'
-            const restore = convertUnit(part.amount, part.unit || unit, unit) * qty
-            if (restore > 0) prepRestoreMap.set(part.id, (prepRestoreMap.get(part.id) || 0) + restore)
-          } else {
-            const ing = ingMap.get(part.id)
-            const unit = ing?.unit || 'جرام'
-            const restore = convertUnit(part.amount, part.unit || unit, unit) * qty
-            if (restore > 0) ingRestoreMap.set(part.id, (ingRestoreMap.get(part.id) || 0) + restore)
-          }
-        }
+        restoreParts(recipe, qty)
       } else {
         prodRestoreMap.set(String(prod.id), (prodRestoreMap.get(String(prod.id)) || 0) + qty)
+      }
+
+      const addonParts = normalizeRecipe(getAddonRecipeItems(item.addons || []))
+      if (addonParts.length > 0) {
+        restoreParts(addonParts, qty)
       }
     }
 
@@ -106,6 +116,7 @@ export function computeStatusTransition(
   const next = deductOrderStock({
     ingredients,
     preparations,
+    recipes,
     orderItems: order.items || [],
     products,
   })

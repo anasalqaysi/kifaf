@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useStore } from '../store.jsx'
 import { DeliveryMap } from '../components/DeliveryMap.jsx'
+import { NumInput } from '../components/NumInput.jsx'
 import { DEFAULT_BRANCH_COORDS } from '../utils/deliveryZones.js'
 import { Field, Head } from './AdminShared.jsx'
 
@@ -244,16 +245,14 @@ export function DeliveryZonesManager() {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Field label="خط العرض (Latitude):">
-                <input
-                  type="number"
+                <NumInput
                   step="any"
                   value={localSettings.branchLat}
                   onChange={(e) => setLocalSettings({ ...localSettings, branchLat: e.target.value })}
                 />
               </Field>
               <Field label="خط الطول (Longitude):">
-                <input
-                  type="number"
+                <NumInput
                   step="any"
                   value={localSettings.branchLng}
                   onChange={(e) => setLocalSettings({ ...localSettings, branchLng: e.target.value })}
@@ -262,8 +261,7 @@ export function DeliveryZonesManager() {
             </div>
 
             <Field label="سعر التوصيل الافتراضي (إذا لم يُحدد موقع العميل):">
-              <input
-                type="number"
+              <NumInput
                 min="0"
                 value={localSettings.defaultDeliveryFee}
                 onChange={(e) => setLocalSettings({ ...localSettings, defaultDeliveryFee: e.target.value })}
@@ -287,8 +285,7 @@ export function DeliveryZonesManager() {
 
             {localSettings.allowOutsideDelivery && (
               <Field label="سعر التوصيل للمواقع خارج النطاق (ريال):">
-                <input
-                  type="number"
+                <NumInput
                   min="0"
                   value={localSettings.outsideDeliveryFee}
                   onChange={(e) => setLocalSettings({ ...localSettings, outsideDeliveryFee: e.target.value })}

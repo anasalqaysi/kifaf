@@ -1,24 +1,20 @@
 import { useState } from 'react'
-import { useStore, money } from '../store.jsx'
-import { getMaxServings } from '../utils/inventory.js'
+import { useStore } from '../store.jsx'
 import { UNITS, ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { formatAmount } from '../utils/pricing.js'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
+import { NumInput } from '../components/NumInput.jsx'
 import { Modal, Field, Head } from './AdminShared.jsx'
-import { RecipeModal } from './Products.jsx'
 import { Preparations } from './Preparations.jsx'
-import { CostBreakdown } from './CostBreakdown.jsx'
+import { RecipesManager } from './RecipesManager.jsx'
 
 export function Inventory() {
   const { db, api } = useStore()
-  const [tab, setTab] = useState('ingredients') // 'ingredients' | 'preparations' | 'recipes' | 'finished'
+  const [tab, setTab] = useState('ingredients') // 'ingredients' | 'preparations' | 'recipes'
   const [edIng, setEdIng] = useState(null)
   const [pkgCount, setPkgCount] = useState('')
-  const [recipeEditingProd, setRecipeEditingProd] = useState(null)
 
   const ingredients = db.ingredients || []
-  const preparations = db.preparations || []
-  const nonRecipeProducts = (db.products || []).filter((p) => !(p.recipe && p.recipe.length > 0))
 
   const blankIng = {
     name: '',
@@ -108,7 +104,6 @@ export function Inventory() {
           ['ingredients', 'المواد الخام'],
           ['preparations', 'نصف مصنّعة'],
           ['recipes', 'الوصفات والتكاليف'],
-          ['finished', 'المنتجات الجاهزة'],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -168,8 +163,7 @@ export function Inventory() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="number"
+                        <NumInput
                           min="0"
                           step="any"
                           style={{ width: 96 }}
@@ -241,116 +235,8 @@ export function Inventory() {
       {/* التبويب 2: المواد نصف المصنّعة */}
       {tab === 'preparations' && <Preparations />}
 
-      {/* التبويب 3: دليل الوصفات والتكاليف */}
-      {tab === 'recipes' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 20 }}>
-          {db.products.map((p) => {
-            const recipe = p.recipe || []
-            const maxServ = recipe.length > 0 ? getMaxServings(recipe, ingredients, preparations).maxServings : null
-            return (
-              <div className="panel" key={p.id}>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-                  <img src={p.img} alt="" style={{ width: 50, height: 50, borderRadius: 10, objectFit: 'cover' }} />
-                  <div style={{ flex: 1 }}>
-                    <h3 style={{ fontSize: 18 }}>{p.name}</h3>
-                    <div style={{ fontSize: 13, color: 'var(--gold-2)' }}>سعر البيع: {money(p.price)}</div>
-                  </div>
-                  {maxServ !== null && (
-                    <span className={maxServ > 0 ? 'tag-ok' : 'tag-err'}>
-                      يكفي لـ {maxServ} قطعة
-                    </span>
-                  )}
-                </div>
-
-                {recipe.length === 0 ? (
-                  <div style={{ fontSize: 13, color: 'var(--muted)', padding: '10px 0' }}>
-                    منتج بدون وصفة (يُدار من تبويب المنتجات الجاهزة).
-                  </div>
-                ) : (
-                  <CostBreakdown
-                    recipe={recipe}
-                    sellingPrice={Number(p.price) || 0}
-                    ingredients={ingredients}
-                    preparations={preparations}
-                  />
-                )}
-
-                <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                  <button
-                    className="btn btn-gold btn-sm"
-                    style={{ flex: 1 }}
-                    onClick={() => setRecipeEditingProd(p)}
-                  >
-                    {recipe.length === 0 ? 'إضافة وصفة ومقادير' : 'تعديل مقادير الوصفة'}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {/* التبويب 4: المنتجات الجاهزة (بدون وصفة) */}
-      {tab === 'finished' && (
-        <div className="panel tbl-wrap">
-          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
-            يعرض هذا القسم المنتجات التي ليس لها وصفة مكونات (مثل المشروبات المعلّبة أو المياه). المنتجات ذات الوصفة يُحسب توفرها تلقائياً من المواد الخام ونصف المصنّعة.
-          </p>
-          {nonRecipeProducts.length === 0 ? (
-            <div className="empty">جميع المنتجات الحالية مرتبطة بوصفات مكونات.</div>
-          ) : (
-            <ResponsiveTable>
-              <thead>
-                <tr>
-                  <th>المنتج</th>
-                  <th>المخزون الجاهز (قطع)</th>
-                  <th>حد التنبيه</th>
-                  <th>تعديل سريع</th>
-                </tr>
-              </thead>
-              <tbody>
-                {nonRecipeProducts.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{p.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{money(p.price)}</div>
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min="0"
-                        style={{ width: 90 }}
-                        value={p.stock}
-                        onChange={(e) => api.products.save({ ...p, stock: Math.max(0, Number(e.target.value)) })}
-                      />
-                    </td>
-                    <td>{p.minStock}</td>
-                    <td className="actions">
-                      {[5, 10, 20].map((n) => (
-                        <button
-                          key={n}
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => api.products.save({ ...p, stock: p.stock + n })}
-                        >
-                          +{n}
-                        </button>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </ResponsiveTable>
-          )}
-        </div>
-      )}
-
-      {/* مودال تعديل مقادير الوصفة المباشر */}
-      {recipeEditingProd && (
-        <RecipeModal
-          product={recipeEditingProd}
-          onClose={() => setRecipeEditingProd(null)}
-        />
-      )}
+      {/* التبويب 3: مكتبة الوصفات والتكاليف المستقلة */}
+      {tab === 'recipes' && <RecipesManager />}
 
       {/* مودال مادة خام جديدة / تعديل */}
       {edIng && (
@@ -385,13 +271,12 @@ export function Inventory() {
                 </select>
               </Field>
               <Field label="سعر العبوة الواحدة (ريال)">
-                <input type="number" min="0" step="any" required placeholder="مثلاً: 40" value={edIng.packagePrice} onChange={setIng('packagePrice')} />
+                <NumInput min="0" step="any" required placeholder="مثلاً: 40" value={edIng.packagePrice} onChange={setIng('packagePrice')} />
               </Field>
             </div>
             <div className="two compact-fields">
               <Field label={`حجم العبوة (${edIng.unit})`}>
-                <input
-                  type="number"
+                <NumInput
                   min="0.001"
                   step="any"
                   required
@@ -401,8 +286,7 @@ export function Inventory() {
                 />
               </Field>
               <Field label="عدد العبوات المتوفرة">
-                <input
-                  type="number"
+                <NumInput
                   min="0"
                   step="any"
                   placeholder="مثلاً: 3"
@@ -413,10 +297,10 @@ export function Inventory() {
             </div>
             <div className="two compact-fields">
               <Field label={`إجمالي المخزون (${edIng.unit})`}>
-                <input type="number" min="0" step="any" required placeholder="مثلاً: 1500" value={edIng.stock} onChange={setIng('stock')} />
+                <NumInput min="0" step="any" required placeholder="مثلاً: 1500" value={edIng.stock} onChange={setIng('stock')} />
               </Field>
               <Field label={`حد التنبيه (${edIng.unit})`}>
-                <input type="number" min="0" step="any" required placeholder="مثلاً: 200" value={edIng.minStock} onChange={setIng('minStock')} />
+                <NumInput min="0" step="any" required placeholder="مثلاً: 200" value={edIng.minStock} onChange={setIng('minStock')} />
               </Field>
             </div>
 

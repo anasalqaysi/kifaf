@@ -2,6 +2,7 @@
  * منطق إدارة المخزون للمقاهي والمخابز (مواد خام + مواد نصف مصنّعة + منتجات جاهزة)
  */
 import { convertUnit, normalizeRecipe, roundQty } from './costing.js'
+import { resolveProductRecipe, getAddonRecipeItems } from './productHelpers.js'
 
 /**
  * حساب الحد الأقصى للقطع/الحصص التي يمكن تحضيرها من وصفة بناءً على المخزون الحالي للمواد الخام ونصف المصنّعة
@@ -117,7 +118,7 @@ export function deductRecipeFromIngredients(ingredients = [], recipe = [], quant
  * - المنتجات ذات الوصفة: تخصم من المواد الخام (ingredients) ونصف المصنّعة (preparations) دون المساس بمخزون المنتج الجاهز
  * - المنتجات بدون وصفة: تخصم من مخزون المنتج الجاهز (products.stock)
  */
-export function deductOrderStock({ ingredients = [], preparations = [], orderItems = [], products = [] }) {
+export function deductOrderStock({ ingredients = [], preparations = [], recipes = [], orderItems = [], products = [] }) {
   if (!orderItems || orderItems.length === 0) {
     return { ingredients, preparations, products }
   }
@@ -130,30 +131,39 @@ export function deductOrderStock({ ingredients = [], preparations = [], orderIte
   const prepUsage = new Map()
   const prodUsage = new Map()
 
+  const applyParts = (parts, qty) => {
+    for (const part of parts) {
+      if (part.amount <= 0) continue
+      if (part.type === 'prep') {
+        const prep = prepMap.get(part.id)
+        const unit = prep?.yieldUnit || 'جرام'
+        const need = convertUnit(part.amount, part.unit || unit, unit) * qty
+        if (need > 0) prepUsage.set(part.id, (prepUsage.get(part.id) || 0) + need)
+      } else {
+        const ing = ingMap.get(part.id)
+        const unit = ing?.unit || 'جرام'
+        const need = convertUnit(part.amount, part.unit || unit, unit) * qty
+        if (need > 0) ingUsage.set(part.id, (ingUsage.get(part.id) || 0) + need)
+      }
+    }
+  }
+
   for (const item of orderItems) {
     const qty = Math.max(0, Number(item.qty) || 0)
     if (qty <= 0) continue
     const prod = prodMap.get(String(item.id))
     if (!prod) continue
 
-    const recipe = normalizeRecipe(prod.recipe || [])
+    const recipe = normalizeRecipe(resolveProductRecipe(prod, recipes))
     if (recipe.length > 0) {
-      for (const part of recipe) {
-        if (part.amount <= 0) continue
-        if (part.type === 'prep') {
-          const prep = prepMap.get(part.id)
-          const unit = prep?.yieldUnit || 'جرام'
-          const need = convertUnit(part.amount, part.unit || unit, unit) * qty
-          if (need > 0) prepUsage.set(part.id, (prepUsage.get(part.id) || 0) + need)
-        } else {
-          const ing = ingMap.get(part.id)
-          const unit = ing?.unit || 'جرام'
-          const need = convertUnit(part.amount, part.unit || unit, unit) * qty
-          if (need > 0) ingUsage.set(part.id, (ingUsage.get(part.id) || 0) + need)
-        }
-      }
+      applyParts(recipe, qty)
     } else {
       prodUsage.set(String(prod.id), (prodUsage.get(String(prod.id)) || 0) + qty)
+    }
+
+    const addonParts = normalizeRecipe(getAddonRecipeItems(item.addons || []))
+    if (addonParts.length > 0) {
+      applyParts(addonParts, qty)
     }
   }
 

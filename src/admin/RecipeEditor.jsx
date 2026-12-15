@@ -3,12 +3,15 @@ import { useStore } from '../store.jsx'
 import { I } from '../components/icons.jsx'
 import {
   buildCostTree,
+  convertUnit,
   getCompatibleUnits,
   normalizeRecipe,
+  roundQty,
 } from '../utils/costing.js'
 import { getMaxServings } from '../utils/inventory.js'
 import { formatAmount } from '../utils/pricing.js'
 import { CostBreakdown } from './CostBreakdown.jsx'
+import { NumInput } from '../components/NumInput.jsx'
 
 /**
  * محرر وصفات موحّد: يدعم المواد الخام فقط (للخلطات نصف المصنّعة) أو الخام + نصف المصنّعة (للمنتجات)
@@ -98,13 +101,33 @@ export function RecipeEditor({
     [normalized, ingredients, preparations]
   )
 
-  const maxPossible = normalized.length
-    ? getMaxServings(normalized, ingredients, allowPreps ? preparations : []).maxServings
+  const servingsInfo = normalized.length
+    ? getMaxServings(normalized, ingredients, allowPreps ? preparations : [])
     : null
+  const maxPossible = servingsInfo ? servingsInfo.maxServings : null
+  const limitingIngredient = servingsInfo ? servingsInfo.limitingIngredient : null
+
+  const shortItemNames = useMemo(() => {
+    const names = []
+    for (const item of normalized) {
+      if (item.amount <= 0) continue
+      const isPrep = item.type === 'prep'
+      const source = isPrep
+        ? preparations.find((p) => String(p.id) === item.id)
+        : ingredients.find((i) => String(i.id) === item.id)
+      const stockUnit = isPrep ? (source?.yieldUnit || 'جرام') : (source?.unit || 'جرام')
+      const need = convertUnit(item.amount, item.unit || stockUnit, stockUnit)
+      const available = Number(source?.stock) || 0
+      if (need > available) {
+        names.push(source?.name || 'مكون غير معروف')
+      }
+    }
+    return names
+  }, [normalized, ingredients, preparations])
 
   return (
     <div className="recipe-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <h4 style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold-2)' }}>
           {I.scale} {title}
         </h4>
@@ -114,6 +137,23 @@ export function RecipeEditor({
           </span>
         )}
       </div>
+
+      {shortItemNames.length > 0 && (
+        <div
+          style={{
+            marginTop: 8,
+            padding: '8px 12px',
+            borderRadius: 10,
+            background: 'rgba(198, 40, 40, 0.08)',
+            border: '1px solid rgba(198, 40, 40, 0.3)',
+            color: '#b71c1c',
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          المكونات غير الكافية في المخزون: {shortItemNames.join('، ')}
+        </div>
+      )}
 
       {subtitle && (
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 10px' }}>
@@ -139,22 +179,53 @@ export function RecipeEditor({
             const rawAmount = recipe.find(
               (r) => (r.type === 'prep' ? 'prep' : 'ingredient') === item.type && String(r.id || r.ingredientId || '') === item.id
             )?.amount
+            const availableStock = Number(source?.stock) || 0
+            const needInStockUnit = item.amount > 0 ? convertUnit(item.amount, currentUnit, stockUnit) : 0
+            const rowPossible = needInStockUnit > 0 ? Math.floor(availableStock / needInStockUnit) : Infinity
+            const isShort = needInStockUnit > 0 && availableStock < needInStockUnit
+            const shortage = isShort ? roundQty(needInStockUnit - availableStock) : 0
+            const isLimiting =
+              !isShort &&
+              maxPossible > 0 &&
+              limitingIngredient &&
+              limitingIngredient.type === item.type &&
+              String(limitingIngredient.id) === String(item.id)
 
             return (
-              <div className="recipe-row" key={`${item.type}:${item.id}`}>
+              <div
+                className="recipe-row"
+                key={`${item.type}:${item.id}`}
+                style={
+                  isShort
+                    ? {
+                        borderColor: 'rgba(198, 40, 40, 0.45)',
+                        background: 'rgba(198, 40, 40, 0.06)',
+                      }
+                    : undefined
+                }
+              >
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 14 }}>{source?.name || 'مكون غير معروف'}</strong>
                     {isPrep && <span className="tag-warn" style={{ fontSize: 11 }}>نصف مصنّع</span>}
+                    {isShort && (
+                      <span className="tag-err" style={{ fontSize: 11 }}>
+                        غير كافٍ (ناقص {formatAmount(shortage)} {stockUnit})
+                      </span>
+                    )}
+                    {isLimiting && (
+                      <span className="tag-warn" style={{ fontSize: 11 }}>
+                        الأقل توفراً (يكفي لـ {rowPossible})
+                      </span>
+                    )}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    المتوفر بالمخزون: {source?.stock || 0} {stockUnit}
+                  <div style={{ fontSize: 12, color: isShort ? '#b71c1c' : 'var(--muted)' }}>
+                    المتوفر بالمخزون: {formatAmount(availableStock)} {stockUnit}
                     {costLine ? ` · التكلفة: ${formatAmount(costLine.cost)} ريال` : ''}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="number"
+                  <NumInput
                     min="0.001"
                     step="any"
                     style={{ width: 85, padding: '6px 8px' }}
@@ -220,8 +291,7 @@ export function RecipeEditor({
           <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
             <div style={{ flex: 1 }}>
               <label style={{ fontSize: 12 }}>الكمية</label>
-              <input
-                type="number"
+              <NumInput
                 min="0.001"
                 step="any"
                 placeholder="مثلاً: 80"

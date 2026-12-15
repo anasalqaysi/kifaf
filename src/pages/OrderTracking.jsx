@@ -350,6 +350,11 @@ export function OrderTracking() {
                 {i.img && <img src={i.img} alt={i.name} className="order-item-thumb" />}
                 <div className="order-item-info">
                   <strong>{i.name}</strong>
+                  {i.addons?.length > 0 && (
+                    <span style={{ fontSize: 12, color: 'var(--muted)', display: 'block' }}>
+                      إضافات: {i.addons.map((a) => a.name).join('، ')}
+                    </span>
+                  )}
                   <span className="order-item-qty">{i.qty} × {money(i.price)}</span>
                 </div>
                 <div className="order-item-sum">{money(i.price * i.qty)}</div>

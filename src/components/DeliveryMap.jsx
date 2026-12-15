@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
+import { NumInput } from './NumInput.jsx'
 import {
   DEFAULT_BRANCH_COORDS,
   evaluateDeliveryForLocation,
@@ -583,8 +584,7 @@ function DeliveryMapInner({
 
             <div className="form-group" style={{ marginBottom: 12 }}>
               <label>سعر التوصيل لهذا النطاق (ريال):</label>
-              <input
-                type="number"
+              <NumInput
                 min="0"
                 step="1"
                 value={newZonePrice}
@@ -633,8 +633,7 @@ function DeliveryMapInner({
 
             <div className="form-group" style={{ marginBottom: 16 }}>
               <label>تعديل سعر التوصيل:</label>
-              <input
-                type="number"
+              <NumInput
                 min="0"
                 value={selectedZone.price}
                 onChange={(e) => setSelectedZone({ ...selectedZone, price: Number(e.target.value) })}
