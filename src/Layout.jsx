@@ -15,6 +15,19 @@ import { InAppPushNotificationToast } from './components/InAppPushNotificationTo
 
 const CURRENT_YEAR = new Date().getFullYear()
 
+function NavActiveDrop() {
+  return (
+    <svg
+      className="bottom-nav-drop"
+      viewBox="0 0 96 54"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d="M0,0 C15,0 19,14 21,26 C23,43 34,52 48,52 C62,52 73,43 75,26 C77,14 81,0 96,0 Z" />
+    </svg>
+  )
+}
+
 export function Logo() {
   return (
     <Link to="/" className="brand-header-center">
@@ -126,7 +139,7 @@ export default function Layout() {
       <footer className="footer kifaf-footer">
         <div className="container footer-content-wrap">
           <div className="footer-meta-line">
-            <span className="footer-title">{db.settings.name} — مقهى سحابي مختص</span>
+            <span className="footer-title">كِفاف</span>
             <span className="footer-dot">•</span>
             <span className="footer-sub">{db.settings.hours}</span>
           </div>
@@ -155,20 +168,62 @@ export default function Layout() {
       {activeOrders.length > 0 && !['/account'].includes(location.pathname) && !/^\/(order|track)\//.test(location.pathname) && <FloatingActiveOrderBar orders={activeOrders} />}
 
       <nav className="bottom-nav" aria-label="التنقل السفلي">
-        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>{I.home}الرئيسية</NavLink>
-        <Link to="/account#orders" className={location.pathname === '/account' && location.hash === '#orders' ? 'active' : ''} aria-current={location.pathname === '/account' && location.hash === '#orders' ? 'page' : undefined}>{I.list}طلباتي</Link>
-        <NavLink to="/account" className={({ isActive }) => (isActive && location.hash !== '#orders' ? 'active' : '')}>{I.user}{user ? 'حسابي' : 'تسجيل الدخول'}</NavLink>
-        <button type="button" id="open-cart" className="bottom-cart-btn" onClick={() => setCartOpen(true)} aria-label={cartCount ? `السلة، ${cartCount} منتجات` : 'السلة'}>
-          <span className="bottom-cart-icon" aria-hidden="true">
+        <NavLink
+          to="/"
+          end
+          className={({ isActive }) => (!cartOpen && isActive ? 'active' : '')}
+          onClick={() => setCartOpen(false)}
+          aria-label="الرئيسية"
+          title="الرئيسية"
+        >
+          <NavActiveDrop />
+          <span className="bottom-nav-ico" aria-hidden="true">{I.home}</span>
+        </NavLink>
+        <Link
+          to="/account#orders"
+          className={!cartOpen && location.pathname === '/account' && location.hash === '#orders' ? 'active' : ''}
+          aria-current={!cartOpen && location.pathname === '/account' && location.hash === '#orders' ? 'page' : undefined}
+          onClick={() => setCartOpen(false)}
+          aria-label="طلباتي"
+          title="طلباتي"
+        >
+          <NavActiveDrop />
+          <span className="bottom-nav-ico" aria-hidden="true">{I.list}</span>
+        </Link>
+        <NavLink
+          to="/account"
+          className={({ isActive }) => (!cartOpen && isActive && location.hash !== '#orders' ? 'active' : '')}
+          onClick={() => setCartOpen(false)}
+          aria-label={user ? 'حسابي' : 'تسجيل الدخول'}
+          title={user ? 'حسابي' : 'تسجيل الدخول'}
+        >
+          <NavActiveDrop />
+          <span className="bottom-nav-ico" aria-hidden="true">{I.user}</span>
+        </NavLink>
+        <button
+          type="button"
+          id="open-cart"
+          className={`bottom-cart-btn${cartOpen ? ' active' : ''}`}
+          onClick={() => setCartOpen((open) => !open)}
+          aria-label={cartCount ? `السلة، ${cartCount} منتجات` : 'السلة'}
+          title="السلة"
+        >
+          <NavActiveDrop />
+          <span className="bottom-nav-ico bottom-cart-icon" aria-hidden="true">
             {I.cart}
             {cartCount > 0 && <span className="bottom-cart-badge">{cartCount}</span>}
           </span>
-          السلة
         </button>
         {user?.role === 'admin' && (
-          <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
-            {I.gear}
-            الإدارة
+          <NavLink
+            to="/admin"
+            className={({ isActive }) => (!cartOpen && isActive ? 'active' : '')}
+            onClick={() => setCartOpen(false)}
+            aria-label="الإدارة"
+            title="الإدارة"
+          >
+            <NavActiveDrop />
+            <span className="bottom-nav-ico" aria-hidden="true">{I.gear}</span>
           </NavLink>
         )}
       </nav>

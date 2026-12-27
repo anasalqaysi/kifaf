@@ -34,7 +34,7 @@ test('identifies manual WhatsApp coordination payment methods accurately', () =>
 })
 
 test('formats Arabic payment labels based on method and fulfillment type', () => {
-  assert.equal(getPaymentMethodLabel('cash', 'pickup'), 'الدفع في الفرع')
+  assert.equal(getPaymentMethodLabel('cash', 'pickup'), 'الدفع عند الاستلام')
   assert.equal(getPaymentMethodLabel('cash', 'delivery'), 'الدفع عند الاستلام')
   assert.equal(getPaymentMethodLabel('whatsapp_bank', 'pickup'), 'تحويل بنكي (عبر واتساب)')
   assert.equal(getPaymentMethodLabel('whatsapp_link', 'delivery'), 'رابط دفع مباشر (عبر واتساب)')

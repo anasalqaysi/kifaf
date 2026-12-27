@@ -61,7 +61,7 @@ test('customer orders separate active tracking from archived orders', { timeout:
   const existing = render('/order/tracking-order')
   assert.match(existing, /1007/)
   assert.match(existing, /جاري التحضير/)
-  assert.match(existing, /موقع استلام طلبك من الفرع/)
+  assert.match(existing, /موقع استلام طلبك/)
   assert.doesNotMatch(existing, /إشعارات الطلب مفعلة/)
   assert.doesNotMatch(existing, /1008/, 'one tracking link must not reveal the customer’s other orders')
   assert.doesNotMatch(existing, /0551111111/, 'unauthenticated tracking link must mask customer phone')

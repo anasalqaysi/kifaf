@@ -119,7 +119,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
             </dl>
             <div className="checkout-fulfillment">
               {delivery ? I.truck : I.bag}
-              <div><strong>{delivery ? 'توصيل إلى موقعك' : 'استلام من الفرع'}</strong><span>{delivery ? address || 'الموقع المحدد في السلة' : branchName}</span></div>
+              <div><strong>{delivery ? 'توصيل إلى موقعك' : 'استلام شخصي'}</strong><span>{delivery ? address || 'الموقع المحدد في السلة' : branchName}</span></div>
             </div>
             </details>
           </aside>
@@ -162,7 +162,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                 </label>
                 <label className={`checkout-method ${method === 'cash' ? 'selected' : ''}`}>
                   <input type="radio" name="checkout-method" value="cash" checked={method === 'cash'} onChange={() => selectMethod('cash')} disabled={processing} />
-                  <span className="checkout-method-name">{delivery ? 'عند الاستلام' : 'في الفرع'}</span>
+                  <span className="checkout-method-name">الدفع عند الاستلام</span>
                   <span className="checkout-cash-mark">{I.cash}</span>
                 </label>
               </div>
@@ -193,7 +193,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                   </div>
                 </fieldset>
               )}
-              <p className="checkout-payment-note">{method === 'cash' ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ عند استلام الطلب من الفرع.') : 'الدفع الإلكتروني الفوري متاح عبر مدى، البطاقات الائتمانية (Visa / Mastercard)، و Apple Pay.'}</p>
+              <p className="checkout-payment-note">{method === 'cash' ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ نقدًا أو بالشبكة عند الاستلام.') : 'الدفع الإلكتروني الفوري متاح عبر مدى، البطاقات الائتمانية (Visa / Mastercard)، و Apple Pay.'}</p>
             </section>
             {error && <div className="checkout-error" id="checkout-error" role="alert">{error}</div>}
           </div>
