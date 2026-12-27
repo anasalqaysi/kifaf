@@ -18,7 +18,7 @@ export function getOrderStatusNotification(order, status) {
     case 'جاهز للاستلام':
       return {
         title: 'كفاف | قهوتك جاهزة للاستلام!',
-        body: `طلبك #${no} جاهز ولذيذ، تفضل باستلامه من الفرع.`,
+        body: `طلبك #${no} جاهز ولذيذ، تفضل باستلامه.`,
         tag: `order-${order.id}-ready`,
         url: orderUrl,
       }

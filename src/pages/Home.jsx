@@ -47,35 +47,16 @@ export function Home() {
 
   return (
     <div className="kifaf-page-container">
-      <header className="menu-intro">
-        <span className="menu-kicker">قائمة كفاف</span>
-        <h1 className="menu-heading" id="menu-heading">اختَر مزاجك</h1>
-        <p>قهوة، ماتشا، وحلا… أشياء طيبة لكل وقت.</p>
+      <header className="menu-divider-header" aria-labelledby="menu-heading">
+        <h1 className="menu-divider-title" id="menu-heading" dir="ltr">Menu</h1>
       </header>
-
-      {groups.length > 1 && (
-        <nav className="menu-category-nav" aria-label="أقسام القائمة">
-          {groups.map((group) => (
-            <a key={group.id} href={`#${group.id}`}>
-              <span>{group.title}</span>
-              <span className="menu-category-count">{group.products.length}</span>
-            </a>
-          ))}
-        </nav>
-      )}
 
       {displayItems.length === 0 && <div className="panel empty"><h2>المنيو قيد التحديث</h2><p>نجهّز لك خياراتنا. تفضل بزيارتنا قريبًا.</p></div>}
 
       {groups.map((group) => (
         <section className="menu-category-section" id={group.id} key={group.id} aria-labelledby={`${group.id}-heading`}>
           <div className="menu-category-heading">
-            <div>
-              <span className="menu-section-kicker">من قائمة كفاف</span>
-              <h2 id={`${group.id}-heading`}>{group.title}</h2>
-            </div>
-            <span className="menu-section-count">
-              {group.products.length === 1 ? 'صنف واحد' : group.products.length === 2 ? 'صنفان' : `${group.products.length} أصناف`}
-            </span>
+            <h2 id={`${group.id}-heading`}>{group.title}</h2>
           </div>
           <div className="kifaf-cards-grid">
             {group.products.map((p) => <ProductCard key={p.id} p={p} />)}

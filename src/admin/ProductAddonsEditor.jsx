@@ -1,14 +1,18 @@
+import { useState } from 'react'
 import { useStore } from '../store.jsx'
 import { UNITS } from '../utils/costing.js'
 import { uid } from '../store/helpers.js'
+import { uploadProductImage } from '../utils/imageUpload.js'
+import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { NumInput } from '../components/NumInput.jsx'
 
 /**
  * محرر لستة الإضافات والخيارات حسب طلب الزبون داخل المنتج
- * يدعم: اسم الإضافة + سعر إضافي (أو مجاني) + إجباري/اختياري + ربط اختياري بالمخزون
+ * يدعم: اسم الإضافة + سعر إضافي (أو مجاني) + إجباري/اختيار واحد + صورة خاصة للخيار + ربط اختياري بالمخزون
  */
 export function ProductAddonsEditor({ addons = [], onChange }) {
-  const { db } = useStore()
+  const { db, notify } = useStore()
+  const [uploadingIdx, setUploadingIdx] = useState(null)
   const ingredients = db.ingredients || []
   const preparations = db.preparations || []
 
@@ -20,12 +24,27 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
         name: '',
         price: 0,
         required: false,
+        singleSelect: false,
+        img: '',
         linkType: 'none',
         linkId: '',
         linkAmount: 0,
         linkUnit: 'جرام',
       },
     ])
+  }
+
+  const handleAddonImageUpload = async (idx, file) => {
+    if (!file) return
+    setUploadingIdx(idx)
+    try {
+      const url = await uploadProductImage(file, { supabase, isSupabaseConfigured })
+      updateAddon(idx, { img: url })
+    } catch (err) {
+      notify?.(err?.message || 'تعذر رفع صورة الخيار')
+    } finally {
+      setUploadingIdx(null)
+    }
   }
 
   const updateAddon = (idx, patch) => {
@@ -114,6 +133,66 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
                   >
                     ×
                   </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {addon.required && (
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 12,
+                        cursor: 'pointer',
+                        margin: 0,
+                        color: addon.singleSelect ? 'var(--gold-2)' : 'var(--muted)',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(addon.singleSelect)}
+                        onChange={(e) => updateAddon(idx, { singleSelect: e.target.checked })}
+                      />
+                      اختيار واحد فقط (مثل الأحجام)
+                    </label>
+                  )}
+
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    {addon.img && (
+                      <img
+                        src={addon.img}
+                        alt=""
+                        style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--line)' }}
+                      />
+                    )}
+                    <label
+                      className="btn btn-ghost btn-sm"
+                      style={{ margin: 0, cursor: 'pointer', fontSize: 11.5, padding: '4px 10px' }}
+                    >
+                      {uploadingIdx === idx ? 'جاري الرفع…' : addon.img ? 'تغيير صورة الخيار' : '+ صورة للخيار (اختياري)'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        disabled={uploadingIdx === idx}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          e.target.value = ''
+                          handleAddonImageUpload(idx, file)
+                        }}
+                      />
+                    </label>
+                    {addon.img && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        style={{ padding: '4px 8px', fontSize: 11 }}
+                        onClick={() => updateAddon(idx, { img: '' })}
+                      >
+                        حذف الصورة
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: addon.linkType === 'none' ? '1fr' : '130px 1fr 85px 85px', gap: 8, alignItems: 'center' }}>

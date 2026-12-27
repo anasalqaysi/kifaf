@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
-import { DEFAULT_BRANCH_COORDS } from '../utils/deliveryZones.js'
+import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -71,7 +71,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
                 fontWeight: 600,
               }}
             >
-              {isDelivery ?'توصيل للموقع' : 'استلام من الفرع'}
+              {isDelivery ?'توصيل للموقع' : 'استلام شخصي'}
             </span>
           </div>
           {dateStr && (
@@ -208,7 +208,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
           {!isDelivery && (
             <div style={{ marginTop: 6, padding: '6px 10px', background: 'rgba(214,167,106,0.1)', borderRadius: 8, border: '1px solid rgba(214,167,106,0.25)' }}>
               <div style={{ fontSize: 12, color: 'var(--gold-2, #d6a76a)', fontWeight: 600 }}>
-                استلام من الفرع: {branchCoords.name || 'كفاف — فرع جازان'}
+                استلام شخصي: {formatPickupLocationName(branchCoords.name)}
               </div>
               <a
                 href={`https://maps.google.com/?q=${branchCoords.lat},${branchCoords.lng}`}
@@ -228,7 +228,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
                   fontWeight: 600,
                 }}
               >
-                الاتجاهات إلى الفرع ↗
+                الاتجاهات لموقع الاستلام ↗
               </a>
             </div>
           )}
@@ -280,7 +280,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
 }
 
 export function ArchivedOrder({ order }) {
-  const type = { pickup: 'استلام من الفرع', delivery: 'توصيل' }[order.type] || 'استلام من الفرع'
+  const type = { pickup: 'استلام شخصي', delivery: 'توصيل' }[order.type] || 'استلام شخصي'
   const date = order.createdAt ? new Date(order.createdAt).toLocaleDateString('ar-SA-u-nu-latn', {
     year: 'numeric', month: 'short', day: 'numeric',
   }) : ''

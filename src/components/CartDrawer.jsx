@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
+import { formatPickupLocationName } from '../utils/deliveryZones.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
 import PaymentModal from './Checkout.jsx'
@@ -143,23 +144,33 @@ export function CartDrawer() {
 
   return (
     <>
-      <div className="overlay" onClick={() => setCartOpen(false)} />
-      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label="سلة الطلب">
+      <div className="overlay cart-overlay" onClick={() => setCartOpen(false)} />
+      <aside ref={drawerRef} tabIndex={-1} className="drawer cart-floating-sheet" role="dialog" aria-modal="true" aria-label="سلة الطلب">
+        <div className="cart-sheet-handle" aria-hidden="true" />
         <header>
           <h3>سلة الطلب</h3>
-          <button onClick={() => setCartOpen(false)} aria-label="إغلاق">{I.x}</button>
+          <button type="button" className="cart-sheet-close" onClick={() => setCartOpen(false)} aria-label="إغلاق">{I.x}</button>
         </header>
 
         {cartLines.length === 0 ? (
-          <div className="body">
-            <div className="empty">سلتك فارغة<br />ابدأ بإضافة مشروبك المفضل</div>
+          <div className="body cart-empty-body">
+            <div className="cart-empty-state">
+              <span className="cart-empty-ico" aria-hidden="true">{I.cart}</span>
+              <strong>سلتك فارغة حالياً</strong>
+              <p>اختر مشروبك أو حلاك المفضل من القائمة</p>
+              <button type="button" className="btn cart-empty-btn" onClick={() => setCartOpen(false)}>
+                تصفح القائمة
+              </button>
+            </div>
           </div>
         ) : (
           <div style={{ display: 'contents' }}>
             <div className="body">
-              {cartLines.map((l) => (
+              {cartLines.map((l) => {
+                const lineImg = [...(l.selectedAddons || [])].reverse().find((a) => a.img)?.img || l.p.img
+                return (
                 <div className="line" key={l.key}>
-                  <img src={l.p.img} alt="" />
+                  <img src={lineImg} alt="" />
                   <div className="nm">
                     {l.p.name}
                     {l.selectedAddons?.length > 0 && (
@@ -179,10 +190,11 @@ export function CartDrawer() {
                     >+</button>
                   </div>
                 </div>
-              ))}
+                )
+              })}
 
               <div className="seg">
-                {[['pickup', 'استلام من الفرع'], ['delivery', 'توصيل للموقع']].map(([k, v]) => (
+                {[['pickup', 'استلام شخصي'], ['delivery', 'توصيل للموقع']].map(([k, v]) => (
                   <button
                     type="button"
                     key={k}
@@ -207,7 +219,7 @@ export function CartDrawer() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: 'var(--gold-2)' }}>
                       {I.pin}
-                      <span>موقع استلام طلبك من الفرع</span>
+                      <span>موقع استلام طلبك</span>
                     </div>
                     <a
                       href={`https://maps.google.com/?q=${db.deliverySettings?.branchCoords?.lat || 16.9555},${db.deliverySettings?.branchCoords?.lng || 42.5445}`}
@@ -220,10 +232,10 @@ export function CartDrawer() {
                     </a>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--cream)', fontWeight: 600 }}>
-                    {db.deliverySettings?.branchCoords?.name || 'كفاف — فرع جازان'}
+                    {formatPickupLocationName(db.deliverySettings?.branchCoords?.name)}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                    تفضل بزيارة الفرع لاستلام طلبك طازجاً فور اكتمال التحضير.
+                    تفضل لاستلام طلبك طازجاً فور اكتمال التحضير.
                   </div>
                 </div>
               )}
@@ -316,7 +328,7 @@ export function CartDrawer() {
                 {type === 'delivery' && !hasPickedLocation ? (
                   'حدد موقع التوصيل على الخريطة أولاً'
                 ) : type === 'delivery' && !isDeliveryCovered ? (
-                  'الموقع غير مدعوم للتوصيل • اختر الاستلام من الفرع'
+                  'الموقع غير مدعوم للتوصيل • اختر الاستلام الشخصي'
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
                     {checkoutMode === 'gateway' ? I.card : I.bag}
@@ -351,7 +363,7 @@ export function CartDrawer() {
           deliveryFee={effectiveDeliveryFee}
           items={cartLines}
           address={address}
-          branchName={db.deliverySettings?.branchCoords?.name || db.settings?.branchCoords?.name || 'فرع كفاف'}
+          branchName={formatPickupLocationName(db.deliverySettings?.branchCoords?.name || db.settings?.branchCoords?.name)}
           customerName={user?.name || name}
           customerPhone={user?.phone || phone}
           type={type}

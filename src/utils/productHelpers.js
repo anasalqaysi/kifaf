@@ -65,6 +65,8 @@ export function normalizeProductAddons(addons = []) {
       name: String(a.name).trim(),
       price: Math.max(0, Number(a.price) || 0),
       required: Boolean(a.required),
+      singleSelect: Boolean(a.singleSelect),
+      img: typeof a.img === 'string' ? a.img.trim() : '',
       linkType: a.linkType === 'ingredient' || a.linkType === 'prep' ? a.linkType : 'none',
       linkId: a.linkId ? String(a.linkId) : '',
       linkAmount: Math.max(0, Number(a.linkAmount) || 0),

@@ -7,20 +7,85 @@ import {
 } from '../utils/productHelpers.js'
 import { useOverlay } from '../components/useOverlay.js'
 
-function ProductAddonsModal({ p, onClose, onConfirm }) {
+function ProductImageLightbox({ images, initialIndex = 0, title, onClose }) {
+  const modalRef = useOverlay(onClose)
+  const [idx, setIdx] = useState(initialIndex)
+  const safeIdx = images.length > 0 ? idx % images.length : 0
+  const src = images[safeIdx] || '/icon-192.png'
+
+  return (
+    <div
+      className="modal product-lightbox-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`معاينة صورة ${title}`}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div ref={modalRef} tabIndex={-1} className="product-lightbox-inner">
+        <button
+          type="button"
+          className="product-lightbox-close"
+          onClick={onClose}
+          aria-label="إغلاق المعاينة"
+        >
+          ×
+        </button>
+
+        <div className="product-lightbox-stage">
+          <img src={src} alt={title} className="product-lightbox-img" />
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="product-lightbox-nav prev"
+                aria-label="الصورة السابقة"
+                onClick={() => setIdx((i) => (i - 1 + images.length) % images.length)}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="product-lightbox-nav next"
+                aria-label="الصورة التالية"
+                onClick={() => setIdx((i) => (i + 1) % images.length)}
+              >
+                ›
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="product-lightbox-caption">
+          <span>{title}</span>
+          {images.length > 1 && <small>{safeIdx + 1} / {images.length}</small>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ProductAddonsModal({ p, onClose, onConfirm, onOpenLightbox }) {
   const modalRef = useOverlay(onClose)
   const addons = Array.isArray(p.addons) ? p.addons : []
   const requiredAddons = addons.filter((a) => a.required)
   const optionalAddons = addons.filter((a) => !a.required)
+  const isSingleRequired = requiredAddons.some((a) => a.singleSelect)
+  const requiredIdsSet = new Set(requiredAddons.map((a) => String(a.id)))
   const [selectedIds, setSelectedIds] = useState(() =>
-    requiredAddons.length === 1 ? [String(requiredAddons[0].id)] : []
+    (requiredAddons.length === 1 || isSingleRequired) && requiredAddons[0]
+      ? [String(requiredAddons[0].id)]
+      : []
   )
 
-  const toggleAddon = (id) => {
-    const strId = String(id)
-    setSelectedIds((prev) =>
-      prev.includes(strId) ? prev.filter((x) => x !== strId) : [...prev, strId]
-    )
+  const toggleAddon = (addon) => {
+    const strId = String(addon.id)
+    setSelectedIds((prev) => {
+      if (addon.required && isSingleRequired) {
+        const withoutRequired = prev.filter((x) => !requiredIdsSet.has(x))
+        return [...withoutRequired, strId]
+      }
+      return prev.includes(strId) ? prev.filter((x) => x !== strId) : [...prev, strId]
+    })
   }
 
   const selectedAddons = addons.filter((a) => selectedIds.includes(String(a.id)))
@@ -30,69 +95,78 @@ function ProductAddonsModal({ p, onClose, onConfirm }) {
   const totalUnitPrice = computeCartLineUnitPrice(p, selectedAddons)
   const pricing = getEffectiveProductPrice(p)
 
+  const { images } = normalizeProductImages(p)
+  const activeOptionWithImg = [...selectedAddons].reverse().find((a) => a.img)
+  const thumbSrc = activeOptionWithImg?.img || images[0] || '/icon-192.png'
+
   return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <div
-        ref={modalRef}
-        tabIndex={-1}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`خيارات وإضافات ${p.name}`}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 18 }}>{p.name}</h3>
-            <div style={{ fontSize: 13, color: 'var(--gold-2)', marginTop: 2 }}>
-              {money(pricing.finalPrice)}
+    <div
+      className="modal product-options-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`خيارات وإضافات ${p.name}`}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div ref={modalRef} tabIndex={-1} className="box product-options-sheet">
+        <div className="product-options-handle" aria-hidden="true" />
+
+        <div className="product-options-head">
+          <button
+            type="button"
+            className="product-options-thumb-btn"
+            onClick={() => onOpenLightbox([thumbSrc])}
+            aria-label={`تكبير صورة ${p.name}`}
+          >
+            <img src={thumbSrc} alt={p.name} className="product-options-thumb" key={thumbSrc} />
+          </button>
+          <div className="product-options-info">
+            <h3>{p.name}</h3>
+            {p.desc && <p>{p.desc}</p>}
+            <div className="product-options-base-price">
+              {money(totalUnitPrice)}
               {pricing.hasDiscount && (
-                <span style={{ color: 'var(--muted)', textDecoration: 'line-through', marginRight: 8, fontSize: 12 }}>
-                  {money(pricing.basePrice)}
-                </span>
+                <span className="product-options-old-price">{money(pricing.basePrice)}</span>
               )}
             </div>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="إغلاق">×</button>
+          <button
+            type="button"
+            className="product-options-close"
+            onClick={onClose}
+            aria-label="إغلاق"
+          >
+            ×
+          </button>
         </div>
 
-        {p.desc && <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>{p.desc}</p>}
-
         {requiredAddons.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <strong style={{ fontSize: 14 }}>خيارات إجبارية</strong>
-              <span className={hasRequiredMet ? 'tag-ok' : 'tag-err'} style={{ fontSize: 11 }}>
-                {hasRequiredMet ? 'تم الاختيار' : 'اختر واحداً على الأقل'}
+          <div className="product-options-group">
+            <div className="product-options-group-head">
+              <strong>{p.requiredAddonsTitle || 'خيارات إجبارية'}</strong>
+              <span className={hasRequiredMet ? 'tag-ok' : 'tag-err'}>
+                {hasRequiredMet ? 'مطلوب' : 'اختر واحداً'}
               </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="product-options-list">
               {requiredAddons.map((addon) => {
                 const checked = selectedIds.includes(String(addon.id))
                 return (
                   <label
                     key={addon.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      border: `1px solid ${checked ? 'var(--gold-2)' : 'var(--line)'}`,
-                      background: checked ? 'var(--card-2)' : 'transparent',
-                      cursor: 'pointer',
-                    }}
+                    className={`addon-option-row${checked ? ' selected' : ''}`}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="addon-option-main">
                       <input
-                        type="checkbox"
+                        type={isSingleRequired ? 'radio' : 'checkbox'}
+                        name={isSingleRequired ? `required-${p.id}` : undefined}
                         checked={checked}
-                        onChange={() => toggleAddon(addon.id)}
+                        onChange={() => toggleAddon(addon)}
                       />
-                      <span>{addon.name}</span>
+                      {addon.img && <img src={addon.img} alt="" className="addon-option-thumb" />}
+                      <span className="addon-option-name">{addon.name}</span>
                     </span>
-                    <span style={{ fontSize: 13, color: addon.price > 0 ? 'var(--gold-2)' : 'var(--muted)' }}>
-                      {addon.price > 0 ? <>+{money(addon.price)}</> : 'مجاني'}
+                    <span className={`addon-option-price${addon.price > 0 ? ' extra' : ''}`}>
+                      {addon.price > 0 ? <>+{money(addon.price)}</> : money(pricing.finalPrice)}
                     </span>
                   </label>
                 )
@@ -102,34 +176,28 @@ function ProductAddonsModal({ p, onClose, onConfirm }) {
         )}
 
         {optionalAddons.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>إضافات اختيارية</strong>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="product-options-group">
+            <div className="product-options-group-head">
+              <strong>إضافات اختيارية</strong>
+            </div>
+            <div className="product-options-list">
               {optionalAddons.map((addon) => {
                 const checked = selectedIds.includes(String(addon.id))
                 return (
                   <label
                     key={addon.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      border: `1px solid ${checked ? 'var(--gold-2)' : 'var(--line)'}`,
-                      background: checked ? 'var(--card-2)' : 'transparent',
-                      cursor: 'pointer',
-                    }}
+                    className={`addon-option-row${checked ? ' selected' : ''}`}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="addon-option-main">
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() => toggleAddon(addon.id)}
+                        onChange={() => toggleAddon(addon)}
                       />
-                      <span>{addon.name}</span>
+                      {addon.img && <img src={addon.img} alt="" className="addon-option-thumb" />}
+                      <span className="addon-option-name">{addon.name}</span>
                     </span>
-                    <span style={{ fontSize: 13, color: addon.price > 0 ? 'var(--gold-2)' : 'var(--muted)' }}>
+                    <span className={`addon-option-price${addon.price > 0 ? ' extra' : ''}`}>
                       {addon.price > 0 ? <>+{money(addon.price)}</> : 'مجاني'}
                     </span>
                   </label>
@@ -139,23 +207,22 @@ function ProductAddonsModal({ p, onClose, onConfirm }) {
           </div>
         )}
 
-        <div className="actions" style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+        <div className="product-options-footer">
           <button
             type="button"
-            className="btn btn-gold"
-            style={{ flex: 1 }}
+            className="btn product-options-confirm"
             disabled={!hasRequiredMet}
             onClick={() => {
               onConfirm(selectedAddons)
               onClose()
             }}
           >
-            إضافة للسلة — {money(totalUnitPrice)}
+            <span>إضافة للسلة</span>
+            <span className="product-options-confirm-total">{money(totalUnitPrice)}</span>
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
@@ -164,12 +231,14 @@ export function ProductCard({ p }) {
   const avail = getProductAvailability ? getProductAvailability(p) : { available: (p.stock || 0) > 0, maxServings: p.stock || 0 }
   const out = !p.isPreview && !avail.available
   const { images } = normalizeProductImages(p)
+  const addons = Array.isArray(p.addons) ? p.addons : []
   const [activeIdx, setActiveIdx] = useState(0)
   const [showAddons, setShowAddons] = useState(false)
+  const [lightboxState, setLightboxState] = useState(null)
   const safeIdx = images.length > 0 ? activeIdx % images.length : 0
   const currentSrc = images[safeIdx] || '/icon-192.png'
   const pricing = getEffectiveProductPrice(p)
-  const hasAddons = Array.isArray(p.addons) && p.addons.length > 0
+  const hasAddons = addons.length > 0
 
   const stepImage = (delta, e) => {
     e.stopPropagation()
@@ -184,11 +253,23 @@ export function ProductCard({ p }) {
     }
   }
 
+  const openCardLightbox = () => {
+    const gallery = images.length > 0 ? images : [currentSrc]
+    setLightboxState({ images: gallery, index: safeIdx })
+  }
+
   return (
     <>
       <article className="kifaf-card">
         <div className="kifaf-card-img-wrap">
-          <img src={currentSrc} alt={p.name} loading="lazy" />
+          <button
+            type="button"
+            className="kifaf-card-img-btn"
+            onClick={openCardLightbox}
+            aria-label={`عرض صورة ${p.name} بحجم كامل`}
+          >
+            <img src={currentSrc} alt={p.name} loading="lazy" />
+          </button>
           {images.length > 1 && (
             <>
               <button
@@ -227,23 +308,27 @@ export function ProductCard({ p }) {
         <div className="kifaf-card-bottom">
           <h2 className="kifaf-card-title">{p.name}</h2>
           {p.desc && <p className="kifaf-card-desc">{p.desc}</p>}
-          <div className="kifaf-card-price" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span>{money(pricing.finalPrice)}</span>
-            {pricing.hasDiscount && (
-              <span style={{ fontSize: 12, color: 'var(--muted)', textDecoration: 'line-through', fontWeight: 400 }}>
-                {money(pricing.basePrice)}
+          <div className="kifaf-card-actions">
+            <div className="kifaf-card-price" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>{money(pricing.finalPrice)}</span>
+              {pricing.hasDiscount && (
+                <span style={{ fontSize: 12, color: 'var(--muted)', textDecoration: 'line-through', fontWeight: 400 }}>
+                  {money(pricing.basePrice)}
+                </span>
+              )}
+            </div>
+            <button
+              className={`kifaf-add-btn${p.isPreview ? ' preview-only' : ''}`}
+              disabled={out || p.isPreview}
+              onClick={handleAddClick}
+              aria-label={out ? `نفدت كمية ${p.name}` : `إضافة ${p.name} للسلة`}
+            >
+              {!out && <span className="kifaf-add-symbol" aria-hidden="true">+</span>}
+              <span className="kifaf-add-label">
+                {out ? 'غير متوفر' : hasAddons ? 'تخصيص' : 'أضف للسلة'}
               </span>
-            )}
+            </button>
           </div>
-          <button
-            className={`kifaf-add-btn${p.isPreview ? ' preview-only' : ''}`}
-            disabled={out || p.isPreview}
-            onClick={handleAddClick}
-            aria-label={out ? `نفدت كمية ${p.name}` : `إضافة ${p.name} للسلة`}
-          >
-            {!out && <span className="kifaf-add-symbol" aria-hidden="true">+</span>}
-            {out ? 'غير متوفر' : hasAddons ? 'اختر الإضافات' : 'أضف للسلة'}
-          </button>
         </div>
       </article>
 
@@ -252,6 +337,16 @@ export function ProductCard({ p }) {
           p={p}
           onClose={() => setShowAddons(false)}
           onConfirm={(selectedAddons) => addToCart(p, selectedAddons)}
+          onOpenLightbox={(imgs) => setLightboxState({ images: imgs, index: 0 })}
+        />
+      )}
+
+      {lightboxState && (
+        <ProductImageLightbox
+          images={lightboxState.images}
+          initialIndex={lightboxState.index}
+          title={p.name}
+          onClose={() => setLightboxState(null)}
         />
       )}
     </>

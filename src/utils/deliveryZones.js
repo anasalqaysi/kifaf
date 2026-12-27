@@ -6,7 +6,16 @@
 export const DEFAULT_BRANCH_COORDS = {
   lat: 16.9555,
   lng: 42.5445,
-  name: 'كفاف — فرع جازان',
+  name: 'كِفاف — جازان',
+}
+
+export function formatPickupLocationName(name) {
+  const cleaned = String(name || '')
+    .replace(/\bفرع\s+/g, '')
+    .replace(/(^|\s)فرع(\s|$)/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return cleaned || DEFAULT_BRANCH_COORDS.name
 }
 
 /**

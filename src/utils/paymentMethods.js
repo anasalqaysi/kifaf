@@ -117,14 +117,14 @@ export function isManualCoordinationPayment(method) {
   return MANUAL_PAYMENT_METHODS.includes(method)
 }
 
-export function getPaymentMethodLabel(method, orderType = 'pickup') {
+export function getPaymentMethodLabel(method, _orderType = 'pickup') {
   switch (method) {
     case 'apple_pay':
       return 'Apple Pay'
     case 'card':
       return 'بطاقة مدى / ائتمان'
     case 'cash':
-      return orderType === 'delivery' ? 'الدفع عند الاستلام' : 'الدفع في الفرع'
+      return 'الدفع عند الاستلام'
     case 'whatsapp_bank':
       return 'تحويل بنكي (عبر واتساب)'
     case 'whatsapp_link':

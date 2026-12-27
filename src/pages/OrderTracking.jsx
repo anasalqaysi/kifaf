@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
-import { DEFAULT_BRANCH_COORDS } from '../utils/deliveryZones.js'
+import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import { isActiveOrder } from '../utils/orderStatus.js'
 import {
   getPaymentMethodLabel,
@@ -85,7 +85,7 @@ export function OrderTracking() {
     {
       key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
       label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      desc: isDelivery ?'كابتن التوصيل في طريقه إليك الآن' : 'طلبك جاهز ولذيذ، تفضل باستلامه من الفرع',
+      desc: isDelivery ?'كابتن التوصيل في طريقه إليك الآن' : 'طلبك جاهز ولذيذ، تفضل باستلامه',
       icon: isDelivery ? I.truck : I.bag,
     },
     { key: 'مكتمل', label: 'تم التسليم', desc: 'بالعافية عليك! تم إكمال الطلب بنجاح', icon: I.check },
@@ -99,7 +99,7 @@ export function OrderTracking() {
   const progressPercent = isCancelled ? 0 : Math.round((activeIdx / (steps.length - 1)) * 100)
 
   const typeLabels = {
-    pickup: 'استلام من الفرع',
+    pickup: 'استلام شخصي',
     delivery: 'توصيل للموقع',
   }
 
@@ -267,15 +267,15 @@ export function OrderTracking() {
             <div className="location-showcase-header">
               <div className="location-showcase-icon">{I.pin}</div>
               <div>
-                <h3>موقع استلام طلبك من الفرع</h3>
+                <h3>موقع استلام طلبك</h3>
                 <p>تفضل بزيارتنا لاستلام طلبك عندما تصبح الحالة «جاهز للاستلام» </p>
               </div>
             </div>
 
             <div className="location-showcase-body">
               <div className="location-info-row">
-                <span className="info-label">اسم الفرع:</span>
-                <strong className="info-value">{branchCoords.name || 'كفاف — فرع جازان'}</strong>
+                <span className="info-label">موقع الاستلام:</span>
+                <strong className="info-value">{formatPickupLocationName(branchCoords.name)}</strong>
               </div>
               <div className="location-info-row">
                 <span className="info-label">ساعات العمل:</span>
@@ -283,7 +283,7 @@ export function OrderTracking() {
               </div>
               {db.settings?.phone && (
                 <div className="location-info-row">
-                  <span className="info-label">هاتف الفرع:</span>
+                  <span className="info-label">رقم التواصل:</span>
                   <span className="info-value" dir="ltr">{db.settings.phone}</span>
                 </div>
               )}
@@ -298,7 +298,7 @@ export function OrderTracking() {
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
               >
                 {I.map}
-                <span>الاتجاهات إلى الفرع</span>
+                <span>الاتجاهات لموقع الاستلام</span>
                 <span>↗</span>
               </a>
             </div>

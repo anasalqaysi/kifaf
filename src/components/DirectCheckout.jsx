@@ -96,7 +96,7 @@ export default function DirectCheckout({
         <header className="checkout-header">
           <div>
             <span className="checkout-store">
-              كفاف <span dir="ltr">mini cafe</span>
+              كِفاف <span dir="ltr">mini cafe</span>
             </span>
             <h2 id="direct-checkout-title">تأكيد الطلب وتنسيق الدفع</h2>
           </div>
@@ -168,7 +168,7 @@ export default function DirectCheckout({
               <div className="checkout-fulfillment">
                 {delivery ? I.truck : I.bag}
                 <div>
-                  <strong>{delivery ? 'توصيل إلى موقعك' : 'استلام من الفرع'}</strong>
+                  <strong>{delivery ? 'توصيل إلى موقعك' : 'استلام شخصي'}</strong>
                   <span>{delivery ? address || 'الموقع المحدد في السلة' : branchName}</span>
                 </div>
               </div>
@@ -263,11 +263,11 @@ export default function DirectCheckout({
                     disabled={processing}
                   />
                   <span className="direct-method-copy">
-                    <span className="direct-method-title">{delivery ? 'الدفع عند الاستلام' : 'الدفع في الفرع'}</span>
+                    <span className="direct-method-title">الدفع عند الاستلام</span>
                     <span className="direct-method-sub">
                       {delivery
-                        ? 'الدفع عند استلام الطلب من كابتن التوصيل'
-                        : 'الدفع نقداً أو بالشبكة عند استلامك من الفرع'}
+                        ? 'الدفع نقداً أو بالشبكة عند استلام الطلب من كابتن التوصيل'
+                        : 'الدفع نقداً أو بالشبكة عند الاستلام'}
                     </span>
                   </span>
                   <span className="checkout-cash-mark">{I.cash}</span>
@@ -297,7 +297,7 @@ export default function DirectCheckout({
                 <p className="checkout-payment-note">
                   {delivery
                     ? 'يُسجّل طلبك فوراً ويتم الدفع عند وصول كابتن التوصيل إلى موقعك.'
-                    : 'يُسجّل طلبك فوراً ويتم الدفع عند حضورك لاستلام الطلب من فرع كفاف.'}
+                    : 'يُسجّل طلبك فوراً ويتم الدفع عند استلام الطلب.'}
                 </p>
               )}
             </section>
