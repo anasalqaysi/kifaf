@@ -133,11 +133,11 @@ export function mapDbSettings(row) {
   if (!row) return null
   return {
     name: row.name || 'كفاف',
-    whatsapp: row.whatsapp || '966500000000',
+    whatsapp: row.whatsapp || '966559457945',
     pointsPerRiyal: Number(row.points_per_riyal) || 1,
     redeemPoints: Number(row.redeem_points) || 100,
     redeemValue: Number(row.redeem_value) || 10,
-    address: row.address || 'جازان',
+    address: row.address || 'جازان - حي الشاطئ',
     hours: row.hours || 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   }
 }

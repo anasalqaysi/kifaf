@@ -7,11 +7,11 @@ export const DB_STORAGE_KEY = 'kifaf.db.v5'
 export const seed = () => ({
   settings: {
     name: 'كفاف',
-    whatsapp: '966500000000',
+    whatsapp: '966559457945',
     pointsPerRiyal: 1,
     redeemPoints: 100,
     redeemValue: 10,
-    address: 'جازان',
+    address: 'جازان - حي الشاطئ',
     hours: 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   },
   categories: [
@@ -21,6 +21,7 @@ export const seed = () => ({
   preparations: [],
   recipes: [],
   products: [],
+  productAvailability: {},
   customers: [],
   orders: [],
   coupons: [],

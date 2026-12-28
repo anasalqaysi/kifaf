@@ -103,7 +103,7 @@ export function OrderTracking() {
     delivery: 'توصيل للموقع',
   }
 
-  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp, '966500000000')
+  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp, '966559457945')
   const waSupportText = encodeURIComponent(`مرحباً كفاف، استفسر بخصوص طلبي #${o.no}`)
   const customerPaymentWaUrl = buildCustomerPaymentWhatsAppUrl({
     order: o,

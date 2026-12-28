@@ -124,16 +124,24 @@ export default function DirectCheckout({
               </summary>
 
               <ul className="checkout-items">
-                {items.map(({ id, qty, p }) => (
-                  <li key={id}>
-                    <img src={p.img} alt="" width="42" height="42" />
-                    <div>
-                      <span>{p.name}</span>
-                      <small>الكمية: {qty}</small>
-                    </div>
-                    <strong>{money(p.price * qty)}</strong>
-                  </li>
-                ))}
+                {items.map((item) => {
+                  const { key, id, qty, p, selectedAddons = [], unitPrice } = item
+                  const itemImg = [...selectedAddons].reverse().find((a) => a.img)?.img || p.img
+                  const lineUnitPrice = unitPrice ?? p.price
+                  return (
+                    <li key={key || id}>
+                      <img src={itemImg} alt="" width="42" height="42" />
+                      <div>
+                        <span>{p.name}</span>
+                        {selectedAddons.length > 0 && (
+                          <small>{selectedAddons.map((a) => a.name).join('، ')}</small>
+                        )}
+                        <small>الكمية: {qty}</small>
+                      </div>
+                      <strong>{money(lineUnitPrice * qty)}</strong>
+                    </li>
+                  )
+                })}
               </ul>
 
               <dl className="checkout-totals">

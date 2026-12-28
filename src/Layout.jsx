@@ -7,7 +7,7 @@ import {
   sendCustomerNotification,
 } from './utils/notifications.js'
 import { isActiveOrder } from './utils/orderStatus.js'
-import { LegalModal } from './components/LegalModals.jsx'
+import { normalizeWhatsappNumber } from './utils/paymentMethods.js'
 import { CartDrawer } from './components/CartDrawer.jsx'
 import { FloatingActiveOrderBar } from './components/FloatingActiveOrderBar.jsx'
 import { ForceChangePasswordModal } from './components/ForceChangePasswordModal.jsx'
@@ -52,7 +52,6 @@ export default function Layout() {
   const location = useLocation()
   const nav = useNavigate()
   const [inAppNotif, setInAppNotif] = useState(null)
-  const [policyModal, setPolicyModal] = useState(null)
 
   // الاستماع لحدث الإشعار الداخلي لعرض شريط التنبيه اللحظي أعلى الشاشة
   useEffect(() => {
@@ -116,6 +115,8 @@ export default function Layout() {
     return (isCustomerMatch || isRecentSession || isSavedLocal) && isActiveOrder(o)
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
+  const waDigits = normalizeWhatsappNumber(db.settings?.whatsapp, '966559457945')
+
   return (
     <div className="site-wrapper">
       <FloralBackground />
@@ -139,23 +140,58 @@ export default function Layout() {
       <footer className="footer kifaf-footer">
         <div className="container footer-content-wrap">
           <div className="footer-meta-line">
-            <span className="footer-title">كِفاف</span>
+            <span className="footer-title">كِفاف (Kifaf)</span>
             <span className="footer-dot">•</span>
             <span className="footer-sub">{db.settings.hours}</span>
           </div>
 
+          <div className="footer-contact-line" aria-label="بيانات التواصل والعنوان">
+            <a
+              href="tel:+966559457945"
+              className="footer-link-btn"
+              dir="ltr"
+            >
+              0559457945
+            </a>
+            <span className="footer-sep">•</span>
+            <a
+              href={`https://wa.me/${waDigits}`}
+              target="_blank"
+              rel="noreferrer"
+              className="footer-link-btn"
+            >
+              واتساب
+            </a>
+            <span className="footer-sep">•</span>
+            <a href="mailto:kifaf.cafe@gmail.com" className="footer-link-btn" dir="ltr">
+              kifaf.cafe@gmail.com
+            </a>
+            <span className="footer-sep">•</span>
+            <span className="footer-sub">جازان - حي الشاطئ</span>
+          </div>
+
+          <div className="footer-kyc-line" aria-label="بيانات التوثيق والضريبة">
+            <span className="footer-sub">وثيقة العمل الحر: FL-912154638</span>
+            <span className="footer-sep">•</span>
+            <span className="footer-sub">غير خاضع لضريبة القيمة المضافة</span>
+          </div>
+
           <div className="footer-legal-links" aria-label="روابط السياسات القانونية">
-            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('refund')}>
+            <Link to="/refund-policy" className="footer-link-btn">
               سياسة الاسترجاع والإلغاء
-            </button>
+            </Link>
             <span className="footer-sep">•</span>
-            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('terms')}>
+            <Link to="/shipping-policy" className="footer-link-btn">
+              سياسة الشحن والتوصيل
+            </Link>
+            <span className="footer-sep">•</span>
+            <Link to="/terms" className="footer-link-btn">
               الشروط والأحكام
-            </button>
+            </Link>
             <span className="footer-sep">•</span>
-            <button type="button" className="footer-link-btn" onClick={() => setPolicyModal('privacy')}>
+            <Link to="/privacy-policy" className="footer-link-btn">
               سياسة الخصوصية
-            </button>
+            </Link>
           </div>
 
           <div className="footer-copy-line">
@@ -242,7 +278,6 @@ export default function Layout() {
           }}
         />
       )}
-      {policyModal && <LegalModal policyKey={policyModal} onClose={() => setPolicyModal(null)} />}
     </div>
   )
 }

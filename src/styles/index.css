@@ -177,12 +177,19 @@ img { display: block; max-width: 100%; }
 .footer-sub {
   color: var(--muted);
 }
+.footer-contact-line,
+.footer-kyc-line,
 .footer-legal-links {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
+}
+.footer-contact-line,
+.footer-kyc-line {
+  font-size: 12px;
+  color: var(--muted);
 }
 .footer-link-btn {
   font-size: 12px;
@@ -314,6 +321,71 @@ img { display: block; max-width: 100%; }
   background: var(--bg-2);
 }
 
+/* Standalone Policy Pages */
+.policy-page {
+  max-width: 780px;
+  padding-bottom: 32px;
+}
+.policy-page-top {
+  margin-bottom: 12px;
+}
+.policy-page-head {
+  margin-bottom: 16px;
+}
+.policy-page-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.policy-page-tabs .chip {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.policy-page-card {
+  padding: 24px;
+  margin-bottom: 18px;
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+.policy-page-card .legal-policy-body a {
+  color: var(--brand-burgundy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.policy-page-contact {
+  padding: 20px 24px;
+}
+.policy-page-contact h3 {
+  font-size: 16px;
+  color: var(--brand-burgundy);
+  margin: 0 0 12px;
+}
+.policy-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.policy-contact-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.policy-contact-grid span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.policy-contact-grid strong {
+  font-size: 14px;
+  color: var(--cream);
+}
+.policy-contact-grid a {
+  color: var(--brand-burgundy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ================= ADMIN ================= */
 .admin { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100vh; }
 .side { background: linear-gradient(180deg, #2b1f16, #1a120d); border-left: 1px solid var(--line); padding: 22px 14px; position: sticky; top: 0; height: 100vh; overflow: auto; }
@@ -349,7 +421,7 @@ tr:last-child td { border-bottom: 0; }
 .stock-row { display: grid; grid-template-columns: 1fr 70px; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 14px; }
 .stock-row .bar { margin: 6px 0 0; height: 7px; }
 .low > i { background: linear-gradient(90deg, var(--red), var(--amber)); }
-.modal { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.65); backdrop-filter: blur(4px); animation: fade .2s; }
+.modal { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.65); backdrop-filter: blur(4px); animation: fade .2s; }
 .modal .box { width: min(560px, 100%); max-height: 92vh; overflow: auto; background: var(--bg-2); border: 1px solid var(--line); border-radius: 22px; padding: 28px; animation: rise .35s; }
 .modal h3 { margin-bottom: 20px; font-size: 22px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }

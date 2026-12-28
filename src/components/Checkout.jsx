@@ -6,15 +6,8 @@ import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
 import '../styles/checkout.css'
 
-const emptyCardDetails = { number: '', name: '', expiry: '', cvv: '' }
-const cardDigits = (value) => value
-  .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
-  .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-  .replace(/\D/g, '')
-
 export default function Checkout({ total, subtotal, couponDiscount, pointsDiscount, deliveryFee, items, customerName, customerPhone, type, address, branchName, onConfirm, onClose }) {
-  const [method, setMethod] = useState('apple_pay')
-  const [cardDetails, setCardDetails] = useState(emptyCardDetails)
+  const [method, setMethod] = useState('whatsapp_pay')
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
   const [editingPhone, setEditingPhone] = useState(false)
@@ -34,11 +27,6 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
 
   const selectMethod = (nextMethod) => {
     setMethod(nextMethod)
-    setCardDetails(emptyCardDetails)
-  }
-
-  const updateCardDetail = (field, value) => {
-    setCardDetails((details) => ({ ...details, [field]: value }))
   }
 
   const savePhone = () => {
@@ -66,14 +54,12 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
         total,
         phone: confirmedPhone,
         customerName,
-        cardDetails,
       })
       await onConfirm({
         paymentMethod: method,
         confirmedPhone,
         paymentTransactionId: paymentAuth.transactionId,
       })
-      setCardDetails(emptyCardDetails)
     } catch (err) {
       setError(err.message || 'تعذر تأكيد الطلب. حاول مجددًا.')
     } finally {
@@ -102,13 +88,24 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                 <span className="checkout-summary-chevron" aria-hidden="true" />
               </summary>
             <ul className="checkout-items">
-              {items.map(({ id, qty, p }) => (
-                <li key={id}>
-                  <img src={p.img} alt="" width="42" height="42" />
-                  <div><span>{p.name}</span><small>الكمية: {qty}</small></div>
-                  <strong>{money(p.price * qty)}</strong>
-                </li>
-              ))}
+              {items.map((item) => {
+                const { key, id, qty, p, selectedAddons = [], unitPrice } = item
+                const itemImg = [...selectedAddons].reverse().find((a) => a.img)?.img || p.img
+                const lineUnitPrice = unitPrice ?? p.price
+                return (
+                  <li key={key || id}>
+                    <img src={itemImg} alt="" width="42" height="42" />
+                    <div>
+                      <span>{p.name}</span>
+                      {selectedAddons.length > 0 && (
+                        <small>{selectedAddons.map((a) => a.name).join('، ')}</small>
+                      )}
+                      <small>الكمية: {qty}</small>
+                    </div>
+                    <strong>{money(lineUnitPrice * qty)}</strong>
+                  </li>
+                )
+              })}
             </ul>
             <dl className="checkout-totals">
               <div><dt>المنتجات</dt><dd>{money(subtotal)}</dd></div>
@@ -146,19 +143,10 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
             <section className="checkout-payment" aria-labelledby="checkout-payment-title">
               <h3 id="checkout-payment-title">طريقة الدفع</h3>
               <div className="checkout-methods" role="radiogroup" aria-labelledby="checkout-payment-title">
-                <label className={`checkout-method ${method === 'apple_pay' ? 'selected' : ''}`}>
-                  <input type="radio" name="checkout-method" value="apple_pay" checked={method === 'apple_pay'} onChange={() => selectMethod('apple_pay')} disabled={processing} />
-                  <span className="checkout-method-name" dir="ltr">Apple Pay</span>
-                  <img className="checkout-apple-mark" src="/payment/apple-pay.svg" alt="" width="64" height="41" />
-                </label>
-                <label className={`checkout-method ${method === 'card' ? 'selected' : ''}`}>
-                  <input type="radio" name="checkout-method" value="card" checked={method === 'card'} onChange={() => selectMethod('card')} disabled={processing} />
-                  <span className="checkout-method-name">بطاقة بنكية</span>
-                  <span className="checkout-card-marks" dir="ltr">
-                    <img src="/payment/mada.svg" alt="مدى" width="46" height="16" />
-                    <img src="/payment/visa.svg" alt="Visa" width="64" height="39" />
-                    <img src="/payment/mastercard.svg" alt="Mastercard" width="38" height="24" />
-                  </span>
+                <label className={`checkout-method ${method === 'whatsapp_pay' ? 'selected' : ''}`}>
+                  <input type="radio" name="checkout-method" value="whatsapp_pay" checked={method === 'whatsapp_pay'} onChange={() => selectMethod('whatsapp_pay')} disabled={processing} />
+                  <span className="checkout-method-name">تحويل بنكي أو رابط دفع مباشر (عبر واتساب)</span>
+                  <span className="checkout-cash-mark">{I.wa}</span>
                 </label>
                 <label className={`checkout-method ${method === 'cash' ? 'selected' : ''}`}>
                   <input type="radio" name="checkout-method" value="cash" checked={method === 'cash'} onChange={() => selectMethod('cash')} disabled={processing} />
@@ -166,34 +154,11 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
                   <span className="checkout-cash-mark">{I.cash}</span>
                 </label>
               </div>
-              {method === 'card' && (
-                <fieldset className="checkout-card-fields" disabled={processing} aria-describedby="checkout-card-caption">
-                  <legend>بيانات البطاقة</legend>
-                  <p id="checkout-card-caption" className="checkout-card-caption">جميع عمليات الدفع مشفرة ومحمية وفق أعلى معايير الأمان المصرفي (PCI-DSS).</p>
-                  <div className="checkout-card-grid">
-                    <div className="checkout-card-field checkout-card-field-wide">
-                      <label htmlFor="checkout-card-number">رقم البطاقة</label>
-                      <input id="checkout-card-number" type="text" inputMode="numeric" autoComplete="off" dir="ltr" placeholder="0000 0000 0000 0000" maxLength={23} value={cardDetails.number} onChange={(event) => updateCardDetail('number', cardDigits(event.target.value).slice(0, 19).match(/.{1,4}/g)?.join(' ') || '')} />
-                    </div>
-                    <div className="checkout-card-field checkout-card-field-wide">
-                      <label htmlFor="checkout-card-name">اسم حامل البطاقة</label>
-                      <input id="checkout-card-name" type="text" autoComplete="off" placeholder="الاسم كما يظهر على البطاقة" maxLength={100} value={cardDetails.name} onChange={(event) => updateCardDetail('name', event.target.value)} />
-                    </div>
-                    <div className="checkout-card-field">
-                      <label htmlFor="checkout-card-expiry">تاريخ الانتهاء</label>
-                      <input id="checkout-card-expiry" type="text" inputMode="numeric" autoComplete="off" dir="ltr" placeholder="MM/YY" maxLength={5} value={cardDetails.expiry} onChange={(event) => {
-                        const digits = cardDigits(event.target.value).slice(0, 4)
-                        updateCardDetail('expiry', digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits)
-                      }} />
-                    </div>
-                    <div className="checkout-card-field">
-                      <label htmlFor="checkout-card-cvv">رمز الأمان (CVV)</label>
-                      <input id="checkout-card-cvv" type="password" inputMode="numeric" autoComplete="off" dir="ltr" placeholder="CVV" maxLength={4} value={cardDetails.cvv} onChange={(event) => updateCardDetail('cvv', cardDigits(event.target.value).slice(0, 4))} />
-                    </div>
-                  </div>
-                </fieldset>
-              )}
-              <p className="checkout-payment-note">{method === 'cash' ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ نقدًا أو بالشبكة عند الاستلام.') : 'الدفع الإلكتروني الفوري متاح عبر مدى، البطاقات الائتمانية (Visa / Mastercard)، و Apple Pay.'}</p>
+              <p className="checkout-payment-note">
+                {method === 'cash'
+                  ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ نقدًا أو بالشبكة عند الاستلام.')
+                  : 'نتواصل معك عبر واتساب لتزويدك ببيانات التحويل البنكي أو رابط الدفع الآمن. لا يجمع المتجر أي بيانات بطاقات بنكية مباشرة، وسيتم تفعيل Apple Pay والبطاقات حصراً عبر نموذج بوابة الدفع الرسمية عند استكمال الربط.'}
+              </p>
             </section>
             {error && <div className="checkout-error" id="checkout-error" role="alert">{error}</div>}
           </div>

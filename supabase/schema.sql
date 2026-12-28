@@ -8,7 +8,7 @@ create table if not exists public.settings (
   id text primary key default 'default',
   name text not null default 'كفاف | KIFAF',
   tagline text default 'مقهى سحابي مختص',
-  whatsapp text default '966500000000',
+  whatsapp text default '966559457945',
   hours text default 'يومياً 6 ص - 12 ص',
   points_per_riyal numeric default 1,
   redeem_points int default 100,
@@ -122,8 +122,26 @@ create table if not exists public.orders (
   created_at timestamptz default now()
 );
 
+-- 6ب. جدول إشعارات العملاء المستقل (مفصول عن settings العام لحماية الخصوصية)
+create table if not exists public.customer_notifications (
+  id text primary key,
+  target_type text not null default 'all' check (target_type in ('all', 'customer')),
+  customer_id text references public.customers(id) on delete cascade,
+  customer_phone text,
+  customer_name text,
+  title text not null,
+  body text not null,
+  url text default '/',
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_customer_notifications_created on public.customer_notifications(created_at desc);
+create index if not exists idx_customer_notifications_customer on public.customer_notifications(customer_id);
+
 -- التأكد من وجود الأعمدة الحديثة في حال كانت الجداول منشأة مسبقاً
 alter table public.orders add column if not exists table_number text;
+alter table public.orders add column if not exists delivery_lat double precision;
+alter table public.orders add column if not exists delivery_lng double precision;
 alter table public.products add column if not exists images jsonb default '[]'::jsonb;
 alter table public.products add column if not exists recipe_id text references public.recipes(id) on delete set null;
 alter table public.products add column if not exists discount_type text not null default 'none';
@@ -144,7 +162,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['orders', 'products', 'ingredients', 'preparations', 'recipes', 'customers', 'coupons', 'settings']
+  foreach tbl in array array['orders', 'products', 'ingredients', 'preparations', 'recipes', 'customers', 'coupons', 'settings', 'customer_notifications']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
@@ -325,6 +343,173 @@ $$;
 
 revoke all on function private.convert_unit(numeric, text, text) from public, anon, authenticated;
 
+-- دالة فحص وقوع إحداثية داخل مضلع نطاق التوصيل (Ray-Casting) مطابقة لواجهة المتجر
+create or replace function private.point_in_polygon(
+  p_lat double precision,
+  p_lng double precision,
+  p_polygon jsonb
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_len int;
+  v_i int;
+  v_j int;
+  v_pt_i jsonb;
+  v_pt_j jsonb;
+  v_xi double precision;
+  v_yi double precision;
+  v_xj double precision;
+  v_yj double precision;
+  v_inside boolean := false;
+begin
+  if p_lat is null or p_lng is null or p_polygon is null or jsonb_typeof(p_polygon) <> 'array' then
+    return false;
+  end if;
+
+  v_len := jsonb_array_length(p_polygon);
+  if v_len < 3 then
+    return false;
+  end if;
+
+  v_j := v_len - 1;
+  for v_i in 0..(v_len - 1) loop
+    v_pt_i := p_polygon -> v_i;
+    v_pt_j := p_polygon -> v_j;
+
+    if jsonb_typeof(v_pt_i) = 'array' then
+      v_xi := (v_pt_i ->> 0)::double precision;
+      v_yi := (v_pt_i ->> 1)::double precision;
+    else
+      v_xi := (v_pt_i ->> 'lat')::double precision;
+      v_yi := (v_pt_i ->> 'lng')::double precision;
+    end if;
+
+    if jsonb_typeof(v_pt_j) = 'array' then
+      v_xj := (v_pt_j ->> 0)::double precision;
+      v_yj := (v_pt_j ->> 1)::double precision;
+    else
+      v_xj := (v_pt_j ->> 'lat')::double precision;
+      v_yj := (v_pt_j ->> 'lng')::double precision;
+    end if;
+
+    if v_xi is not null and v_yi is not null and v_xj is not null and v_yj is not null then
+      if ((v_yi > p_lng) <> (v_yj > p_lng))
+         and (p_lat < ((v_xj - v_xi) * (p_lng - v_yi)) / nullif(v_yj - v_yi, 0) + v_xi) then
+        v_inside := not v_inside;
+      end if;
+    end if;
+
+    v_j := v_i;
+  end loop;
+
+  return v_inside;
+end;
+$$;
+
+revoke all on function private.point_in_polygon(double precision, double precision, jsonb) from public, anon, authenticated;
+
+-- دالة عامة آمنة لإرجاع توفر كل منتج فقط دون كشف التكاليف أو الوصفات أو المواد الخام
+create or replace function public.get_public_product_availability()
+returns table (
+  product_id text,
+  is_available boolean,
+  max_servings int
+)
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_prod public.products%rowtype;
+  v_linked_recipe public.recipes%rowtype;
+  v_recipe_items jsonb;
+  v_part jsonb;
+  v_part_type text;
+  v_part_id text;
+  v_part_unit text;
+  v_part_amt numeric;
+  v_need numeric;
+  v_stock numeric;
+  v_stock_unit text;
+  v_servings int;
+  v_max int;
+begin
+  for v_prod in select * from public.products loop
+    v_recipe_items := v_prod.recipe;
+    if v_prod.recipe_id is not null and btrim(v_prod.recipe_id) <> '' then
+      select * into v_linked_recipe
+      from public.recipes
+      where id = v_prod.recipe_id;
+      if found and v_linked_recipe.items is not null and jsonb_typeof(v_linked_recipe.items) = 'array' then
+        v_recipe_items := v_linked_recipe.items;
+      end if;
+    end if;
+
+    if v_recipe_items is not null and jsonb_typeof(v_recipe_items) = 'array' and jsonb_array_length(v_recipe_items) > 0 then
+      v_max := null;
+      for v_part in select * from jsonb_array_elements(v_recipe_items) loop
+        v_part_type := coalesce(v_part ->> 'type', 'ingredient');
+        v_part_id := coalesce(nullif(v_part ->> 'id', ''), v_part ->> 'ingredientId', '');
+        v_part_unit := coalesce(v_part ->> 'unit', '');
+        v_part_amt := coalesce((v_part ->> 'amount')::numeric, 0);
+
+        if v_part_id <> '' and v_part_amt > 0 then
+          if v_part_type = 'prep' then
+            select p.stock, coalesce(p.yield_unit, 'جرام')
+            into v_stock, v_stock_unit
+            from public.preparations p
+            where p.id = v_part_id;
+          else
+            select i.stock, coalesce(i.unit, 'جرام')
+            into v_stock, v_stock_unit
+            from public.ingredients i
+            where i.id = v_part_id;
+          end if;
+
+          if not found or coalesce(v_stock, 0) <= 0 then
+            v_servings := 0;
+          else
+            v_need := private.convert_unit(v_part_amt, v_part_unit, v_stock_unit);
+            if v_need is null or v_need <= 0 then
+              v_servings := 0;
+            else
+              v_servings := floor(v_stock / v_need)::int;
+            end if;
+          end if;
+
+          if v_max is null or v_servings < v_max then
+            v_max := v_servings;
+          end if;
+        end if;
+      end loop;
+      v_max := greatest(0, coalesce(v_max, 0));
+    else
+      v_max := greatest(0, coalesce(v_prod.stock, 0));
+    end if;
+
+    product_id := v_prod.id;
+    is_available := (v_max > 0);
+    max_servings := v_max;
+    return next;
+  end loop;
+end;
+$$;
+
+revoke all on function public.get_public_product_availability() from public;
+grant execute on function public.get_public_product_availability() to anon, authenticated, service_role;
+
+create or replace view public.product_availability as
+select product_id, is_available, max_servings
+from public.get_public_product_availability();
+
+revoke all on public.product_availability from public;
+grant select on public.product_availability to anon, authenticated;
+
 -- =========================================================================
 -- مشغّل معالجة الطلبات الذري (Atomic Server-Side Order Processing)
 -- يتحقق من الأسعار والمخزون والكوبون والنقاط ويخصمها داخل نفس المعاملة بأمان تام
@@ -377,6 +562,16 @@ declare
   v_redeem_units int := 0;
   v_max_discount_units int := 0;
   v_delivery_fee numeric := 0;
+  v_default_delivery_fee numeric := 10;
+  v_delivery_cfg_raw text;
+  v_delivery_cfg jsonb := null;
+  v_zone jsonb;
+  v_matched_fee numeric := null;
+  v_lat double precision := null;
+  v_lng double precision := null;
+  v_coords_match text[];
+  v_allow_outside boolean := false;
+  v_outside_fee numeric := null;
   v_total numeric := 0;
   v_points_earned int := 0;
 begin
@@ -645,10 +840,80 @@ begin
     v_points_discount := 0;
   end if;
 
-  -- رسوم التوصيل (0 للاستلام من الفرع)
+  -- رسوم التوصيل تُحسب حصراً على الخادم من نطاقات التوصيل (0 للاستلام الشخصي)
   if new.order_type = 'delivery' then
-    v_delivery_fee := greatest(0, round(coalesce(new.delivery_fee, 0)::numeric, 2));
+    v_lat := new.delivery_lat;
+    v_lng := new.delivery_lng;
+
+    if (v_lat is null or v_lng is null) and new.notes is not null then
+      v_coords_match := regexp_match(new.notes, 'q=(-?[0-9]+(?:\.[0-9]+)?),(-?[0-9]+(?:\.[0-9]+)?)');
+      if v_coords_match is not null then
+        v_lat := v_coords_match[1]::double precision;
+        v_lng := v_coords_match[2]::double precision;
+      end if;
+    end if;
+
+    new.delivery_lat := v_lat;
+    new.delivery_lng := v_lng;
+
+    select greatest(0, coalesce(delivery_fee, 10))
+    into v_default_delivery_fee
+    from public.settings
+    where id = 'default';
+
+    if not found then
+      v_default_delivery_fee := 10;
+    end if;
+
+    select tagline
+    into v_delivery_cfg_raw
+    from public.settings
+    where id = 'delivery_config';
+
+    if v_delivery_cfg_raw is not null and btrim(v_delivery_cfg_raw) <> '' then
+      begin
+        v_delivery_cfg := v_delivery_cfg_raw::jsonb;
+      exception
+        when others then
+          v_delivery_cfg := null;
+      end;
+    end if;
+
+    if v_delivery_cfg is not null
+       and jsonb_typeof(v_delivery_cfg -> 'zones') = 'array'
+       and jsonb_array_length(v_delivery_cfg -> 'zones') > 0 then
+      if v_lat is null or v_lng is null then
+        raise exception 'DELIVERY_LOCATION_REQUIRED';
+      end if;
+
+      for v_zone in
+        select elem
+        from jsonb_array_elements(v_delivery_cfg -> 'zones') as elem
+        order by coalesce((elem ->> 'price')::numeric, 0) asc
+      loop
+        if private.point_in_polygon(v_lat, v_lng, v_zone -> 'polygon') then
+          v_matched_fee := greatest(0, round(coalesce((v_zone ->> 'price')::numeric, 0)::numeric, 2));
+          exit;
+        end if;
+      end loop;
+
+      if v_matched_fee is not null then
+        v_delivery_fee := v_matched_fee;
+      else
+        v_allow_outside := coalesce((v_delivery_cfg -> 'deliverySettings' ->> 'allowOutsideDelivery')::boolean, false);
+        if v_allow_outside then
+          v_outside_fee := coalesce((v_delivery_cfg -> 'deliverySettings' ->> 'outsideDeliveryFee')::numeric, v_default_delivery_fee);
+          v_delivery_fee := greatest(0, round(v_outside_fee::numeric, 2));
+        else
+          raise exception 'DELIVERY_OUTSIDE_SUPPORTED_ZONES';
+        end if;
+      end if;
+    else
+      v_delivery_fee := round(v_default_delivery_fee::numeric, 2);
+    end if;
   else
+    new.delivery_lat := null;
+    new.delivery_lng := null;
     v_delivery_fee := 0;
   end if;
 
@@ -703,18 +968,32 @@ alter table public.products enable row level security;
 alter table public.customers enable row level security;
 alter table public.coupons enable row level security;
 alter table public.orders enable row level security;
+alter table public.customer_notifications enable row level security;
 
--- 1. سياسات جدول الإعدادات (Settings)
+-- إزالة صف إشعارات العملاء القديم من settings العام إن وجد لمنع كشف البيانات
+delete from public.settings where id = 'customer_notifications';
+
+-- 1. سياسات جدول الإعدادات (Settings) — payment_config محمي للأدمن فقط
 drop policy if exists "Allow public read settings" on public.settings;
+drop policy if exists "Allow public read storefront settings" on public.settings;
+drop policy if exists "Allow anon read storefront settings" on public.settings;
+drop policy if exists "Allow authenticated read settings" on public.settings;
+drop policy if exists "Allow authenticated read storefront or admin settings" on public.settings;
 drop policy if exists "Allow upsert settings" on public.settings;
 drop policy if exists "Allow admin manage settings" on public.settings;
 drop policy if exists "Allow admin insert settings" on public.settings;
 drop policy if exists "Allow admin update settings" on public.settings;
 drop policy if exists "Allow admin delete settings" on public.settings;
 
-create policy "Allow public read settings"
+create policy "Allow anon read storefront settings"
   on public.settings for select
-  using (true);
+  to anon
+  using (id in ('default', 'delivery_config'));
+
+create policy "Allow authenticated read storefront or admin settings"
+  on public.settings for select
+  to authenticated
+  using (id in ('default', 'delivery_config') or private.is_kifaf_admin());
 
 create policy "Allow admin insert settings"
   on public.settings for insert
@@ -778,17 +1057,19 @@ create policy "Allow admin delete products"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 3. سياسات جدول المواد الخام (Ingredients)
+-- 3. سياسات جدول المواد الخام (Ingredients) — للأدمن فقط لمنع كشف التكاليف والمخزون
 drop policy if exists "Allow public read ingredients" on public.ingredients;
+drop policy if exists "Allow admin read ingredients" on public.ingredients;
 drop policy if exists "Allow manage ingredients" on public.ingredients;
 drop policy if exists "Allow admin manage ingredients" on public.ingredients;
 drop policy if exists "Allow admin insert ingredients" on public.ingredients;
 drop policy if exists "Allow admin update ingredients" on public.ingredients;
 drop policy if exists "Allow admin delete ingredients" on public.ingredients;
 
-create policy "Allow public read ingredients"
+create policy "Allow admin read ingredients"
   on public.ingredients for select
-  using (true);
+  to authenticated
+  using (private.is_kifaf_admin());
 
 create policy "Allow admin insert ingredients"
   on public.ingredients for insert
@@ -816,15 +1097,17 @@ create policy "Allow admin delete ingredients"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 3ب. سياسات جدول المواد نصف المصنّعة (Preparations)
+-- 3ب. سياسات جدول المواد نصف المصنّعة (Preparations) — للأدمن فقط لمنع كشف الخلطات السرية
 drop policy if exists "Allow public read preparations" on public.preparations;
+drop policy if exists "Allow admin read preparations" on public.preparations;
 drop policy if exists "Allow admin insert preparations" on public.preparations;
 drop policy if exists "Allow admin update preparations" on public.preparations;
 drop policy if exists "Allow admin delete preparations" on public.preparations;
 
-create policy "Allow public read preparations"
+create policy "Allow admin read preparations"
   on public.preparations for select
-  using (true);
+  to authenticated
+  using (private.is_kifaf_admin());
 
 create policy "Allow admin insert preparations"
   on public.preparations for insert
@@ -852,15 +1135,17 @@ create policy "Allow admin delete preparations"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 3ج. سياسات جدول الوصفات المستقلة (Recipes)
+-- 3ج. سياسات جدول الوصفات المستقلة (Recipes) — للأدمن فقط لمنع كشف الوصفات
 drop policy if exists "Allow public read recipes" on public.recipes;
+drop policy if exists "Allow admin read recipes" on public.recipes;
 drop policy if exists "Allow admin insert recipes" on public.recipes;
 drop policy if exists "Allow admin update recipes" on public.recipes;
 drop policy if exists "Allow admin delete recipes" on public.recipes;
 
-create policy "Allow public read recipes"
+create policy "Allow admin read recipes"
   on public.recipes for select
-  using (true);
+  to authenticated
+  using (private.is_kifaf_admin());
 
 create policy "Allow admin insert recipes"
   on public.recipes for insert
@@ -1027,6 +1312,43 @@ create policy "Allow admin update orders"
 
 create policy "Allow admin delete orders"
   on public.orders for delete
+  to authenticated
+  using (private.is_kifaf_admin());
+
+-- 6ج. سياسات جدول إشعارات العملاء (Customer Notifications)
+drop policy if exists "Allow anon read broadcast notifications" on public.customer_notifications;
+drop policy if exists "Allow authenticated read own or broadcast notifications" on public.customer_notifications;
+drop policy if exists "Allow admin insert customer notifications" on public.customer_notifications;
+drop policy if exists "Allow admin update customer notifications" on public.customer_notifications;
+drop policy if exists "Allow admin delete customer notifications" on public.customer_notifications;
+
+create policy "Allow anon read broadcast notifications"
+  on public.customer_notifications for select
+  to anon
+  using (target_type = 'all');
+
+create policy "Allow authenticated read own or broadcast notifications"
+  on public.customer_notifications for select
+  to authenticated
+  using (
+    target_type = 'all'
+    or customer_id = private.current_customer_id()
+    or private.is_kifaf_admin()
+  );
+
+create policy "Allow admin insert customer notifications"
+  on public.customer_notifications for insert
+  to authenticated
+  with check (private.is_kifaf_admin());
+
+create policy "Allow admin update customer notifications"
+  on public.customer_notifications for update
+  to authenticated
+  using (private.is_kifaf_admin())
+  with check (private.is_kifaf_admin());
+
+create policy "Allow admin delete customer notifications"
+  on public.customer_notifications for delete
   to authenticated
   using (private.is_kifaf_admin());
 

@@ -64,36 +64,38 @@ export function useOrderActions({
         throw new Error(`الكمية المطلوبة من ${line.p.name} غير متوفرة، عدّل السلة وحاول مجدداً`)
       }
     }
-    const ingredientUse = new Map()
-    const prepUse = new Map()
-    for (const line of cartLines) {
-      const recipeParts = normalizeRecipe(resolveProductRecipe(line.p, db.recipes || []))
-      const addonParts = normalizeRecipe(getAddonRecipeItems(line.selectedAddons || []))
-      for (const part of [...recipeParts, ...addonParts]) {
-        if (part.amount <= 0) continue
-        if (part.type === 'prep') {
-          const prep = (db.preparations || []).find((item) => item.id === part.id)
-          const unit = prep?.yieldUnit || 'جرام'
-          const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
-          if (need > 0) prepUse.set(part.id, (prepUse.get(part.id) || 0) + need)
-        } else {
-          const ing = (db.ingredients || []).find((item) => item.id === part.id)
-          const unit = ing?.unit || 'جرام'
-          const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
-          if (need > 0) ingredientUse.set(part.id, (ingredientUse.get(part.id) || 0) + need)
+    if (!isSupabaseConfigured || (db.ingredients || []).length > 0 || (db.preparations || []).length > 0) {
+      const ingredientUse = new Map()
+      const prepUse = new Map()
+      for (const line of cartLines) {
+        const recipeParts = normalizeRecipe(resolveProductRecipe(line.p, db.recipes || []))
+        const addonParts = normalizeRecipe(getAddonRecipeItems(line.selectedAddons || []))
+        for (const part of [...recipeParts, ...addonParts]) {
+          if (part.amount <= 0) continue
+          if (part.type === 'prep') {
+            const prep = (db.preparations || []).find((item) => item.id === part.id)
+            const unit = prep?.yieldUnit || 'جرام'
+            const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
+            if (need > 0) prepUse.set(part.id, (prepUse.get(part.id) || 0) + need)
+          } else {
+            const ing = (db.ingredients || []).find((item) => item.id === part.id)
+            const unit = ing?.unit || 'جرام'
+            const need = convertUnit(part.amount, part.unit || unit, unit) * line.qty
+            if (need > 0) ingredientUse.set(part.id, (ingredientUse.get(part.id) || 0) + need)
+          }
         }
       }
-    }
-    for (const [id, needed] of ingredientUse) {
-      const ingredient = (db.ingredients || []).find((item) => item.id === id)
-      if (!ingredient || Number(ingredient.stock) < needed) {
-        throw new Error('المخزون لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+      for (const [id, needed] of ingredientUse) {
+        const ingredient = (db.ingredients || []).find((item) => item.id === id)
+        if (!ingredient || Number(ingredient.stock) < needed) {
+          throw new Error('المخزون لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+        }
       }
-    }
-    for (const [id, needed] of prepUse) {
-      const prep = (db.preparations || []).find((item) => item.id === id)
-      if (!prep || Number(prep.stock) < needed) {
-        throw new Error('مخزون الخلطات نصف المصنّعة لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+      for (const [id, needed] of prepUse) {
+        const prep = (db.preparations || []).find((item) => item.id === id)
+        if (!prep || Number(prep.stock) < needed) {
+          throw new Error('مخزون الخلطات نصف المصنّعة لا يكفي لجميع أصناف السلة، عدّل الكميات وحاول مجدداً')
+        }
       }
     }
     const s = db.settings
@@ -209,6 +211,12 @@ export function useOrderActions({
           }
           if (msg.includes('INVALID_COUPON') || msg.includes('COUPON_MIN_ORDER_NOT_MET')) {
             throw new Error('الكوبون المستخدم غير صالح أو لم يبلغ الحد الأدنى للطلب')
+          }
+          if (msg.includes('DELIVERY_LOCATION_REQUIRED')) {
+            throw new Error('يرجى تحديد موقع التوصيل على الخريطة أولاً')
+          }
+          if (msg.includes('DELIVERY_OUTSIDE_SUPPORTED_ZONES')) {
+            throw new Error('نعتذر، موقع التوصيل المحدد خارج نطاقات التوصيل المدعومة حالياً')
           }
           throw new Error('تعذر تأكيد حفظ الطلب. سلتك محفوظة، تحقق من اتصالك وحاول مجدداً')
         }

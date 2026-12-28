@@ -294,26 +294,40 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       notifications: [notifItem, ...(d.notifications || [])].slice(0, 100),
     }))
 
-    // 2. الحفظ السحابي في Supabase وبث الحدث اللحظي لجميع الأجهزة والعملاء
+    // 2. الحفظ السحابي في جدول customer_notifications المستقل المحمي بـ RLS
     try {
       if (isSupabaseConfigured) {
-        const nextList = [notifItem, ...(db.notifications || [])].slice(0, 100)
-        supabase
-          .from('settings')
-          .upsert({
-            id: 'customer_notifications',
-            name: 'سجل الإشعارات والتنبيهات',
-            tagline: JSON.stringify(nextList),
-          })
-          .then(() => {})
-          .catch((err) => console.error('Supabase customer notifications save error:', err))
+        safeSb(
+          supabase
+            .from('customer_notifications')
+            .insert({
+              id: notifItem.id,
+              target_type: targetType === 'all' ? 'all' : 'customer',
+              customer_id: targetType === 'all' ? null : customerId,
+              customer_phone: targetType === 'all' ? null : customerPhone,
+              customer_name: targetType === 'all' ? null : customerName,
+              title,
+              body,
+              url,
+              created_at: notifItem.createdAt,
+            })
+        )
 
-        // إرسال عبر قنوات البث اللحظي لجميع المتصفحات المتصلة فوراً
-        liveChannelRef.current?.send({
-          type: 'broadcast',
-          event: 'customer_notification',
-          payload: notifItem,
-        })
+        // بث عبر القناة العامة للإشعارات العامة فقط (لا نُبث أرقام أو أسماء العملاء الخاصة أبداً)
+        if (targetType === 'all') {
+          liveChannelRef.current?.send({
+            type: 'broadcast',
+            event: 'customer_notification',
+            payload: {
+              id: notifItem.id,
+              targetType: 'all',
+              title,
+              body,
+              url,
+              createdAt: notifItem.createdAt,
+            },
+          })
+        }
       }
     } catch (e) {
       console.warn('Realtime notification broadcast error:', e)

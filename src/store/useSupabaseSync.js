@@ -16,31 +16,67 @@ import {
   mapDbSettings,
 } from './mappers.js'
 
+const mapDbNotification = (row) => ({
+  id: String(row.id),
+  targetType: row.target_type || 'all',
+  customerId: row.customer_id || null,
+  customerPhone: row.customer_phone || null,
+  customerName: row.customer_name || null,
+  title: row.title || '',
+  body: row.body || '',
+  url: row.url || '/',
+  createdAt: row.created_at || new Date().toISOString(),
+})
+
+const mapAvailabilityRows = (rows) => {
+  const map = {}
+  if (!Array.isArray(rows)) return map
+  rows.forEach((row) => {
+    if (!row?.product_id) return
+    map[String(row.product_id)] = {
+      available: Boolean(row.is_available),
+      maxServings: Math.max(0, Number(row.max_servings) || 0),
+    }
+  })
+  return map
+}
+
 export function useSupabaseSync({ setDb, user, authUserId, notify }) {
   const userRef = useRef(user)
   useEffect(() => {
     userRef.current = user
   }, [user])
 
+  const isAdmin = user?.role === 'admin'
   const lastOrderCountRef = useRef(0)
   const pendingStatusUpdatesRef = useRef({})
   const liveChannelRef = useRef(null)
 
-  // 1. مزامنة البيانات العامة للمتجر (المنيو، المكونات، الكوبونات الفعالة، الإعدادات، والبث العام)
+  // 1. مزامنة البيانات العامة للمتجر (المنيو، توفر المنتجات العام، الكوبونات الفعالة، الإعدادات العامة، الإشعارات العامة)
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return
 
     let isMounted = true
 
+    const refreshPublicAvailability = async () => {
+      try {
+        const availRes = await supabase.rpc('get_public_product_availability')
+        if (!isMounted || availRes.error || !availRes.data) return
+        setDb((prev) => ({
+          ...prev,
+          productAvailability: mapAvailabilityRows(availRes.data),
+        }))
+      } catch {}
+    }
+
     const fetchPublicCatalog = async () => {
       try {
-        const [prodsRes, ingsRes, prepsRes, recipesRes, couponsRes, settingsRes] = await Promise.all([
+        const [prodsRes, availRes, couponsRes, settingsRes, notifsRes] = await Promise.all([
           supabase.from('products').select('*'),
-          supabase.from('ingredients').select('*'),
-          supabase.from('preparations').select('*'),
-          supabase.from('recipes').select('*'),
+          supabase.rpc('get_public_product_availability'),
           supabase.from('coupons').select('*'),
-          supabase.from('settings').select('*'),
+          supabase.from('settings').select('*').in('id', ['default', 'delivery_config']),
+          supabase.from('customer_notifications').select('*').order('created_at', { ascending: false }).limit(100),
         ])
 
         if (!isMounted) return
@@ -51,17 +87,14 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           if (prodsRes.data && !prodsRes.error) {
             next.products = prodsRes.data.map(mapDbProduct)
           }
-          if (ingsRes.data && !ingsRes.error) {
-            next.ingredients = ingsRes.data.map(mapDbIngredient)
-          }
-          if (prepsRes.data && !prepsRes.error) {
-            next.preparations = prepsRes.data.map(mapDbPreparation)
-          }
-          if (recipesRes.data && !recipesRes.error) {
-            next.recipes = recipesRes.data.map(mapDbRecipe)
+          if (availRes.data && !availRes.error) {
+            next.productAvailability = mapAvailabilityRows(availRes.data)
           }
           if (couponsRes.data && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
+          }
+          if (notifsRes.data && !notifsRes.error) {
+            next.notifications = notifsRes.data.map(mapDbNotification)
           }
           if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
             const defaultRow = settingsRes.data.find((r) => r.id === 'default')
@@ -83,30 +116,6 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
                 console.error('Error parsing delivery config from Supabase:', e)
               }
             }
-
-            const notifRow = settingsRes.data.find((r) => r.id === 'customer_notifications')
-            if (notifRow && notifRow.tagline) {
-              try {
-                const configNotifs = JSON.parse(notifRow.tagline)
-                if (Array.isArray(configNotifs)) {
-                  next.notifications = configNotifs
-                }
-              } catch (e) {
-                console.error('Error parsing customer notifications from Supabase:', e)
-              }
-            }
-
-            const paymentRow = settingsRes.data.find((r) => r.id === 'payment_config')
-            if (paymentRow && paymentRow.tagline) {
-              try {
-                const parsedPayment = JSON.parse(paymentRow.tagline)
-                if (parsedPayment && typeof parsedPayment === 'object') {
-                  next.paymentSettings = { ...prev.paymentSettings, ...parsedPayment }
-                }
-              } catch (e) {
-                console.error('Error parsing payment config from Supabase:', e)
-              }
-            }
           }
 
           return next
@@ -123,7 +132,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     channel
       .on('broadcast', { event: 'customer_notification' }, ({ payload }) => {
-        if (!isMounted || !payload) return
+        if (!isMounted || !payload || payload.targetType !== 'all') return
         const notif = payload
         setDb((prev) => {
           const list = prev.notifications || []
@@ -131,25 +140,11 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           return { ...prev, notifications: [notif, ...list].slice(0, 100) }
         })
 
-        const currentUser = userRef.current
-        const isForAll = notif.targetType === 'all'
-        let isForMe = isForAll
-        if (!isForMe && currentUser) {
-          if (notif.customerId && String(notif.customerId) === String(currentUser.id)) isForMe = true
-          if (notif.customerPhone && currentUser.phone) {
-            const cleanA = String(notif.customerPhone).replace(/\D/g, '').slice(-9)
-            const cleanB = String(currentUser.phone).replace(/\D/g, '').slice(-9)
-            if (cleanA.length === 9 && cleanA === cleanB) isForMe = true
-          }
-        }
-
-        if (isForMe) {
-          sendCustomerNotification({
-            title: notif.title,
-            body: notif.body,
-            url: notif.url,
-          })
-        }
+        sendCustomerNotification({
+          title: notif.title,
+          body: notif.body,
+          url: notif.url,
+        })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
         if (!isMounted) return
@@ -171,74 +166,6 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
             console.error('Error handling realtime delivery config:', e)
           }
         }
-        if (payload.new?.id === 'customer_notifications' && payload.new?.tagline) {
-          try {
-            const parsedNotifs = JSON.parse(payload.new.tagline)
-            if (Array.isArray(parsedNotifs)) {
-              setDb((prev) => ({ ...prev, notifications: parsedNotifs }))
-            }
-          } catch (e) {
-            console.error('Error handling realtime customer notifications:', e)
-          }
-        }
-        if (payload.new?.id === 'payment_config' && payload.new?.tagline) {
-          try {
-            const parsedPayment = JSON.parse(payload.new.tagline)
-            if (parsedPayment && typeof parsedPayment === 'object') {
-              setDb((prev) => ({
-                ...prev,
-                paymentSettings: { ...prev.paymentSettings, ...parsedPayment },
-              }))
-            }
-          } catch (e) {
-            console.error('Error handling realtime payment config:', e)
-          }
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'DELETE') {
-          setDb((prev) => ({ ...prev, ingredients: prev.ingredients.filter((x) => x.id !== String(payload.old.id)) }))
-        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          const ing = mapDbIngredient(payload.new)
-          setDb((prev) => ({
-            ...prev,
-            ingredients: prev.ingredients.some((x) => x.id === ing.id)
-              ? prev.ingredients.map((x) => (x.id === ing.id ? ing : x))
-              : [...prev.ingredients, ing],
-          }))
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'preparations' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'DELETE') {
-          setDb((prev) => ({ ...prev, preparations: prev.preparations.filter((x) => x.id !== String(payload.old.id)) }))
-        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          const prep = mapDbPreparation(payload.new)
-          setDb((prev) => ({
-            ...prev,
-            preparations: prev.preparations.some((x) => x.id === prep.id)
-              ? prev.preparations.map((x) => (x.id === prep.id ? prep : x))
-              : [...prev.preparations, prep],
-          }))
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'DELETE') {
-          setDb((prev) => ({ ...prev, recipes: (prev.recipes || []).filter((x) => x.id !== String(payload.old.id)) }))
-        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          const rec = mapDbRecipe(payload.new)
-          setDb((prev) => {
-            const list = prev.recipes || []
-            return {
-              ...prev,
-              recipes: list.some((x) => x.id === rec.id)
-                ? list.map((x) => (x.id === rec.id ? rec : x))
-                : [...list, rec],
-            }
-          })
-        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
         if (!isMounted) return
@@ -254,6 +181,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
             products: existing ? prev.products.map((p) => (p.id === product.id ? product : p)) : [...prev.products, product],
           }
         })
+        refreshPublicAvailability()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, (payload) => {
         if (!isMounted) return
@@ -278,7 +206,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
     }
   }, [setDb])
 
-  // 2. مزامنة البيانات الخاصة والموثّقة (الطلبات والعملاء) وفق سياسات RLS للجلسة الحالية فقط
+  // 2. مزامنة البيانات الخاصة والموثّقة (الطلبات، العملاء، الإشعارات الخاصة) وفق سياسات RLS للجلسة الحالية فقط
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return
 
@@ -292,10 +220,11 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const fetchPrivateData = async () => {
       try {
-        const [ordersRes, custsRes, couponsRes] = await Promise.all([
+        const [ordersRes, custsRes, couponsRes, notifsRes] = await Promise.all([
           supabase.from('orders').select('*').order('created_at', { ascending: false }),
           supabase.from('customers').select('*'),
           supabase.from('coupons').select('*'),
+          supabase.from('customer_notifications').select('*').order('created_at', { ascending: false }).limit(100),
         ])
 
         if (!isMounted) return
@@ -311,6 +240,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           }
           if (couponsRes.data && !couponsRes.error) {
             next.coupons = couponsRes.data.map(mapDbCoupon)
+          }
+          if (notifsRes.data && !notifsRes.error) {
+            next.notifications = notifsRes.data.map(mapDbNotification)
           }
           return next
         })
@@ -388,6 +320,26 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           }))
         }
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'customer_notifications' }, (payload) => {
+        if (!isMounted || !payload.new) return
+        const notif = mapDbNotification(payload.new)
+        setDb((prev) => {
+          const list = prev.notifications || []
+          if (list.some((n) => n.id === notif.id)) return prev
+          return { ...prev, notifications: [notif, ...list].slice(0, 100) }
+        })
+        const currentUser = userRef.current
+        const isMine =
+          notif.targetType === 'all' ||
+          (currentUser && notif.customerId && String(notif.customerId) === String(currentUser.id))
+        if (isMine) {
+          sendCustomerNotification({
+            title: notif.title,
+            body: notif.body,
+            url: notif.url,
+          })
+        }
+      })
       .subscribe()
 
     // فحص دوري خفيف كل 2.5 ثانية للطلبات الموثّقة فقط لضمان التزامن عند ضعف الشبكة
@@ -437,6 +389,123 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
       supabase.removeChannel(privateChannel)
     }
   }, [authUserId, notify, setDb])
+
+  // 3. مزامنة بيانات الإدارة الحساسة (المواد الخام، التحضيرات، الوصفات، وإعدادات الدفع البنكية) للأدمن فقط
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !authUserId || !isAdmin) return
+
+    let isMounted = true
+
+    const fetchAdminSecrets = async () => {
+      try {
+        const [ingsRes, prepsRes, recipesRes, payRes] = await Promise.all([
+          supabase.from('ingredients').select('*'),
+          supabase.from('preparations').select('*'),
+          supabase.from('recipes').select('*'),
+          supabase.from('settings').select('*').eq('id', 'payment_config'),
+        ])
+        if (!isMounted) return
+        setDb((prev) => {
+          const next = { ...prev }
+          if (ingsRes.data && !ingsRes.error) {
+            next.ingredients = ingsRes.data.map(mapDbIngredient)
+          }
+          if (prepsRes.data && !prepsRes.error) {
+            next.preparations = prepsRes.data.map(mapDbPreparation)
+          }
+          if (recipesRes.data && !recipesRes.error) {
+            next.recipes = recipesRes.data.map(mapDbRecipe)
+          }
+          const paymentRow = payRes.data?.find((r) => r.id === 'payment_config')
+          if (paymentRow?.tagline) {
+            try {
+              const parsedPayment = JSON.parse(paymentRow.tagline)
+              if (parsedPayment && typeof parsedPayment === 'object') {
+                next.paymentSettings = { ...prev.paymentSettings, ...parsedPayment }
+              }
+            } catch (e) {
+              console.error('Error parsing payment config from Supabase:', e)
+            }
+          }
+          return next
+        })
+      } catch (err) {
+        console.error('Supabase admin data fetch failed:', err)
+      }
+    }
+
+    fetchAdminSecrets()
+
+    const adminChannel = supabase.channel(`kifaf-admin-${authUserId}`)
+    adminChannel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
+        if (!isMounted) return
+        if (payload.new?.id === 'payment_config' && payload.new?.tagline) {
+          try {
+            const parsedPayment = JSON.parse(payload.new.tagline)
+            if (parsedPayment && typeof parsedPayment === 'object') {
+              setDb((prev) => ({
+                ...prev,
+                paymentSettings: { ...prev.paymentSettings, ...parsedPayment },
+              }))
+            }
+          } catch (e) {
+            console.error('Error handling realtime payment config:', e)
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingredients' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, ingredients: prev.ingredients.filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const ing = mapDbIngredient(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            ingredients: prev.ingredients.some((x) => x.id === ing.id)
+              ? prev.ingredients.map((x) => (x.id === ing.id ? ing : x))
+              : [...prev.ingredients, ing],
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'preparations' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, preparations: prev.preparations.filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const prep = mapDbPreparation(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            preparations: prev.preparations.some((x) => x.id === prep.id)
+              ? prev.preparations.map((x) => (x.id === prep.id ? prep : x))
+              : [...prev.preparations, prep],
+          }))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, recipes: (prev.recipes || []).filter((x) => x.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const rec = mapDbRecipe(payload.new)
+          setDb((prev) => {
+            const list = prev.recipes || []
+            return {
+              ...prev,
+              recipes: list.some((x) => x.id === rec.id)
+                ? list.map((x) => (x.id === rec.id ? rec : x))
+                : [...list, rec],
+            }
+          })
+        }
+      })
+      .subscribe()
+
+    return () => {
+      isMounted = false
+      supabase.removeChannel(adminChannel)
+    }
+  }, [authUserId, isAdmin, setDb])
 
   return { pendingStatusUpdatesRef, liveChannelRef }
 }

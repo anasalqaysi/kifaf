@@ -6,7 +6,6 @@ import {
   normalizeWhatsappNumber,
   buildAdminPaymentWhatsAppUrl,
   buildCustomerPaymentWhatsAppUrl,
-  validateCardInput,
   authorizeGatewayPayment,
 } from '../utils/paymentMethods.js'
 
@@ -86,26 +85,24 @@ test('builds customer WhatsApp payment request URL reflecting chosen preference'
   assert.ok(decoded.includes('الحساب البنكي'))
 })
 
-test('validateCardInput and authorizeGatewayPayment enforce Luhn, expiry, CVV, and gateway adapter verification', async () => {
-  assert.equal(validateCardInput({ number: '', name: '', expiry: '', cvv: '' }).valid, false)
-  assert.equal(validateCardInput({ number: '4532 0151 1283 0367', name: 'Anas', expiry: '12/29', cvv: '123' }).valid, false)
-
-  const validCard = { number: '4532 0151 1283 0366', name: 'Anas', expiry: '12/29', cvv: '123' }
-  const cardRes = validateCardInput(validCard)
-  assert.equal(cardRes.valid, true)
-  assert.equal(cardRes.maskedLast4, '0366')
-
+test('authorizeGatewayPayment avoids raw card data and enforces hosted gateway adapter verification', async () => {
   // Cash on delivery succeeds without gateway adapter
   const cashAuth = await authorizeGatewayPayment({ method: 'cash', total: 46, phone: '0551234567' })
   assert.equal(cashAuth.authorized, true)
+  assert.equal(cashAuth.status, 'cash_on_delivery')
 
-  // Card/Apple Pay without connected gateway adapter rejects cleanly
+  // Manual WhatsApp coordination succeeds without gateway adapter
+  const manualAuth = await authorizeGatewayPayment({ method: 'whatsapp_pay', total: 46, phone: '0551234567' })
+  assert.equal(manualAuth.authorized, true)
+  assert.equal(manualAuth.status, 'pending_manual_payment')
+
+  // Card/Apple Pay without connected hosted gateway adapter rejects cleanly
   await assert.rejects(
-    authorizeGatewayPayment({ method: 'card', total: 46, phone: '0551234567', cardDetails: validCard, adapter: null }),
+    authorizeGatewayPayment({ method: 'card', total: 46, phone: '0551234567', adapter: null }),
     /قيد الربط/
   )
 
-  // With connected gateway adapter, returns verified transactionId and only passes masked metadata
+  // With connected hosted gateway adapter, returns verified transactionId and never passes raw card/CVV fields
   let receivedPayload = null
   const mockAdapter = {
     authorize: async (payload) => {
@@ -118,12 +115,15 @@ test('validateCardInput and authorizeGatewayPayment enforce Luhn, expiry, CVV, a
     total: 46,
     phone: '0551234567',
     customerName: 'سارة',
-    cardDetails: validCard,
     adapter: mockAdapter,
   })
   assert.equal(paidAuth.authorized, true)
+  assert.equal(paidAuth.status, 'paid')
   assert.equal(paidAuth.transactionId, 'tx_live_987')
-  assert.equal(receivedPayload.cardMeta.maskedLast4, '0366')
-  assert.equal('cvv' in receivedPayload.cardMeta, false)
+  assert.deepEqual(Object.keys(receivedPayload).sort(), ['amount', 'currency', 'customerName', 'method', 'phone'])
+  assert.equal(receivedPayload.currency, 'SAR')
+  assert.equal('cardMeta' in receivedPayload, false)
+  assert.equal('cardDetails' in receivedPayload, false)
+  assert.equal('cvv' in receivedPayload, false)
 })
 

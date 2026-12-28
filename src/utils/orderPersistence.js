@@ -40,6 +40,8 @@ export async function persistOrder(client, { order, customer }) {
     points_discount: safePointsDiscount,
     points_used: safePointsUsed,
     delivery_fee: safeDeliveryFee,
+    delivery_lat: order.type === 'delivery' && order.deliveryLocation?.lat != null ? Number(order.deliveryLocation.lat) : null,
+    delivery_lng: order.type === 'delivery' && order.deliveryLocation?.lng != null ? Number(order.deliveryLocation.lng) : null,
     total: safeTotal,
     coupon_code: order.coupon || null,
     payment_method: order.paymentMethod,

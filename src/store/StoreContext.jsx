@@ -32,7 +32,7 @@ export function StoreProvider({ children }) {
     const initial = load()
     // عند الربط السحابي نبدأ بقوائم نظيفة وتُجلب البيانات الفعلية حصراً من Supabase
     return isSupabaseConfigured
-      ? { ...initial, products: [], ingredients: [], preparations: [], recipes: [], coupons: [], offers: [], customers: [], orders: [] }
+      ? { ...initial, products: [], productAvailability: {}, ingredients: [], preparations: [], recipes: [], coupons: [], offers: [], customers: [], orders: [], notifications: [] }
       : initial
   })
   const [authUser, setAuthUser] = useState(null)
@@ -144,6 +144,22 @@ export function StoreProvider({ children }) {
   // حساب توفر المنتج الحقيقي بناءً على مخزون المواد الخام ونصف المصنّعة (والوصفة الحية والإضافات المرتبطة)
   const getProductAvailability = useCallback((p, selectedAddons = []) => {
     if (!p) return { available: false, maxServings: 0, limitingIngredient: null }
+
+    // للزوار والعملاء في وضع السحابة (حيث تخضع المكونات والوصفات لـ RLS خاص بالأدمن)، نعتمد على دالة التوفر العامة
+    if (isSupabaseConfigured && (db.ingredients || []).length === 0 && (db.preparations || []).length === 0) {
+      const rpcEntry = db.productAvailability?.[p.id]
+      if (rpcEntry) {
+        const maxServings = Math.max(0, Number(rpcEntry.maxServings) || 0)
+        return {
+          available: Boolean(rpcEntry.available) && maxServings > 0,
+          maxServings,
+          limitingIngredient: null,
+        }
+      }
+      const stock = Math.max(0, Number(p.stock) || 0)
+      return { available: stock > 0, maxServings: stock, limitingIngredient: null }
+    }
+
     const recipe = resolveProductRecipe(p, db.recipes || [])
     const addonItems = getAddonRecipeItems(selectedAddons)
     const combined = [...recipe, ...addonItems]
@@ -168,7 +184,7 @@ export function StoreProvider({ children }) {
       maxServings,
       limitingIngredient,
     }
-  }, [db.ingredients, db.preparations, db.recipes])
+  }, [db.ingredients, db.preparations, db.recipes, db.productAvailability])
 
   // ---------- Cart ----------
   const addToCart = (p, selectedAddons = []) => {

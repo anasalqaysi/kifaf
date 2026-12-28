@@ -11,84 +11,22 @@ export const DEFAULT_PAYMENT_SETTINGS = {
   defaultPaymentLink: '',
 }
 
-const normalizeCardDigits = (value = '') => String(value)
-  .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
-  .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-  .replace(/\D/g, '')
-
-export function validateCardInput(cardDetails = {}) {
-  const num = normalizeCardDigits(cardDetails.number)
-  if (num.length < 13 || num.length > 19) {
-    return { valid: false, error: 'أدخل رقم بطاقة بنكية صحيحًا (من 13 إلى 19 رقمًا).' }
-  }
-  let sum = 0
-  let shouldDouble = false
-  for (let i = num.length - 1; i >= 0; i--) {
-    let digit = Number(num[i])
-    if (shouldDouble) {
-      digit *= 2
-      if (digit > 9) digit -= 9
-    }
-    sum += digit
-    shouldDouble = !shouldDouble
-  }
-  if (sum % 10 !== 0) {
-    return { valid: false, error: 'رقم البطاقة البنكية غير صالح، يرجى التحقق منه.' }
-  }
-  const holderName = String(cardDetails.name || '').trim()
-  if (holderName.length < 2) {
-    return { valid: false, error: 'أدخل اسم حامل البطاقة كما يظهر على البطاقة.' }
-  }
-  const expMatch = String(cardDetails.expiry || '').trim().match(/^(0[1-9]|1[0-2])\/(\d{2})$/)
-  if (!expMatch) {
-    return { valid: false, error: 'أدخل تاريخ انتهاء البطاقة بصيغة شهر/سنة (MM/YY).' }
-  }
-  const expMonth = Number(expMatch[1])
-  const expYear = 2000 + Number(expMatch[2])
-  const now = new Date()
-  const currentYear = now.getFullYear()
-  const currentMonth = now.getMonth() + 1
-  if (expYear < currentYear || (expYear === currentYear && expMonth < currentMonth)) {
-    return { valid: false, error: 'تاريخ صلاحية البطاقة منتهٍ.' }
-  }
-  const cvv = normalizeCardDigits(cardDetails.cvv)
-  if (cvv.length < 3 || cvv.length > 4) {
-    return { valid: false, error: 'أدخل رمز الأمان (CVV) المكوّن من 3 أو 4 أرقام.' }
-  }
-  return {
-    valid: true,
-    maskedLast4: num.slice(-4),
-    expiry: `${expMatch[1]}/${expMatch[2]}`,
-    holderName,
-  }
-}
-
 /**
  * نقطة الربط الموحدة لبوابة الدفع الإلكتروني (Moyasar / Tap / HyperPay).
- * لا تخزن بيانات البطاقة الخام أبداً، وتشترط وجود مزود دفع مربوط لتأكيد الدفع الإلكتروني.
+ * لا تجمع أو تمرّر بيانات البطاقة الخام أو CVV نهائياً؛ تعتمد حصراً على SDK/Hosted Form الرسمي للمزود.
  */
 export async function authorizeGatewayPayment({
   method,
   total,
   phone,
   customerName,
-  cardDetails,
   adapter = typeof window !== 'undefined' ? window.KifafPaymentGateway : null,
 }) {
   if (method === 'cash') {
     return { authorized: true, status: 'cash_on_delivery', transactionId: null }
   }
-  let sanitizedCardMeta = null
-  if (method === 'card') {
-    const check = validateCardInput(cardDetails)
-    if (!check.valid) {
-      throw new Error(check.error)
-    }
-    sanitizedCardMeta = {
-      maskedLast4: check.maskedLast4,
-      expiry: check.expiry,
-      holderName: check.holderName,
-    }
+  if (isManualCoordinationPayment(method)) {
+    return { authorized: true, status: 'pending_manual_payment', transactionId: null }
   }
   if (!adapter || typeof adapter.authorize !== 'function') {
     throw new Error('بوابة الدفع الإلكتروني قيد الربط حالياً، يرجى اختيار الدفع عند الاستلام أو التحويل المباشر.')
@@ -99,7 +37,6 @@ export async function authorizeGatewayPayment({
     currency: 'SAR',
     phone,
     customerName,
-    cardMeta: sanitizedCardMeta,
   })
   if (!result || !result.authorized || !result.transactionId) {
     throw new Error(result?.error || 'لم يتم اعتماد عملية الدفع من المزود، يرجى المحاولة مجدداً.')
@@ -225,9 +162,9 @@ export function buildAdminPaymentWhatsAppUrl({
  */
 export function buildCustomerPaymentWhatsAppUrl({
   order,
-  cafeWhatsapp = '966500000000',
+  cafeWhatsapp = '966559457945',
 }) {
-  const cleanCafePhone = normalizeWhatsappNumber(cafeWhatsapp, '966500000000')
+  const cleanCafePhone = normalizeWhatsappNumber(cafeWhatsapp, '966559457945')
   if (!order) return `https://wa.me/${cleanCafePhone}`
 
   const totalText = `${formatAmount(order.total || 0)} ريال`
