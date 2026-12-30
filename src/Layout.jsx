@@ -8,6 +8,7 @@ import {
 } from './utils/notifications.js'
 import { isActiveOrder } from './utils/orderStatus.js'
 import { normalizeWhatsappNumber } from './utils/paymentMethods.js'
+import { DEFAULT_BRANCH_COORDS } from './utils/deliveryZones.js'
 import { CartDrawer } from './components/CartDrawer.jsx'
 import { FloatingActiveOrderBar } from './components/FloatingActiveOrderBar.jsx'
 import { ForceChangePasswordModal } from './components/ForceChangePasswordModal.jsx'
@@ -115,7 +116,11 @@ export default function Layout() {
     return (isCustomerMatch || isRecentSession || isSavedLocal) && isActiveOrder(o)
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
-  const waDigits = normalizeWhatsappNumber(db.settings?.whatsapp, '966559457945')
+  const rawWa = String(db.settings?.whatsapp || '').trim()
+  const waDigits = normalizeWhatsappNumber(rawWa && rawWa !== '966500000000' ? rawWa : '966559457945', '966559457945')
+  const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
+  const mapUrl = `https://maps.google.com/?q=${branchCoords.lat || DEFAULT_BRANCH_COORDS.lat},${branchCoords.lng || DEFAULT_BRANCH_COORDS.lng}`
+  const tiktokUrl = db.settings?.tiktok || 'https://www.tiktok.com/@kifaf.cafe'
 
   return (
     <div className="site-wrapper">
@@ -139,63 +144,73 @@ export default function Layout() {
 
       <footer className="footer kifaf-footer">
         <div className="container footer-content-wrap">
-          <div className="footer-meta-line">
-            <span className="footer-title">كِفاف (Kifaf)</span>
-            <span className="footer-dot">•</span>
-            <span className="footer-sub">{db.settings.hours}</span>
-          </div>
-
-          <div className="footer-contact-line" aria-label="بيانات التواصل والعنوان">
-            <a
-              href="tel:+966559457945"
-              className="footer-link-btn"
-              dir="ltr"
-            >
-              0559457945
-            </a>
-            <span className="footer-sep">•</span>
+          <div className="footer-icon-row" aria-label="روابط التواصل والموقع">
             <a
               href={`https://wa.me/${waDigits}`}
               target="_blank"
               rel="noreferrer"
-              className="footer-link-btn"
+              className="footer-icon-btn"
+              aria-label="واتساب: 0559457945"
+              title="واتساب: 0559457945"
             >
-              واتساب
+              {I.wa}
             </a>
-            <span className="footer-sep">•</span>
-            <a href="mailto:kifaf.cafe@gmail.com" className="footer-link-btn" dir="ltr">
-              kifaf.cafe@gmail.com
+            <a
+              href="mailto:kifaf.cafe@gmail.com"
+              className="footer-icon-btn"
+              aria-label="البريد الإلكتروني: kifaf.cafe@gmail.com"
+              title="kifaf.cafe@gmail.com"
+            >
+              {I.mail}
             </a>
-            <span className="footer-sep">•</span>
-            <span className="footer-sub">جازان - حي الشاطئ</span>
-          </div>
-
-          <div className="footer-kyc-line" aria-label="بيانات التوثيق والضريبة">
-            <span className="footer-sub">وثيقة العمل الحر: FL-912154638</span>
-            <span className="footer-sep">•</span>
-            <span className="footer-sub">غير خاضع لضريبة القيمة المضافة</span>
+            <a
+              href={tiktokUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="footer-icon-btn"
+              aria-label="تيك توك: @kifaf.cafe"
+              title="تيك توك: @kifaf.cafe"
+            >
+              {I.tiktok}
+            </a>
+            <a
+              href={mapUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="footer-icon-btn"
+              aria-label="الموقع: جازان - حي الشاطئ"
+              title="جازان - حي الشاطئ"
+            >
+              {I.pin}
+            </a>
           </div>
 
           <div className="footer-legal-links" aria-label="روابط السياسات القانونية">
             <Link to="/refund-policy" className="footer-link-btn">
-              سياسة الاسترجاع والإلغاء
+              الاسترجاع
             </Link>
             <span className="footer-sep">•</span>
             <Link to="/shipping-policy" className="footer-link-btn">
-              سياسة الشحن والتوصيل
+              التوصيل
             </Link>
             <span className="footer-sep">•</span>
             <Link to="/terms" className="footer-link-btn">
-              الشروط والأحكام
+              الشروط
             </Link>
             <span className="footer-sep">•</span>
             <Link to="/privacy-policy" className="footer-link-btn">
-              سياسة الخصوصية
+              الخصوصية
             </Link>
           </div>
 
+          <div className="footer-meta-line">
+            <span className="footer-title">كِفاف</span>
+            <span className="footer-dot">•</span>
+            <span className="footer-sub">{db.settings.hours}</span>
+          </div>
+
           <div className="footer-copy-line">
-            <span className="footer-copy">جميع الحقوق محفوظة © {CURRENT_YEAR} {db.settings.name}</span>
+            <span className="footer-copy">FL-912154638 • غير خاضع للضريبة • © {CURRENT_YEAR} {db.settings.name}</span>
           </div>
         </div>
       </footer>

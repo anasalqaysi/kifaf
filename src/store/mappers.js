@@ -131,9 +131,10 @@ export function mapDbCoupon(row) {
 
 export function mapDbSettings(row) {
   if (!row) return null
+  const rawWa = String(row.whatsapp || '').trim()
   return {
     name: row.name || 'كفاف',
-    whatsapp: row.whatsapp || '966559457945',
+    whatsapp: rawWa && rawWa !== '966500000000' ? rawWa : '966559457945',
     pointsPerRiyal: Number(row.points_per_riyal) || 1,
     redeemPoints: Number(row.redeem_points) || 100,
     redeemValue: Number(row.redeem_value) || 10,

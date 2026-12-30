@@ -177,6 +177,33 @@ img { display: block; max-width: 100%; }
 .footer-sub {
   color: var(--muted);
 }
+.footer-icon-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.footer-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--brand-burgundy);
+  background: rgba(255, 250, 242, 0.72);
+  border: 1px solid rgba(110, 31, 39, 0.22);
+  transition: background 0.2s, transform 0.2s, border-color 0.2s;
+}
+.footer-icon-btn:hover {
+  background: #fffaf2;
+  border-color: var(--brand-burgundy);
+  transform: translateY(-1px);
+}
+.footer-icon-btn .icon {
+  width: 18px;
+  height: 18px;
+}
 .footer-contact-line,
 .footer-kyc-line,
 .footer-legal-links {

@@ -991,7 +991,7 @@ body::before {
    Floats cleanly above the floating bottom nav bar so nav icons stay visible.
    ========================================================================== */
 .modal.payment-modal {
-  z-index: 94;
+  z-index: 120;
   background: rgba(34, 14, 17, 0.44);
   backdrop-filter: blur(5px);
   padding: 14px 12px calc(90px + env(safe-area-inset-bottom));
