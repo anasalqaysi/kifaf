@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
 import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
+import { formatPreorderTime } from '../utils/preorder.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -11,11 +13,27 @@ import {
 
 
 export function CustomerOrderCard({ o, whatsappNumber }) {
-  const { db } = useStore()
+  const { db, user, cancelMyOrder } = useStore()
+  const [cancelling, setCancelling] = useState(false)
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
   const isDelivery = o.type === 'delivery'
   const isCancelled = o.status === 'ملغي'
   const isCompleted = o.status === 'مكتمل'
+  const canCancel = Boolean(user && o.status === 'جديد')
+
+  const handleCancel = async () => {
+    if (!canCancel || cancelling) return
+    const confirmed = window.confirm(
+      `هل أنت متأكد من إلغاء الطلب #${o.no}؟${isManualCoordinationPayment(o.paymentMethod) ? '\nإذا كنت قد حوّلت المبلغ، تواصل معنا عبر واتساب لاسترجاعه.' : ''}`
+    )
+    if (!confirmed) return
+    setCancelling(true)
+    try {
+      await cancelMyOrder(o.id)
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   const steps = [
     { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
@@ -77,6 +95,25 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
           {dateStr && (
             <div style={{ fontSize: 12, color: 'var(--muted, #8e8076)', marginTop: 4 }}>
               {dateStr}
+            </div>
+          )}
+          {o.scheduledFor && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                marginTop: 6,
+                padding: '3px 9px',
+                borderRadius: 999,
+                background: 'rgba(180, 114, 15, 0.12)',
+                color: '#8a5508',
+                border: '1px solid rgba(180, 114, 15, 0.25)',
+                fontSize: 11.5,
+                fontWeight: 700,
+              }}
+            >
+              طلب مسبق · {formatPreorderTime(o.scheduledFor)}
             </div>
           )}
         </div>
@@ -273,6 +310,17 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
           >
             تتبع الطلب ↗
           </Link>
+          {canCancel && (
+            <button
+              type="button"
+              className="btn btn-danger btn-xs"
+              disabled={cancelling}
+              onClick={handleCancel}
+              style={{ padding: '6px 12px', fontSize: 12 }}
+            >
+              {cancelling ? 'جارٍ الإلغاء...' : 'إلغاء الطلب'}
+            </button>
+          )}
         </div>
       </div>
     </li>

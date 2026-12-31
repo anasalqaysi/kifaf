@@ -6,6 +6,7 @@ import {
   computeCartLineUnitPrice,
 } from '../utils/productHelpers.js'
 import { useOverlay } from '../components/useOverlay.js'
+import { formatLeadTimeBadge } from '../utils/preorder.js'
 
 function ProductImageLightbox({ images, initialIndex = 0, title, onClose }) {
   const modalRef = useOverlay(onClose)
@@ -239,6 +240,7 @@ export function ProductCard({ p }) {
   const currentSrc = images[safeIdx] || '/icon-192.png'
   const pricing = getEffectiveProductPrice(p)
   const hasAddons = addons.length > 0
+  const preorderBadge = formatLeadTimeBadge(p.leadTimeHours)
 
   const stepImage = (delta, e) => {
     e.stopPropagation()
@@ -307,6 +309,28 @@ export function ProductCard({ p }) {
         </div>
         <div className="kifaf-card-bottom">
           <h2 className="kifaf-card-title">{p.name}</h2>
+          {preorderBadge && (
+            <p
+              className="kifaf-card-preorder"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                margin: 0,
+                fontSize: 12,
+                fontWeight: 500,
+                color: 'var(--brand-burgundy, #6e1f27)',
+                opacity: 0.78,
+                lineHeight: 1.4,
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
+                <circle cx="12" cy="12" r="9.5" />
+                <polyline points="12 7 12 12 15.5 14" />
+              </svg>
+              <span>{preorderBadge}</span>
+            </p>
+          )}
           {p.desc && <p className="kifaf-card-desc">{p.desc}</p>}
           <div className="kifaf-card-actions">
             <div className="kifaf-card-price" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

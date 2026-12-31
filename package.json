@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/tests/pricing.test.js src/tests/costing.test.js src/tests/inventory.test.js src/tests/productHelpers.test.js src/tests/imageUpload.test.js src/tests/deliveryZones.test.js src/tests/orderPersistence.test.js src/tests/orderNotes.test.js src/tests/audio.test.js src/tests/tracking.test.js src/tests/paymentMethods.test.js src/tests/cryptoUtils.test.js src/tests/orderStatusTransition.test.js src/tests/notifications.test.js",
+    "test": "node --test src/tests/pricing.test.js src/tests/costing.test.js src/tests/inventory.test.js src/tests/productHelpers.test.js src/tests/imageUpload.test.js src/tests/deliveryZones.test.js src/tests/orderPersistence.test.js src/tests/orderNotes.test.js src/tests/audio.test.js src/tests/tracking.test.js src/tests/paymentMethods.test.js src/tests/cryptoUtils.test.js src/tests/orderStatusTransition.test.js src/tests/notifications.test.js src/tests/preorder.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

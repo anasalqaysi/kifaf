@@ -73,7 +73,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
       <form className="box payment-modal-box checkout" ref={dialogRef} tabIndex={-1} onSubmit={confirm} onClick={(event) => event.stopPropagation()} noValidate>
         <header className="checkout-header">
           <div>
-            <span className="checkout-store">كفاف <span dir="ltr">mini cafe</span></span>
+            <span className="checkout-store">كفاف <span dir="ltr">home cafe</span></span>
             <h2 id="checkout-title">إتمام الطلب</h2>
           </div>
           <button className="checkout-close" type="button" disabled={processing} onClick={onClose} aria-label="العودة إلى السلة">{I.x}</button>

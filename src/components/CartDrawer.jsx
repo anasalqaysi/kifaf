@@ -4,6 +4,14 @@ import { useStore, money } from '../store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
 import { formatPickupLocationName } from '../utils/deliveryZones.js'
+import {
+  getOrderMaxLeadHours,
+  hasMixedPreorderAndInstant,
+  formatLeadTimeLabel,
+  validatePreorderTime,
+  buildPreorderDayOptions,
+  buildPreorderTimeSlots,
+} from '../utils/preorder.js'
 import { DeliveryMap } from './DeliveryMap.jsx'
 import { useOverlay } from './useOverlay.js'
 import PaymentModal from './Checkout.jsx'
@@ -23,6 +31,8 @@ export function CartDrawer() {
   const [cp, setCp] = useState(null)
   const [msg, setMsg] = useState('')
   const [usePts, setUsePts] = useState(false)
+  const [selectedDayKey, setSelectedDayKey] = useState('')
+  const [scheduledFor, setScheduledFor] = useState('')
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const checkoutMode = db?.paymentSettings?.checkoutMode || 'direct'
@@ -55,6 +65,14 @@ export function CartDrawer() {
   }
 
   const hasPickedLocation = Boolean(deliveryLocation?.lat && deliveryLocation?.lng)
+  const maxLeadHours = getOrderMaxLeadHours(cartLines)
+  const isMixedCart = hasMixedPreorderAndInstant(cartLines)
+  const preorderDays = maxLeadHours > 0 ? buildPreorderDayOptions(maxLeadHours) : []
+  const activeDayKey = preorderDays.some((d) => d.key === selectedDayKey) ? selectedDayKey : (preorderDays[0]?.key || '')
+  const preorderSlots = maxLeadHours > 0 ? buildPreorderTimeSlots(activeDayKey, maxLeadHours) : []
+  const effectiveScheduledIso = maxLeadHours > 0
+    ? (preorderSlots.some((slot) => slot.iso === scheduledFor) ? scheduledFor : (preorderSlots[0]?.iso || ''))
+    : ''
   const validatedCp = cp?.coupon?.code ? s.applyCoupon(cp.coupon.code, cartSubtotal) : null
   const activeCoupon = validatedCp && !validatedCp.error ? validatedCp.coupon : null
   const couponDiscount = validatedCp && !validatedCp.error ? validatedCp.discount : 0
@@ -97,6 +115,13 @@ export function CartDrawer() {
         return
       }
     }
+    if (maxLeadHours > 0) {
+      const check = validatePreorderTime(effectiveScheduledIso, maxLeadHours)
+      if (!check.valid) {
+        s.notify(check.error)
+        return
+      }
+    }
     if (!user) {
       setShowAuthModal(true)
     } else {
@@ -108,6 +133,12 @@ export function CartDrawer() {
   const handleCompleteOrder = async ({ paymentMethod, confirmedPhone }) => {
     const currentName = user?.name || name || 'عميل كفاف'
     const finalPhone = confirmedPhone || user?.phone || phone
+    let scheduledIso = null
+    if (maxLeadHours > 0) {
+      const check = validatePreorderTime(effectiveScheduledIso, maxLeadHours)
+      if (!check.valid) throw new Error(check.error)
+      scheduledIso = check.iso
+    }
     const o = await s.placeOrder({
       name: currentName,
       phone: finalPhone,
@@ -121,6 +152,7 @@ export function CartDrawer() {
       deliveryLocation,
       deliveryZone,
       address,
+      scheduledFor: scheduledIso,
     })
 
     try {
@@ -164,7 +196,7 @@ export function CartDrawer() {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'contents' }}>
+          <>
             <div className="body">
               {cartLines.map((l) => {
                 const lineImg = [...(l.selectedAddons || [])].reverse().find((a) => a.img)?.img || l.p.img
@@ -264,6 +296,67 @@ export function CartDrawer() {
                 </div>
               )}
 
+              {maxLeadHours > 0 && (
+                <div className="cart-preorder-box">
+                  <div className="cart-preorder-head">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9.5" />
+                      <polyline points="12 7 12 12 15.5 14" />
+                    </svg>
+                    <span>
+                      موعد {type === 'delivery' ? 'التوصيل' : 'الاستلام'} المطلوب ({formatLeadTimeLabel(maxLeadHours)} على الأقل)
+                    </span>
+                  </div>
+
+                  <div className="cart-preorder-strip" role="radiogroup" aria-label="اختر اليوم">
+                    {preorderDays.map((day) => {
+                      const active = day.key === activeDayKey
+                      return (
+                        <button
+                          key={day.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`cart-preorder-day${active ? ' on' : ''}`}
+                          onClick={() => {
+                            setSelectedDayKey(day.key)
+                            const nextSlots = buildPreorderTimeSlots(day.key, maxLeadHours)
+                            if (nextSlots[0]) setScheduledFor(nextSlots[0].iso)
+                          }}
+                        >
+                          <strong>{day.label}</strong>
+                          <span>{day.dateLabel}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="cart-preorder-slots" role="radiogroup" aria-label="اختر الوقت">
+                    {preorderSlots.map((slot) => {
+                      const active = slot.iso === effectiveScheduledIso
+                      return (
+                        <button
+                          key={slot.iso}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`cart-preorder-slot${active ? ' on' : ''}`}
+                          onClick={() => setScheduledFor(slot.iso)}
+                        >
+                          {slot.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {isMixedCart && (
+                    <p className="cart-preorder-note">
+                      سلتك تحتوي على صنف طلب مسبق. سيُسلَّم الطلب كاملاً في الموعد المحدد — أو يمكنك طلب القهوة في طلب مستقل للاستلام الفوري.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <textarea
                 rows="2"
                 aria-label="ملاحظات الطلب"
@@ -323,7 +416,7 @@ export function CartDrawer() {
                 type="button"
                 onClick={handleProceed}
                 disabled={type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered)}
-                style={{ width: '100%', minHeight: 48, fontSize: 16, justifyContent: 'center' }}
+                style={{ width: '100%', justifyContent: 'center' }}
               >
                 {type === 'delivery' && !hasPickedLocation ? (
                   'حدد موقع التوصيل على الخريطة أولاً'
@@ -338,7 +431,7 @@ export function CartDrawer() {
                 )}
               </button>
             </footer>
-          </div>
+          </>
         )}
       </aside>
 

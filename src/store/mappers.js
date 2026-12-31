@@ -32,6 +32,7 @@ export function mapDbOrder(row) {
     deliveryLocation,
     deliveryZone,
     mapLink,
+    scheduledFor: row.scheduled_for || null,
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   }
 }
@@ -75,6 +76,7 @@ export function mapDbProduct(row) {
     recipeId: row.recipe_id ? String(row.recipe_id) : '',
     recipe: Array.isArray(row.recipe) ? row.recipe : [],
     addons: normalizeProductAddons(row.addons),
+    leadTimeHours: Math.max(0, Number(row.lead_time_hours) || 0),
   }
 }
 

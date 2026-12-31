@@ -7,11 +7,12 @@ input[type="checkbox"], input[type="radio"] { min-height: 0; flex-shrink: 0; acc
 textarea { resize: vertical; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:focus-visible, a:focus-visible { outline: 3px solid #b58c58; outline-offset: 3px; }
-.btn { min-height: 44px; max-width: 100%; white-space: normal; line-height: 1.6; text-align: center; padding: 10px 18px; }
-.btn-sm, .btn-xs { min-height: 44px; font-size: 14px; padding: 8px 12px; }
+.btn { min-height: 40px; max-width: 100%; white-space: normal; line-height: 1.5; text-align: center; padding: 8px 16px; font-size: 14px; }
+.btn-sm { min-height: 36px; font-size: 12.5px; padding: 6px 12px; }
+.btn-xs { min-height: 32px; font-size: 12px; padding: 5px 10px; }
 .btn-primary { background: var(--brand-wine); color: var(--brand-cream); }
 .btn-outline { border: 1px solid var(--brand-wine); color: var(--brand-wine); }
-.chip { min-height: 44px; line-height: 1.5; }
+.chip { min-height: 36px; font-size: 13px; padding: 6px 13px; line-height: 1.4; }
 .panel, .stat, .metric-box, .form > div, .two > div, .cols > *, .calc-controls > *, .recipe-row > *, .field { min-width: 0; }
 h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anywhere; }
 .two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
@@ -33,7 +34,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .modal .box { position: relative; width: min(680px, 100%); max-height: calc(var(--visible-height, 100dvh) - 32px); overscroll-behavior: contain; padding: 24px; scrollbar-gutter: stable; }
 .dialog-heading { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; margin-bottom: 24px; }
 .dialog-heading h3 { margin: 8px 0 0; line-height: 1.5; font-size: 21px; }
-.dialog-close { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 18px; }
+.dialog-close { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; background: rgba(110, 31, 39, 0.07); color: #5c1920; border: 0; border-radius: 999px; font-size: 15px; line-height: 1; }
 .dialog-close-corner { position: absolute; top: 12px; left: 12px; }
 .checkout-auth-header { padding-left: 48px; }
 .modal .form > .actions { position: sticky; bottom: -24px; background: var(--bg-2); padding-block: 14px; border-top: 1px solid var(--line); z-index: 2; }
@@ -203,11 +204,11 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 .drawer .body { overscroll-behavior: contain; padding: 16px 20px; }
 .drawer .line { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px 12px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 .drawer .line .qty { grid-column: 2; justify-self: start; }
-.qty button { width: 44px; height: 44px; }
-.qty > span { min-width: 30px !important; }
-.seg button { min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; }
+.qty button { width: 34px; height: 34px; }
+.qty > span { min-width: 26px !important; }
+.seg button { min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; }
 .delivery-option-fee { margin: 0; font-size: 12px; }
-.drawer footer { padding: 12px 20px max(16px, env(safe-area-inset-bottom)); gap: 6px; max-height: calc(var(--visible-height, 100dvh) * .45); overflow-y: auto; }
+.drawer footer { flex: none; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); gap: 6px; overflow: visible; }
 .sum { gap: 12px; line-height: 1.7; }
 .sum > span { min-width: 0; }
 .sum > span:last-child { text-align: left; }
@@ -221,12 +222,12 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 /* Map controls share a toolbar; the map uses the device's available height. */
 .delivery-map-canvas { height: clamp(280px, 48dvh, 480px) !important; }
 .delivery-map-wrapper[data-mode="picker"] .delivery-map-canvas { height: clamp(200px, 30dvh, 280px) !important; }
-.leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; }
+.leaflet-control-zoom a { width: 34px !important; height: 34px !important; line-height: 34px !important; font-size: 16px !important; }
 .admin-toolbar-actions > div { min-width: 0; }
 .admin-quick-templates { padding: 12px; width: 100%; background: var(--bg); border-radius: 12px; }
 .admin-quick-templates > span { flex-basis: 100%; }
 .drawing-active-bar > div { flex-wrap: wrap; }
-.map-picker-topbar .btn-detect-gps { min-height: 44px; white-space: normal; }
+.map-picker-topbar .btn-detect-gps { min-height: 36px; font-size: 12.5px; padding: 6px 14px; white-space: normal; }
 .eval-content { min-width: 0; }
 .delivery-evaluation-bar { padding: 12px; }
 
@@ -382,7 +383,7 @@ h1, h2, h3, h4, p, .nm, .stock-row, .pill, .order-type-tag { overflow-wrap: anyw
 @media (orientation: landscape) and (max-height: 600px) {
   .modal .box { max-height: calc(var(--visible-height, 100dvh) - 24px); }
   .drawer { width: min(580px, 100%); }
-  .drawer footer { max-height: calc(var(--visible-height, 100dvh) * .48); }
+  .drawer footer { max-height: none; overflow: visible; }
   .drawer .body { min-height: 100px; }
 }
 

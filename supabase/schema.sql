@@ -147,6 +147,8 @@ alter table public.products add column if not exists recipe_id text references p
 alter table public.products add column if not exists discount_type text not null default 'none';
 alter table public.products add column if not exists discount_value numeric not null default 0;
 alter table public.products add column if not exists addons jsonb default '[]'::jsonb;
+alter table public.products add column if not exists lead_time_hours int not null default 0;
+alter table public.orders add column if not exists scheduled_for timestamptz;
 alter table public.ingredients add column if not exists package_price numeric not null default 0;
 alter table public.ingredients add column if not exists package_size numeric not null default 0;
 alter table public.customers add column if not exists welcome_bonus_claimed boolean not null default false;
@@ -510,6 +512,172 @@ from public.get_public_product_availability();
 revoke all on public.product_availability from public;
 grant select on public.product_availability to anon, authenticated;
 
+-- دالة ذرية آمنة لإلغاء طلب العميل طالما حالته «جديد» فقط (قبل بدء التحضير)
+create or replace function public.cancel_my_order(p_order_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_owner_id text := private.current_customer_id();
+  v_order public.orders%rowtype;
+  v_customer public.customers%rowtype;
+  v_item jsonb;
+  v_item_id text;
+  v_item_qty int;
+  v_prod public.products%rowtype;
+  v_linked_recipe public.recipes%rowtype;
+  v_recipe_items jsonb;
+  v_part jsonb;
+  v_part_type text;
+  v_part_id text;
+  v_part_unit text;
+  v_part_amt numeric;
+  v_restore numeric;
+  v_addon jsonb;
+  v_addon_type text;
+  v_addon_id text;
+  v_addon_unit text;
+  v_addon_amt numeric;
+begin
+  if v_owner_id is null then
+    raise exception 'AUTH_REQUIRED';
+  end if;
+
+  select * into v_order
+  from public.orders
+  where id = p_order_id
+  for update;
+
+  if not found then
+    raise exception 'ORDER_NOT_FOUND';
+  end if;
+
+  if v_order.customer_id is distinct from v_owner_id and not private.is_kifaf_admin() then
+    raise exception 'ORDER_FORBIDDEN';
+  end if;
+
+  if v_order.status <> 'جديد' then
+    raise exception 'ORDER_ALREADY_PREPARING';
+  end if;
+
+  -- إعادة المخزون والمواد الخام ونصف المصنّعة بنفس منطق الخصم
+  if v_order.items is not null and jsonb_typeof(v_order.items) = 'array' then
+    for v_item in select * from jsonb_array_elements(v_order.items)
+    loop
+      v_item_id := coalesce(v_item ->> 'id', '');
+      v_item_qty := greatest(0, coalesce((v_item ->> 'qty')::int, 0));
+
+      if v_item_id <> '' and v_item_qty > 0 then
+        select * into v_prod
+        from public.products
+        where id = v_item_id
+        for update;
+
+        if found then
+          v_recipe_items := v_prod.recipe;
+          if v_prod.recipe_id is not null and btrim(v_prod.recipe_id) <> '' then
+            select * into v_linked_recipe
+            from public.recipes
+            where id = v_prod.recipe_id;
+            if found and v_linked_recipe.items is not null and jsonb_typeof(v_linked_recipe.items) = 'array' then
+              v_recipe_items := v_linked_recipe.items;
+            end if;
+          end if;
+
+          if v_recipe_items is not null and jsonb_typeof(v_recipe_items) = 'array' and jsonb_array_length(v_recipe_items) > 0 then
+            for v_part in select * from jsonb_array_elements(v_recipe_items)
+            loop
+              v_part_type := coalesce(v_part ->> 'type', 'ingredient');
+              v_part_id := coalesce(nullif(v_part ->> 'id', ''), v_part ->> 'ingredientId', '');
+              v_part_unit := coalesce(v_part ->> 'unit', '');
+              v_part_amt := greatest(0, coalesce((v_part ->> 'amount')::numeric, 0)) * v_item_qty;
+
+              if v_part_id <> '' and v_part_amt > 0 then
+                if v_part_type = 'prep' then
+                  update public.preparations
+                  set stock = round((stock + private.convert_unit(v_part_amt, v_part_unit, coalesce(yield_unit, 'جرام')))::numeric, 4)
+                  where id = v_part_id;
+                else
+                  update public.ingredients
+                  set stock = round((stock + private.convert_unit(v_part_amt, v_part_unit, coalesce(unit, 'جرام')))::numeric, 4)
+                  where id = v_part_id;
+                end if;
+              end if;
+            end loop;
+          else
+            update public.products
+            set stock = coalesce(stock, 0) + v_item_qty
+            where id = v_prod.id;
+          end if;
+        end if;
+
+        if v_item ? 'addons' and jsonb_typeof(v_item -> 'addons') = 'array' then
+          for v_addon in select * from jsonb_array_elements(v_item -> 'addons')
+          loop
+            v_addon_type := coalesce(v_addon ->> 'linkType', 'none');
+            v_addon_id := coalesce(v_addon ->> 'linkId', '');
+            v_addon_unit := coalesce(v_addon ->> 'linkUnit', '');
+            v_addon_amt := greatest(0, coalesce((v_addon ->> 'linkAmount')::numeric, 0)) * v_item_qty;
+
+            if v_addon_id <> '' and v_addon_amt > 0 then
+              if v_addon_type = 'prep' then
+                select private.convert_unit(v_addon_amt, v_addon_unit, coalesce(yield_unit, 'جرام'))
+                into v_restore
+                from public.preparations
+                where id = v_addon_id;
+                if found and v_restore > 0 then
+                  update public.preparations
+                  set stock = round((stock + v_restore)::numeric, 4)
+                  where id = v_addon_id;
+                end if;
+              elsif v_addon_type = 'ingredient' then
+                select private.convert_unit(v_addon_amt, v_addon_unit, coalesce(unit, 'جرام'))
+                into v_restore
+                from public.ingredients
+                where id = v_addon_id;
+                if found and v_restore > 0 then
+                  update public.ingredients
+                  set stock = round((stock + v_restore)::numeric, 4)
+                  where id = v_addon_id;
+                end if;
+              end if;
+            end if;
+          end loop;
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  -- إعادة النقاط المستبدلة وعكس النقاط المكتسبة لهذا الطلب
+  if v_order.customer_id is not null then
+    select * into v_customer
+    from public.customers
+    where id = v_order.customer_id
+    for update;
+
+    if found then
+      update public.customers
+      set points = greatest(
+        0,
+        coalesce(points, 0) + coalesce(v_order.points_used, 0) - coalesce(v_order.points_earned, 0)
+      )
+      where id = v_customer.id;
+    end if;
+  end if;
+
+  update public.orders
+  set status = 'ملغي'
+  where id = v_order.id;
+
+  return jsonb_build_object('id', v_order.id, 'status', 'ملغي');
+end;
+$$;
+
+revoke all on function public.cancel_my_order(text) from public, anon;
+grant execute on function public.cancel_my_order(text) to authenticated, service_role;
+
 -- =========================================================================
 -- مشغّل معالجة الطلبات الذري (Atomic Server-Side Order Processing)
 -- يتحقق من الأسعار والمخزون والكوبون والنقاط ويخصمها داخل نفس المعاملة بأمان تام
@@ -574,6 +742,7 @@ declare
   v_outside_fee numeric := null;
   v_total numeric := 0;
   v_points_earned int := 0;
+  v_max_lead_hours int := 0;
 begin
   -- التحقق من ملكية الطلب
   if not v_is_admin then
@@ -619,6 +788,8 @@ begin
     if not found then
       raise exception 'PRODUCT_NOT_FOUND: %', v_item_id;
     end if;
+
+    v_max_lead_hours := greatest(v_max_lead_hours, greatest(0, coalesce(v_prod.lead_time_hours, 0)));
 
     -- تحديد الوصفة الحية المرتبطة (من مكتبة الوصفات أو الوصفة المدمجة)
     v_recipe_items := v_prod.recipe;
@@ -775,6 +946,18 @@ begin
   end loop;
 
   v_subtotal := round(v_subtotal::numeric, 2);
+
+  -- التحقق من موعد الطلب المسبق إذا احتوت السلة على منتج يتطلب طلباً مسبقاً
+  if v_max_lead_hours > 0 then
+    if new.scheduled_for is null then
+      raise exception 'PREORDER_TIME_REQUIRED';
+    end if;
+    if new.scheduled_for < (now() + make_interval(hours => v_max_lead_hours) - interval '5 minutes') then
+      raise exception 'PREORDER_TIME_TOO_SOON';
+    end if;
+  else
+    new.scheduled_for := null;
+  end if;
 
   -- التحقق من الكوبون وتطبيقه ذرياً إن وجد
   if new.coupon_code is not null and btrim(new.coupon_code) <> '' then

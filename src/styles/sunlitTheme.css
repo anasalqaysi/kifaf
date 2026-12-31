@@ -608,15 +608,15 @@ body::before {
 
 .product-options-confirm {
   width: 100%;
-  min-height: 48px;
-  padding: 12px 20px;
+  min-height: 42px;
+  padding: 10px 18px;
   border-radius: 999px;
   background: #6e1f27;
   color: #faf4ea;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   box-shadow: 0 12px 24px -12px rgba(110, 31, 39, 0.65);
 }
@@ -685,7 +685,7 @@ body::before {
   transform: translateX(-50%);
   width: min(520px, calc(100% - 24px));
   height: auto;
-  max-height: calc(100dvh - 112px - env(safe-area-inset-bottom));
+  max-height: calc(var(--visible-height, 100dvh) - 112px - env(safe-area-inset-bottom));
   z-index: 92;
   background: rgba(255, 252, 247, 0.97);
   backdrop-filter: blur(18px);
@@ -751,6 +751,7 @@ body::before {
   padding: 12px 14px;
   gap: 10px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
 
@@ -844,18 +845,132 @@ body::before {
   border-radius: 999px;
 }
 
+/* Custom Kifaf-styled Pre-order Day & Time Slot Picker */
+.cart-preorder-box {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: #faf4ea;
+  border: 1px solid rgba(110, 31, 39, 0.12);
+}
+
+.cart-preorder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand-burgundy);
+}
+
+.cart-preorder-head svg {
+  flex: none;
+}
+
+.cart-preorder-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cart-preorder-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.cart-preorder-day {
+  flex: 0 0 auto;
+  min-width: 60px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: #fffcf7;
+  border: 1px solid rgba(110, 31, 39, 0.16);
+  color: #3d1117;
+  display: grid;
+  gap: 1px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.cart-preorder-day strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cart-preorder-day span {
+  font-size: 11px;
+  opacity: 0.72;
+  line-height: 1.25;
+}
+
+.cart-preorder-day.on {
+  background: var(--brand-burgundy);
+  border-color: var(--brand-burgundy);
+  color: #faf4ea;
+}
+
+.cart-preorder-day.on span {
+  opacity: 0.88;
+}
+
+.cart-preorder-slots {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cart-preorder-slots::-webkit-scrollbar {
+  display: none;
+}
+
+.cart-preorder-slot {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fffcf7;
+  border: 1px solid rgba(110, 31, 39, 0.16);
+  color: #3d1117;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.cart-preorder-slot.on {
+  background: var(--brand-burgundy);
+  border-color: var(--brand-burgundy);
+  color: #faf4ea;
+}
+
+.cart-preorder-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #7a6357;
+}
+
 .drawer.cart-floating-sheet textarea {
   height: 54px;
   min-height: 54px;
   max-height: 54px;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: 16px;
   border-radius: 12px;
 }
 
 .drawer.cart-floating-sheet input {
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: 16px;
   border-radius: 12px;
 }
 
@@ -867,7 +982,7 @@ body::before {
 
 /* Crisp visible footer with zero clipping */
 .drawer.cart-floating-sheet > footer {
-  flex: none;
+  flex: 0 0 auto;
   max-height: none;
   overflow: visible;
   background: rgba(250, 244, 234, 0.96);
@@ -878,9 +993,9 @@ body::before {
 
 .drawer.cart-floating-sheet > footer .btn-checkout,
 .drawer.cart-floating-sheet > footer .btn-gold {
-  min-height: 44px;
-  padding: 10px 18px;
-  font-size: 14.5px;
+  min-height: 42px;
+  padding: 9px 16px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -897,8 +1012,8 @@ body::before {
 }
 
 .cart-empty-ico {
-  width: 54px;
-  height: 54px;
+  width: 46px;
+  height: 46px;
   border-radius: 999px;
   background: rgba(110, 31, 39, 0.08);
   color: var(--brand-burgundy);
@@ -908,8 +1023,8 @@ body::before {
 }
 
 .cart-empty-ico svg {
-  width: 24px;
-  height: 24px;
+  width: 21px;
+  height: 21px;
 }
 
 .cart-empty-state strong {
@@ -1179,11 +1294,11 @@ body::before {
 
 .modal.payment-modal .checkout-submit {
   border-radius: 999px;
-  min-height: 46px;
-  padding: 10px 22px;
+  min-height: 42px;
+  padding: 9px 20px;
   background: var(--brand-burgundy);
   color: #faf4ea;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   box-shadow: 0 12px 24px -12px rgba(110, 31, 39, 0.65);
   transition: background-color .16s ease, transform .16s ease;

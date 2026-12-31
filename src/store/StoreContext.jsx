@@ -284,6 +284,7 @@ export function StoreProvider({ children }) {
     producePreparationBatch,
     whatsappLink,
     setOrderStatus,
+    cancelMyOrder,
   } = useOrderActions({
     db,
     user,
@@ -316,7 +317,7 @@ export function StoreProvider({ children }) {
     addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, updateCustomerProfile,
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
     applyCoupon, placeOrder, whatsappLink,
-    setOrderStatus, api, saveSettings, resetAll, notify,
+    setOrderStatus, cancelMyOrder, api, saveSettings, resetAll, notify,
     getProductAvailability, producePreparationBatch,
     saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
     savePaymentSettings,

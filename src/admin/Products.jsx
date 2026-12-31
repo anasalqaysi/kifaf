@@ -40,6 +40,7 @@ export function Products() {
     recipeId: '',
     recipe: [],
     addons: [],
+    leadTimeHours: 0,
   }
 
   const set = (k) => (e) =>
@@ -227,6 +228,13 @@ export function Products() {
                 </select>
               </Field>
             </div>
+
+            <Field label="مدة الطلب المسبق (بالساعات — اتركها 0 للطلب الفوري مثل القهوة)">
+              <NumInput min="0" step="1" value={ed.leadTimeHours ?? 0} onChange={set('leadTimeHours')} />
+              <small style={{ display: 'block', marginTop: 4, fontSize: 12, color: 'var(--muted)' }}>
+                مثال: 0 للتجهيز الفوري، 4 للحلا الذي يتطلب طلباً مسبقاً قبل 4 ساعات على الأقل.
+              </small>
+            </Field>
 
             <div className="two compact-fields">
               <Field label="الخصم على المنتج (اختياري)">

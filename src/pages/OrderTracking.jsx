@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
 import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
+import { formatPreorderTime } from '../utils/preorder.js'
 import { isActiveOrder } from '../utils/orderStatus.js'
 import {
   getPaymentMethodLabel,
@@ -13,7 +15,8 @@ import {
 /* ---------------- صفحة تتبع الطلب المباشرة (Live Order Tracking) ---------------- */
 export function OrderTracking() {
   const { id } = useParams()
-  const { db, user } = useStore()
+  const { db, user, cancelMyOrder } = useStore()
+  const [cancelling, setCancelling] = useState(false)
 
   // البحث عن جميع طلبات هذا العميل لتمكينه من التبديل بينها ومتابعتها إذا كان لديه أكثر من طلب
   let savedLocalOrderIds = []
@@ -109,6 +112,21 @@ export function OrderTracking() {
     order: o,
     cafeWhatsapp: cafeWaPhone,
   })
+  const canCancel = Boolean(user && isOwner && o.status === 'جديد')
+
+  const handleCancelOrder = async () => {
+    if (!canCancel || cancelling) return
+    const confirmed = window.confirm(
+      `هل أنت متأكد من إلغاء الطلب #${o.no}؟${isManualCoordinationPayment(o.paymentMethod) ? '\nإذا كنت قد حوّلت المبلغ، تواصل معنا عبر واتساب لاسترجاعه.' : ''}`
+    )
+    if (!confirmed) return
+    setCancelling(true)
+    try {
+      await cancelMyOrder(o.id)
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   return (
     <div className="container kifaf-page-container order-track-page">
@@ -157,6 +175,26 @@ export function OrderTracking() {
             {' • '}
             {typeLabels[o.type] || o.type}
           </p>
+          {o.scheduledFor && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                marginTop: 8,
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: 'rgba(180, 114, 15, 0.12)',
+                color: '#8a5508',
+                border: '1px solid rgba(180, 114, 15, 0.28)',
+                fontSize: 12.5,
+                fontWeight: 700,
+              }}
+            >
+              <span>طلب مسبق · موعد التسليم:</span>
+              <span>{formatPreorderTime(o.scheduledFor)}</span>
+            </div>
+          )}
         </div>
         <div className="order-live-badge-wrap">
           {!isCancelled ? (
@@ -177,7 +215,11 @@ export function OrderTracking() {
             {I.alert}
             <div>
               <h3>تم إلغاء هذا الطلب</h3>
-              <p>إذا كان لديك أي استفسار يمكنك التواصل مع إدارة المقهى عبر الواتساب.</p>
+              <p>
+                {o.paymentMethod === 'cash'
+                  ? 'إذا كان لديك أي استفسار يمكنك التواصل مع إدارة المقهى عبر الواتساب.'
+                  : 'إذا كنت قد أتممت التحويل أو الدفع، يرجى التواصل معنا عبر الواتساب لاسترجاع المبلغ.'}
+              </p>
             </div>
           </div>
         ) : (
@@ -406,7 +448,7 @@ export function OrderTracking() {
           {/* أزرار الإجراءات السريعة */}
           <div className="order-actions-row">
             <a
-              href={`https://wa.me/${db.settings.whatsapp}?text=${waSupportText}`}
+              href={`https://wa.me/${cafeWaPhone}?text=${waSupportText}`}
               target="_blank"
               rel="noreferrer"
               className="btn btn-wa btn-sm"
@@ -418,6 +460,17 @@ export function OrderTracking() {
               طلباتي وحسابي
             </Link>
           </div>
+          {canCancel && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={cancelling}
+              onClick={handleCancelOrder}
+              style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+            >
+              {cancelling ? 'جارٍ إلغاء الطلب...' : 'إلغاء الطلب (قبل بدء التحضير)'}
+            </button>
+          )}
         </div>
       </div>
     </div>

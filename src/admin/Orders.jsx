@@ -3,6 +3,7 @@ import { useStore, money, STATUSES } from '../store.jsx'
 import { playOrderChime, unlockAudio } from '../utils/audio.js'
 import { I } from '../components/icons.jsx'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
+import { formatPreorderTime } from '../utils/preorder.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -49,6 +50,7 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
     order.items?.length
       ? `*الأصناف:* ${order.items.map((i) => `${i.name}${i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''} × ${i.qty}`).join('، ')}`
       : null,
+    order.scheduledFor ? `*موعد التسليم (طلب مسبق):* ${formatPreorderTime(order.scheduledFor)}` : null,
     order.type === 'delivery' && order.address ?`*العنوان:* ${order.address}` : null,
     '',
     `*رابط تتبع ومتابعة الطلب مباشرة:*`,
@@ -161,6 +163,25 @@ export function Orders() {
                       <div style={{ fontWeight: 500 }}>
                         {o.items.map((i) => `${i.name}${i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''} × ${i.qty}`).join('، ')}
                       </div>
+                      {o.scheduledFor && (
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            marginTop: 5,
+                            padding: '3px 8px',
+                            borderRadius: 999,
+                            background: 'rgba(180, 114, 15, 0.14)',
+                            color: '#8a5508',
+                            border: '1px solid rgba(180, 114, 15, 0.3)',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          طلب مسبق · {formatPreorderTime(o.scheduledFor)}
+                        </div>
+                      )}
                       {o.note && <div style={{ color: 'var(--amber)', fontSize: 12, marginTop: 3 }}>ملاحظة: {o.note}</div>}
                     </td>
                     <td>

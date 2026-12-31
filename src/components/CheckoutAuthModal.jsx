@@ -16,7 +16,7 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
     requestEmailPasswordReset,
     confirmEmailPasswordReset,
   } = useStore()
-  const [mode, setMode] = useState('signup') // 'signup' | 'verify-signup' | 'login' | 'forgot' | 'verify-forgot'
+  const [mode, setMode] = useState('welcome') // 'welcome' | 'signup' | 'verify-signup' | 'login' | 'forgot' | 'verify-forgot'
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
@@ -182,61 +182,67 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
         <div className="checkout-auth-header">
           <div className="eyebrow">خطوة سريعة لتأكيد طلبك</div>
           <h3>
-            {mode === 'signup' && 'إنشاء حساب لتتبع الطلب'}
+            {mode === 'welcome' && 'سجّل دخولك لمتابعة الطلب'}
+            {mode === 'signup' && 'إنشاء حساب بالبريد الإلكتروني'}
             {mode === 'verify-signup' && 'تأكيد البريد الإلكتروني'}
             {mode === 'login' && 'تسجيل الدخول'}
             {(mode === 'forgot' || mode === 'verify-forgot') && 'استعادة كلمة المرور'}
           </h3>
           <p className="checkout-auth-sub">
-            سجّل دخولك لحفظ طلبك، تتبعه لحظياً عبر شريط التقدم، وكسب نقاط الولاء.
+            {mode === 'welcome'
+              ? 'لحفظ طلبك، تتبعه لحظياً، وكسب نقاط الولاء.'
+              : mode === 'signup'
+                ? 'أدخل بياناتك لإرسال رمز التفعيل إلى بريدك الإلكتروني.'
+                : mode === 'login'
+                  ? 'أدخل بريدك الإلكتروني وكلمة المرور للمتابعة.'
+                  : 'أكمل الخطوة التالية لتأكيد طلبك.'}
           </p>
         </div>
 
-        {(mode === 'signup' || mode === 'login') && (
-          <>
+        {mode === 'welcome' && (
+          <div className="checkout-auth-welcome">
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn checkout-auth-google-btn"
               disabled={loading}
               onClick={handleGoogleLogin}
-              style={{
-                width: '100%',
-                justifyContent: 'center',
-                gap: 10,
-                marginBottom: 14,
-                border: '1px solid var(--line)',
-                background: 'var(--card)',
-                color: 'var(--cream)',
-              }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
                 <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z" />
                 <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.3 0 10.6 0 12s.6 3.7 1.6 5.6l3.7-2.8z" />
                 <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 19.9 7.4 23 12 23z" />
               </svg>
-              <span>المتابعة السريعة باستخدام Google</span>
+              <span>المتابعة باستخدام Google</span>
             </button>
 
-            <div className="sub-tabs" style={{ marginBottom: 16 }}>
-              <button
-                type="button"
-                className={`chip ${mode === 'signup' ? 'on' : ''}`}
-                onClick={() => { setMode('signup'); setErr('') }}
-              >
-                عميل جديد
-              </button>
-              <button
-                type="button"
-                className={`chip ${mode === 'login' ? 'on' : ''}`}
-                onClick={() => { setMode('login'); setErr('') }}
-              >
-                لدي حساب مسبقاً
-              </button>
+            <div className="checkout-auth-divider" aria-hidden="true">
+              <span>أو</span>
             </div>
-          </>
+
+            <button
+              type="button"
+              className="btn btn-ghost checkout-auth-email-btn"
+              disabled={loading}
+              onClick={() => { setMode('signup'); setErr('') }}
+            >
+              إنشاء حساب بالبريد الإلكتروني
+            </button>
+
+            <button
+              type="button"
+              className="checkout-auth-login-link"
+              disabled={loading}
+              onClick={() => { setMode('login'); setErr('') }}
+            >
+              لدي حساب مسبقاً — تسجيل الدخول
+            </button>
+
+            {err && <div className="err" style={{ padding: '8px 12px', background: '#e5675a1a', borderRadius: 8 }}>{err}</div>}
+          </div>
         )}
 
+        {mode !== 'welcome' && (
         <form onSubmit={handleSubmit} className="form">
           {mode === 'signup' && (
             <>
@@ -446,22 +452,22 @@ export function CheckoutAuthModal({ onClose, onSuccess }) {
                 {resendCooldown > 0 ? `إعادة إرسال الرمز بعد ${resendCooldown} ثانية` : 'إعادة إرسال رمز جديد'}
               </button>
             )}
-            {(mode === 'verify-signup' || mode === 'forgot' || mode === 'verify-forgot') ? (
-              <button
-                className="btn btn-ghost"
-                type="button"
-                onClick={() => { setMode(mode === 'verify-signup' ? 'signup' : 'login'); setErr('') }}
-                style={{ width: '100%', justifyContent: 'center' }}
-              >
-                رجوع
-              </button>
-            ) : (
-              <button className="btn btn-ghost" type="button" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>
-                إلغاء
-              </button>
-            )}
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setErr('')
+                if (mode === 'verify-signup') setMode('signup')
+                else if (mode === 'forgot' || mode === 'verify-forgot') setMode('login')
+                else setMode('welcome')
+              }}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              رجوع
+            </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   )

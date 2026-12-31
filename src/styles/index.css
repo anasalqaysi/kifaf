@@ -187,8 +187,8 @@ img { display: block; max-width: 100%; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   color: var(--brand-burgundy);
   background: rgba(255, 250, 242, 0.72);
@@ -201,8 +201,8 @@ img { display: block; max-width: 100%; }
   transform: translateY(-1px);
 }
 .footer-icon-btn .icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 .footer-contact-line,
 .footer-kyc-line,
@@ -1453,11 +1453,80 @@ body {
 
 /* ---------------- نافذة تسجيل الدخول الذكية للطلب (Checkout Auth) ---------------- */
 .checkout-auth-box {
-  width: min(480px, 100%) !important;
+  width: min(440px, 100%) !important;
   border-radius: 26px !important;
   background: var(--card) !important;
   border: 1px solid var(--line) !important;
-  padding: 28px !important;
+  padding: 26px 22px !important;
+}
+.checkout-auth-box .form > .actions {
+  position: static;
+  background: transparent;
+  border-top: 0;
+  padding: 6px 0 0;
+  flex-direction: column;
+}
+.checkout-auth-welcome {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+.checkout-auth-google-btn {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2b0f12;
+  border: 1px solid rgba(110, 31, 39, 0.18);
+  font-size: 14.5px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px -14px rgba(43, 15, 18, 0.35);
+}
+.checkout-auth-google-btn:hover {
+  background: #fffcf7;
+  border-color: var(--brand-burgundy);
+}
+.checkout-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-block: 2px;
+}
+.checkout-auth-divider::before,
+.checkout-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.checkout-auth-email-btn {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 31, 39, 0.25);
+  color: var(--brand-burgundy);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.checkout-auth-login-link {
+  width: 100%;
+  min-height: 40px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.checkout-auth-login-link:hover {
+  color: var(--brand-burgundy);
 }
 .checkout-auth-header {
   margin-bottom: 18px;
@@ -1494,7 +1563,7 @@ body {
 .saudi-phone-input-wrap {
   display: flex;
   align-items: stretch;
-  background: var(--bg-2);
+  background: #fffcf7;
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;

@@ -34,7 +34,7 @@ export function Logo() {
     <Link to="/" className="brand-header-center">
       <div className="brand-logo-group">
         <img src="/logo.svg" alt="كفاف" className="brand-svg-logo" />
-        <span className="brand-tagline" dir="ltr">✧ mini cafe ✧</span>
+        <span className="brand-tagline" dir="ltr">✧ home cafe ✧</span>
       </div>
     </Link>
   )

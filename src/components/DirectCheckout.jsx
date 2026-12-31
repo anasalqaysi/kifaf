@@ -96,7 +96,7 @@ export default function DirectCheckout({
         <header className="checkout-header">
           <div>
             <span className="checkout-store">
-              كِفاف <span dir="ltr">mini cafe</span>
+              كِفاف <span dir="ltr">home cafe</span>
             </span>
             <h2 id="direct-checkout-title">تأكيد الطلب وتنسيق الدفع</h2>
           </div>

@@ -15,6 +15,11 @@ import {
 import { persistOrder, requireQuery } from '../utils/orderPersistence.js'
 import { evaluateDeliveryForLocation } from '../utils/deliveryZones.js'
 import { computeStatusTransition } from '../utils/orderStatusTransition.js'
+import {
+  getOrderMaxLeadHours,
+  validatePreorderTime,
+  formatPreorderTime,
+} from '../utils/preorder.js'
 import { uid, STATUSES, safeSb } from './helpers.js'
 
 export function useOrderActions({
@@ -54,6 +59,7 @@ export function useOrderActions({
     deliveryLocation = null,
     deliveryZone = null,
     address = '',
+    scheduledFor = null,
   }) => {
     if (placingOrderRef.current) throw new Error('جاري حفظ طلبك، يرجى الانتظار')
     if (!user) throw new Error('سجّل دخولك قبل تأكيد الطلب')
@@ -117,6 +123,13 @@ export function useOrderActions({
       verifiedDeliveryZone = delivery.zone || null
     }
     const hasVerifiedPhone = isValidSaudiPhone(user?.phone || '')
+    const maxLeadHours = getOrderMaxLeadHours(cartLines)
+    let verifiedScheduledFor = null
+    if (maxLeadHours > 0) {
+      const check = validatePreorderTime(scheduledFor, maxLeadHours)
+      if (!check.valid) throw new Error(check.error)
+      verifiedScheduledFor = check.iso
+    }
     const { pointsDiscount, pointsUsed, deliveryFee, total } = calculateOrderTotal({
       subtotal: cartSubtotal,
       type,
@@ -176,6 +189,7 @@ export function useOrderActions({
       pointsEarned: hasVerifiedPhone ? Math.floor(total * s.pointsPerRiyal) : 0,
       pointsCredited: true,
       paymentMethod,
+      scheduledFor: verifiedScheduledFor,
       createdAt: Date.now(),
     }
 
@@ -218,6 +232,12 @@ export function useOrderActions({
           if (msg.includes('DELIVERY_OUTSIDE_SUPPORTED_ZONES')) {
             throw new Error('نعتذر، موقع التوصيل المحدد خارج نطاقات التوصيل المدعومة حالياً')
           }
+          if (msg.includes('PREORDER_TIME_REQUIRED')) {
+            throw new Error('يرجى تحديد موعد الاستلام أو التوصيل للأصناف ذات الطلب المسبق')
+          }
+          if (msg.includes('PREORDER_TIME_TOO_SOON')) {
+            throw new Error('الموعد المختار أقرب من الحد الأدنى المطلوب للطلب المسبق، يرجى اختيار وقت أبعد')
+          }
           throw new Error('تعذر تأكيد حفظ الطلب. سلتك محفوظة، تحقق من اتصالك وحاول مجدداً')
         }
         order.no = saved.order_number
@@ -229,6 +249,7 @@ export function useOrderActions({
         if (saved.delivery_fee !== undefined) order.deliveryFee = Number(saved.delivery_fee)
         if (saved.total !== undefined) order.total = Number(saved.total)
         if (saved.points_earned !== undefined) order.pointsEarned = Number(saved.points_earned)
+        if (saved.scheduled_for !== undefined) order.scheduledFor = saved.scheduled_for || null
         order.hasSyncWarning = Boolean(saved.hasSyncWarning)
       }
 
@@ -318,6 +339,7 @@ export function useOrderActions({
       `الاسم: ${o.name}`,
       `الجوال: ${o.phone}`,
       `نوع الطلب: ${typeLbl}`,
+      o.scheduledFor ? `موعد التسليم (طلب مسبق): ${formatPreorderTime(o.scheduledFor)}` : null,
       o.type === 'delivery' && o.deliveryZone?.name ? `نطاق التوصيل: ${o.deliveryZone.name}` : null,
       o.type === 'delivery' && o.address ? `العنوان: ${o.address}` : null,
       o.type === 'delivery' && o.mapLink ? `الموقع على الخريطة: ${o.mapLink}` : null,
@@ -395,11 +417,106 @@ export function useOrderActions({
     return true
   }
 
+  const cancelMyOrder = async (id) => {
+    const original = db.orders.find((o) => o.id === id)
+    if (!user) {
+      notify('يرجى تسجيل الدخول لإلغاء الطلب')
+      return false
+    }
+    if (!original) return false
+    if (original.status !== 'جديد') {
+      notify('بدأ الباريستا بتحضير طلبك بالفعل، لا يمكن إلغاؤه الآن')
+      return false
+    }
+    if (pendingStatusUpdatesRef.current[id]?.saving) {
+      notify('جاري تحديث حالة الطلب، يرجى الانتظار')
+      return false
+    }
+
+    pendingStatusUpdatesRef.current[id] = { status: original.status, timestamp: Date.now(), saving: true }
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await requireQuery(supabase.rpc('cancel_my_order', { p_order_id: id }))
+      } catch (error) {
+        console.error('Customer order cancel failed:', error)
+        delete pendingStatusUpdatesRef.current[id]
+        const msg = String(error?.message || '')
+        if (msg.includes('ORDER_ALREADY_PREPARING')) {
+          notify('بدأ الباريستا بتحضير طلبك بالفعل، لا يمكن إلغاؤه الآن')
+        } else if (msg.includes('ORDER_FORBIDDEN')) {
+          notify('لا يمكنك إلغاء هذا الطلب')
+        } else if (msg.includes('AUTH_REQUIRED')) {
+          notify('يرجى تسجيل الدخول لإلغاء الطلب')
+        } else {
+          notify('تعذر إلغاء الطلب حالياً، تحقق من اتصالك وحاول مجدداً')
+        }
+        return false
+      }
+
+      const pending = { status: 'ملغي', timestamp: Date.now(), saving: false }
+      pendingStatusUpdatesRef.current[id] = pending
+      const refundedUsed = Number(original.pointsUsed) || 0
+      const earnedToReverse = Number(original.pointsEarned) || 0
+
+      patch((d) => ({
+        orders: d.orders.map((x) => (x.id === id ? { ...x, status: 'ملغي' } : x)),
+        customers: original.customerId
+          ? d.customers.map((c) => (
+              c.id === original.customerId
+                ? { ...c, points: Math.max(0, (Number(c.points) || 0) + refundedUsed - earnedToReverse) }
+                : c
+            ))
+          : d.customers,
+      }))
+
+      setTimeout(() => {
+        if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
+      }, 4000)
+
+      notify(`تم إلغاء الطلب #${original.no} بنجاح`)
+      return true
+    }
+
+    // الوضع المحلي (بدون Supabase)
+    const transition = computeStatusTransition(original, 'ملغي', {
+      customers: db.customers,
+      products: db.products,
+      ingredients: db.ingredients || [],
+      preparations: db.preparations || [],
+      recipes: db.recipes || [],
+    })
+    const productStock = new Map(transition.productUpdates.map((u) => [u.id, u.stock]))
+    const ingredientStock = new Map(transition.ingredientUpdates.map((u) => [u.id, u.stock]))
+    const prepStock = new Map(transition.preparationUpdates.map((u) => [u.id, u.stock]))
+    const custUpdate = transition.customerUpdate
+
+    patch((d) => ({
+      orders: d.orders.map((x) => (x.id === id ? { ...x, ...transition.orderPatch } : x)),
+      customers: custUpdate
+        ? d.customers.map((c) => (c.id === custUpdate.id ? { ...c, points: custUpdate.points } : c))
+        : d.customers,
+      products: productStock.size
+        ? d.products.map((p) => (productStock.has(p.id) ? { ...p, stock: productStock.get(p.id) } : p))
+        : d.products,
+      ingredients: ingredientStock.size
+        ? d.ingredients.map((ing) => (ingredientStock.has(ing.id) ? { ...ing, stock: ingredientStock.get(ing.id) } : ing))
+        : d.ingredients,
+      preparations: prepStock.size
+        ? (d.preparations || []).map((prep) => (prepStock.has(prep.id) ? { ...prep, stock: prepStock.get(prep.id) } : prep))
+        : d.preparations,
+    }))
+    delete pendingStatusUpdatesRef.current[id]
+    notify(`تم إلغاء الطلب #${original.no} بنجاح`)
+    return true
+  }
+
   return {
     applyCoupon,
     placeOrder,
     producePreparationBatch,
     whatsappLink,
     setOrderStatus,
+    cancelMyOrder,
   }
 }

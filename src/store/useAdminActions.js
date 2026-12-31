@@ -28,6 +28,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
           discountType,
           discountValue,
           recipeId: item.recipeId ? String(item.recipeId) : '',
+          leadTimeHours: Math.max(0, Math.round(Number(item.leadTimeHours) || 0)),
         }
       }
       if (key === 'customers' && item.pass && !isHashedPassword(item.pass)) {
@@ -56,6 +57,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             recipe_id: item.recipeId || null,
             recipe: item.recipe || [],
             addons: item.addons || [],
+            lead_time_hours: Math.max(0, Math.round(Number(item.leadTimeHours) || 0)),
           }))
         } else if (key === 'recipes') {
           safeSb(supabase.from('recipes').upsert({
