@@ -3,7 +3,7 @@
 html { scroll-padding-top: 88px; }
 body { overflow-x: clip; }
 input, select, textarea { min-width: 0; max-width: 100%; font-size: 16px; min-height: 46px; }
-input[type="checkbox"], input[type="radio"] { min-height: 0; flex-shrink: 0; accent-color: var(--brand-wine); }
+input[type="checkbox"], input[type="radio"] { width: auto; height: auto; min-height: 0; flex-shrink: 0; accent-color: var(--brand-wine); }
 textarea { resize: vertical; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:focus-visible, a:focus-visible { outline: 3px solid #b58c58; outline-offset: 3px; }

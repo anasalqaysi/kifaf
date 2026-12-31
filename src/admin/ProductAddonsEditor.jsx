@@ -76,23 +76,12 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
           لا توجد إضافات مخصصة لهذا المنتج حالياً.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="addon-editor-list">
           {addons.map((addon, idx) => {
             const linkList = addon.linkType === 'prep' ? preparations : ingredients
             return (
-              <div
-                key={addon.id || idx}
-                style={{
-                  padding: 12,
-                  background: 'var(--card-2)',
-                  borderRadius: 10,
-                  border: '1px solid var(--line)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px auto auto', gap: 8, alignItems: 'center' }}>
+              <div key={addon.id || idx} className="addon-editor-card">
+                <div className="addon-editor-main">
                   <input
                     required
                     placeholder="اسم الإضافة (مثال: صوص كراميل، حليب شوفان)"
@@ -107,69 +96,49 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
                     value={addon.price ?? 0}
                     onChange={(e) => updateAddon(idx, { price: Math.max(0, Number(e.target.value) || 0) })}
                   />
-                  <label
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      fontSize: 12,
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
-                      color: addon.required ? 'var(--gold-2)' : 'var(--muted)',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(addon.required)}
-                      onChange={(e) => updateAddon(idx, { required: e.target.checked })}
-                    />
-                    إجباري
-                  </label>
                   <button
                     type="button"
-                    className="btn btn-danger btn-sm"
+                    className="btn btn-danger addon-editor-del"
                     onClick={() => removeAddon(idx)}
                     aria-label="حذف الإضافة"
+                    title="حذف الإضافة"
                   >
                     ×
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  {addon.required && (
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontSize: 12,
-                        cursor: 'pointer',
-                        margin: 0,
-                        color: addon.singleSelect ? 'var(--gold-2)' : 'var(--muted)',
-                      }}
-                    >
+                <div className="addon-editor-opts">
+                  <div className="addon-editor-checks">
+                    <label className={`addon-editor-check${addon.required ? ' on' : ''}`}>
                       <input
                         type="checkbox"
-                        checked={Boolean(addon.singleSelect)}
-                        onChange={(e) => updateAddon(idx, { singleSelect: e.target.checked })}
+                        checked={Boolean(addon.required)}
+                        onChange={(e) => updateAddon(idx, { required: e.target.checked })}
                       />
-                      اختيار واحد فقط (مثل الأحجام)
+                      <span>إجباري</span>
                     </label>
-                  )}
+                    {addon.required && (
+                      <label className={`addon-editor-check${addon.singleSelect ? ' on' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(addon.singleSelect)}
+                          onChange={(e) => updateAddon(idx, { singleSelect: e.target.checked })}
+                        />
+                        <span>اختيار واحد فقط (مثل الأحجام)</span>
+                      </label>
+                    )}
+                  </div>
 
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <div className="addon-editor-img-row">
                     {addon.img && (
                       <img
                         src={addon.img}
                         alt=""
-                        style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--line)' }}
+                        style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--line)' }}
                       />
                     )}
-                    <label
-                      className="btn btn-ghost btn-sm"
-                      style={{ margin: 0, cursor: 'pointer', fontSize: 11.5, padding: '4px 10px' }}
-                    >
-                      {uploadingIdx === idx ? 'جاري الرفع…' : addon.img ? 'تغيير صورة الخيار' : '+ صورة للخيار (اختياري)'}
+                    <label className="btn btn-ghost btn-xs" style={{ margin: 0, cursor: 'pointer' }}>
+                      {uploadingIdx === idx ? 'جاري الرفع…' : addon.img ? 'تغيير الصورة' : '+ صورة للخيار'}
                       <input
                         type="file"
                         accept="image/*"
@@ -185,8 +154,7 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
                     {addon.img && (
                       <button
                         type="button"
-                        className="btn btn-danger btn-sm"
-                        style={{ padding: '4px 8px', fontSize: 11 }}
+                        className="btn btn-danger btn-xs"
                         onClick={() => updateAddon(idx, { img: '' })}
                       >
                         حذف الصورة
@@ -195,7 +163,7 @@ export function ProductAddonsEditor({ addons = [], onChange }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: addon.linkType === 'none' ? '1fr' : '130px 1fr 85px 85px', gap: 8, alignItems: 'center' }}>
+                <div className={`addon-editor-stock${addon.linkType !== 'none' ? ' linked' : ''}`}>
                   <select
                     value={addon.linkType || 'none'}
                     onChange={(e) => {
