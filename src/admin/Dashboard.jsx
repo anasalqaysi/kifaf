@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useStore, money } from '../store.jsx'
+import { resolveProductRecipe } from '../utils/productHelpers.js'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
 import { pill, Head } from './AdminShared.jsx'
 
@@ -25,7 +26,7 @@ export function Dashboard() {
   // تنبيهات المخزون تشمل المواد الخام، المواد نصف المصنّعة، والمنتجات الجاهزة (بدون وصفة)
   const lowIngs = (db.ingredients || []).filter((i) => (Number(i.stock) || 0) <= (Number(i.minStock) || 0))
   const lowPreps = (db.preparations || []).filter((p) => (Number(p.stock) || 0) <= (Number(p.minStock) || 0))
-  const lowProds = db.products.filter((p) => !(p.recipe && p.recipe.length > 0) && p.stock <= p.minStock)
+  const lowProds = db.products.filter((p) => resolveProductRecipe(p, db.recipes || []).length === 0 && p.stock <= p.minStock)
   const totalLow = lowIngs.length + lowPreps.length + lowProds.length
 
   const sold = {}

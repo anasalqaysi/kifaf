@@ -68,12 +68,38 @@ function DeliveryMapInner({
   const customerMarkerRef = useRef(null)
   const zoneLayersRef = useRef([])
   const drawLayerRef = useRef(null)
+  const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   const safeBranchCoords = {
     lat: Number(branchCoords?.lat) || DEFAULT_BRANCH_COORDS.lat,
     lng: Number(branchCoords?.lng) || DEFAULT_BRANCH_COORDS.lng,
     name: branchCoords?.name || DEFAULT_BRANCH_COORDS.name,
   }
+
+  const latestRef = useRef({
+    zones,
+    deliverySettings,
+    onLocationChange,
+    onUpdateBranchCoords,
+    branchName: safeBranchCoords.name,
+  })
+  useEffect(() => {
+    latestRef.current = {
+      zones,
+      deliverySettings,
+      onLocationChange,
+      onUpdateBranchCoords,
+      branchName: safeBranchCoords.name,
+    }
+  })
+  const handleSelectCoordsRef = useRef(null)
 
   const [customerLocation, setCustomerLocation] = useState(initialLocation)
   const [deliveryEvaluation, setDeliveryEvaluation] = useState(() =>
@@ -130,9 +156,9 @@ function DeliveryMapInner({
           const updatedCoords = {
             lat: Number(pos.lat.toFixed(6)),
             lng: Number(pos.lng.toFixed(6)),
-            name: safeBranchCoords.name,
+            name: latestRef.current.branchName,
           }
-          onUpdateBranchCoords(updatedCoords)
+          latestRef.current.onUpdateBranchCoords(updatedCoords)
         })
       }
 
@@ -211,14 +237,19 @@ function DeliveryMapInner({
 
   // التعامل مع اختيار موقع على الخريطة
   const handleSelectCoords = (lat, lng) => {
+    if (!isMountedRef.current) return
     try {
       const coords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
       setCustomerLocation(coords)
 
-      const evaluation = evaluateDeliveryForLocation(coords, zones, deliverySettings)
+      const evaluation = evaluateDeliveryForLocation(
+        coords,
+        latestRef.current.zones,
+        latestRef.current.deliverySettings
+      )
       setDeliveryEvaluation(evaluation)
 
-      onLocationChange({
+      latestRef.current.onLocationChange({
         ...coords,
         ...evaluation,
       })
@@ -232,6 +263,21 @@ function DeliveryMapInner({
       logError('Error selecting location:', err)
     }
   }
+  useEffect(() => {
+    handleSelectCoordsRef.current = handleSelectCoords
+  })
+
+  // إعادة تقييم رسوم وتغطية التوصيل تلقائياً عند تحديث النطاقات أو الإعدادات من الخادم
+  useEffect(() => {
+    if (mode !== 'picker' || !customerLocation?.lat || !customerLocation?.lng) return
+    const evaluation = evaluateDeliveryForLocation(customerLocation, zones, deliverySettings)
+    // eslint-disable-next-line react/set-state-in-effect
+    setDeliveryEvaluation(evaluation)
+    latestRef.current.onLocationChange({
+      ...customerLocation,
+      ...evaluation,
+    })
+  }, [zones, deliverySettings, mode]) // eslint-disable-line
 
   // 3. تحديث موضع علامة العميل (Customer Marker)
   useEffect(() => {
@@ -252,7 +298,7 @@ function DeliveryMapInner({
           if (mode === 'picker') {
             marker.on('dragend', (e) => {
               const pos = e.target.getLatLng()
-              handleSelectCoords(pos.lat, pos.lng)
+              handleSelectCoordsRef.current?.(pos.lat, pos.lng)
             })
           }
           customerMarkerRef.current = marker
@@ -336,10 +382,12 @@ function DeliveryMapInner({
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!isMountedRef.current) return
         setLocating(false)
-        handleSelectCoords(pos.coords.latitude, pos.coords.longitude)
+        handleSelectCoordsRef.current?.(pos.coords.latitude, pos.coords.longitude)
       },
       () => {
+        if (!isMountedRef.current) return
         setLocating(false)
         alert('تعذر الوصول إلى موقعك تلقائياً، يرجى النقر على موقعك في الخريطة لتحديده.')
       },

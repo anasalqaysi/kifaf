@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { StoreProvider } from './store.jsx'
 import Layout from './Layout.jsx'
-import Admin from './Admin.jsx'
 import { Home, Menu, Account, OrderTracking, ResetPasswordPage, PolicyPage, NotFound } from './Pages.jsx'
+
+const Admin = lazy(() => import('./Admin.jsx'))
 
 class AppErrorBoundary extends React.Component {
   constructor(props) {
@@ -135,7 +136,20 @@ export default function App() {
               <Route path="privacy-policy" element={<PolicyPage policyKey="privacy" />} />
               <Route path="*" element={<NotFound />} />
             </Route>
-            <Route path="admin/*" element={<Admin />} />
+            <Route
+              path="admin/*"
+              element={(
+                <Suspense
+                  fallback={(
+                    <div className="container kifaf-page-container" style={{ padding: '64px 0', textAlign: 'center' }}>
+                      <div className="panel">جاري تحميل لوحة التحكم...</div>
+                    </div>
+                  )}
+                >
+                  <Admin />
+                </Suspense>
+              )}
+            />
           </Routes>
         </BrowserRouter>
       </StoreProvider>

@@ -10,6 +10,7 @@ import { CostBreakdown } from './CostBreakdown.jsx'
 export function RecipesManager() {
   const { db, api, notify } = useStore()
   const [edRecipe, setEdRecipe] = useState(null)
+  const [saving, setSaving] = useState(false)
 
   const ingredients = db.ingredients || []
   const preparations = db.preparations || []
@@ -34,16 +35,23 @@ export function RecipesManager() {
 
   const handleSave = async (e) => {
     e.preventDefault()
-    if (!edRecipe || !String(edRecipe.name || '').trim()) return
-    await api.recipes.save({
-      ...edRecipe,
-      name: String(edRecipe.name).trim(),
-      size: String(edRecipe.size || '').trim(),
-      notes: String(edRecipe.notes || '').trim(),
-      items: edRecipe.items || [],
-    })
-    notify(edRecipe.id ? `تم تحديث الوصفة: ${edRecipe.name}` : `تمت إضافة الوصفة: ${edRecipe.name}`)
-    setEdRecipe(null)
+    if (saving || !edRecipe || !String(edRecipe.name || '').trim()) return
+    setSaving(true)
+    try {
+      const res = await api.recipes.save({
+        ...edRecipe,
+        name: String(edRecipe.name).trim(),
+        size: String(edRecipe.size || '').trim(),
+        notes: String(edRecipe.notes || '').trim(),
+        items: edRecipe.items || [],
+      })
+      if (res?.ok !== false) {
+        notify(edRecipe.id ? `تم تحديث الوصفة: ${edRecipe.name}` : `تمت إضافة الوصفة: ${edRecipe.name}`)
+        setEdRecipe(null)
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = (rec, linkedCount) => {
@@ -167,7 +175,7 @@ export function RecipesManager() {
       {edRecipe && (
         <Modal
           title={edRecipe.id ? `تعديل الوصفة: ${edRecipe.name}` : 'إضافة وصفة جديدة'}
-          onClose={() => setEdRecipe(null)}
+          onClose={() => !saving && setEdRecipe(null)}
         >
           <form className="form" onSubmit={handleSave}>
             <div className="two compact-fields">
@@ -219,8 +227,8 @@ export function RecipesManager() {
             </div>
 
             <div className="actions" style={{ marginTop: 16 }}>
-              <button className="btn btn-gold" type="submit">حفظ الوصفة</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setEdRecipe(null)}>إلغاء</button>
+              <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ الوصفة'}</button>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setEdRecipe(null)}>إلغاء</button>
             </div>
           </form>
         </Modal>

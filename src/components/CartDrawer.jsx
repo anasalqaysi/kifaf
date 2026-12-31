@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
+import { isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import {
   getOrderMaxLeadHours,
@@ -126,6 +127,10 @@ export function CartDrawer() {
         s.notify('نعتذر، موقعك المحدد خارج نطاقات التوصيل المدعومة حالياً')
         return
       }
+      if (address.trim().length < 5) {
+        s.notify('يرجى كتابة عنوان التوصيل التفصيلي (الحي، الشارع، رقم المبنى — 5 أحرف على الأقل)')
+        return
+      }
     }
     if (maxLeadHours > 0) {
       const check = validatePreorderTime(effectiveScheduledIso, maxLeadHours)
@@ -145,6 +150,10 @@ export function CartDrawer() {
   const handleCompleteOrder = async ({ paymentMethod, confirmedPhone }) => {
     const currentName = user?.name || name || 'عميل كفاف'
     const finalPhone = confirmedPhone || user?.phone || phone
+    if (user && !isValidSaudiPhone(user.phone || '') && isValidSaudiPhone(finalPhone) && typeof s.updateCustomerProfile === 'function') {
+      const phoneErr = await s.updateCustomerProfile({ name: currentName, phone: finalPhone })
+      if (phoneErr) throw new Error(phoneErr)
+    }
     let scheduledIso = null
     if (maxLeadHours > 0) {
       const check = validatePreorderTime(effectiveScheduledIso, maxLeadHours)
@@ -383,7 +392,10 @@ export function CartDrawer() {
               </div>
 
               {msg && <div className="err">{msg}</div>}
-              {cp && <div className="ok">تم تطبيق الكوبون: -{money(cp.discount)}</div>}
+              {activeCoupon && <div className="ok">تم تطبيق الكوبون ({activeCoupon.code}): -{money(couponDiscount)}</div>}
+              {cp && !activeCoupon && (
+                <div className="err">الحد الأدنى للكوبون {money(cp.coupon?.minOrder || 0)} — أضف منتجات لتفعيله</div>
+              )}
 
               {blocks > 0 && (
                 <label style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'var(--gold-2)', cursor: 'pointer', padding: '6px 0' }}>

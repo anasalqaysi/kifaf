@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../store.jsx'
 import { isSupabaseConfigured } from '../supabase.js'
@@ -18,6 +18,11 @@ export function ResetPasswordPage() {
   const [err, setErr] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
+  const navTimerRef = useRef(null)
+
+  useEffect(() => () => {
+    clearTimeout(navTimerRef.current)
+  }, [])
 
   const handleReset = async (e) => {
     e.preventDefault()
@@ -42,7 +47,8 @@ export function ResetPasswordPage() {
       setErr(errorMsg)
     } else {
       setSuccess(true)
-      setTimeout(() => nav('/account'), 1500)
+      clearTimeout(navTimerRef.current)
+      navTimerRef.current = setTimeout(() => nav('/account'), 1500)
     }
   }
 

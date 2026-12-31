@@ -114,14 +114,17 @@ export function computeStatusTransition(
   }
 
   // إعادة تفعيل طلب ملغي: إعادة خصم النقاط والمخزون
+  const hasDeductionRecord = order.actualPointsDeducted !== undefined && order.actualPointsDeducted !== null
+  const earnedToRestore = nextStatus === 'مكتمل'
+    ? Math.max(hasDeductionRecord ? Number(order.actualPointsDeducted) : 0, Number(order.pointsEarned) || 0)
+    : (hasDeductionRecord ? Number(order.actualPointsDeducted) : 0)
   if (customer) {
     const currentPts = Number(customer.points) || 0
     const usedToReapply = Number(order.pointsUsed) || 0
-    const earnedToRestore =
-      order.actualPointsDeducted !== undefined && order.actualPointsDeducted !== null
-        ? Number(order.actualPointsDeducted)
-        : Number(order.pointsEarned) || 0
     result.customerUpdate = { id: customer.id, points: Math.max(0, currentPts - usedToReapply + earnedToRestore) }
+  }
+  if (nextStatus === 'مكتمل' && earnedToRestore > 0) {
+    result.orderPatch.pointsCredited = true
   }
   result.orderPatch.actualPointsDeducted = undefined
 

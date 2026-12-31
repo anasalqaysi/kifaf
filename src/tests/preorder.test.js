@@ -87,4 +87,10 @@ test('buildPreorderDayOptions and buildPreorderTimeSlots respect lead time and s
   const lateDays = buildPreorderDayOptions(4, late, 3)
   assert.equal(lateDays[0].key, '2027-01-01')
   assert.equal(lateDays[0].label, 'غداً')
+
+  // Large lead time (> 7 days) landing at 23:45 still returns days whose first day has valid slots
+  const lateNightStart = new Date('2026-12-31T15:45:00').getTime()
+  const farDays = buildPreorderDayOptions(200, lateNightStart, 5)
+  assert.equal(farDays.length, 5)
+  assert.ok(buildPreorderTimeSlots(farDays[0].key, 200, lateNightStart).length > 0)
 })

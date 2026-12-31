@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
 import { isValidSaudiPhone } from '../utils/phoneUtils.js'
@@ -34,6 +35,25 @@ export function useOrderActions({
   placingOrderRef,
   pendingStatusUpdatesRef,
 }) {
+  const statusTimersRef = useRef(new Map())
+
+  useEffect(() => {
+    const timers = statusTimersRef.current
+    return () => {
+      timers.forEach((timerId) => clearTimeout(timerId))
+      timers.clear()
+    }
+  }, [])
+
+  const schedulePendingClear = (id, pending) => {
+    const prevTimer = statusTimersRef.current.get(id)
+    if (prevTimer) clearTimeout(prevTimer)
+    const timerId = setTimeout(() => {
+      if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
+      statusTimersRef.current.delete(id)
+    }, 4000)
+    statusTimersRef.current.set(id, timerId)
+  }
   // ---------- Coupons ----------
   const applyCoupon = (code, subtotal) => {
     const clean = String(code || '').trim().toLowerCase()
@@ -164,7 +184,7 @@ export function useOrderActions({
       verifiedDeliveryFee = delivery.fee
       verifiedDeliveryZone = delivery.zone || null
     }
-    const hasVerifiedPhone = isValidSaudiPhone(user?.phone || '')
+    const hasVerifiedPhone = isValidSaudiPhone(user?.phone || '') || isValidSaudiPhone(phone || '')
     const maxLeadHours = getOrderMaxLeadHours(cartLines)
     let verifiedScheduledFor = null
     if (maxLeadHours > 0) {
@@ -312,6 +332,9 @@ export function useOrderActions({
           }
           if (msg.includes('PREORDER_TIME_TOO_SOON')) {
             throw new Error('الموعد المختار أقرب من الحد الأدنى المطلوب للطلب المسبق، يرجى اختيار وقت أبعد')
+          }
+          if (msg.includes('INVALID_CUSTOMER_PHONE')) {
+            throw new Error('يرجى إدخال رقم جوال سعودي صحيح يبدأ بـ 05 ويتكون من 10 أرقام')
           }
           throw new Error('تعذر تأكيد حفظ الطلب. سلتك محفوظة، تحقق من اتصالك وحاول مجدداً')
         }
@@ -473,9 +496,7 @@ export function useOrderActions({
         : d.preparations,
     }))
 
-    setTimeout(() => {
-      if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
-    }, 4000)
+    schedulePendingClear(id, pending)
     return true
   }
 
@@ -532,9 +553,7 @@ export function useOrderActions({
           : d.customers,
       }))
 
-      setTimeout(() => {
-        if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
-      }, 4000)
+      schedulePendingClear(id, pending)
 
       notify(`تم إلغاء الطلب #${original.no} بنجاح`)
       return true

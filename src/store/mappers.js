@@ -173,6 +173,7 @@ export function mapDbSettings(row) {
     welcomePoints: row.welcome_points != null ? Math.max(0, Math.round(Number(row.welcome_points) || 0)) : 20,
     redeemPoints: Number(row.redeem_points) || 100,
     redeemValue: Number(row.redeem_value) || 10,
+    checkoutMode: row.checkout_mode === 'gateway' ? 'gateway' : 'direct',
     hours: row.hours || 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   }
 }

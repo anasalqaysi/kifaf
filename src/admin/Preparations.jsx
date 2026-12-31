@@ -18,6 +18,7 @@ export function Preparations() {
   const { db, api, producePreparationBatch } = useStore()
   const [edPrep, setEdPrep] = useState(null)
   const [batchCounts, setBatchCounts] = useState({})
+  const [saving, setSaving] = useState(false)
 
   const ingredients = db.ingredients || []
   const preparations = db.preparations || []
@@ -190,19 +191,25 @@ export function Preparations() {
       {edPrep && (
         <Modal
           title={edPrep.id ? `تعديل نصف مصنّع: ${edPrep.name}` : 'مادة نصف مصنّعة جديدة'}
-          onClose={() => setEdPrep(null)}
+          onClose={() => !saving && setEdPrep(null)}
         >
           <form
             className="form"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
-              api.preparations.save({
-                ...edPrep,
-                yieldAmount: Math.max(0, Number(edPrep.yieldAmount) || 0),
-                stock: Math.max(0, Number(edPrep.stock) || 0),
-                minStock: Math.max(0, Number(edPrep.minStock) || 0),
-              })
-              setEdPrep(null)
+              if (saving) return
+              setSaving(true)
+              try {
+                const res = await api.preparations.save({
+                  ...edPrep,
+                  yieldAmount: Math.max(0, Number(edPrep.yieldAmount) || 0),
+                  stock: Math.max(0, Number(edPrep.stock) || 0),
+                  minStock: Math.max(0, Number(edPrep.minStock) || 0),
+                })
+                if (res?.ok !== false) setEdPrep(null)
+              } finally {
+                setSaving(false)
+              }
             }}
           >
             <Field label="اسم الخليط / المادة نصف المصنّعة">
@@ -250,8 +257,8 @@ export function Preparations() {
             />
 
             <div className="actions" style={{ marginTop: 14 }}>
-              <button className="btn btn-gold" type="submit">حفظ المادة نصف المصنّعة</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setEdPrep(null)}>إلغاء</button>
+              <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ المادة نصف المصنّعة'}</button>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setEdPrep(null)}>إلغاء</button>
             </div>
           </form>
         </Modal>

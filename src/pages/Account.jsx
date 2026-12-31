@@ -84,6 +84,14 @@ export function Account() {
   const [phoneSuccess, setPhoneSuccess] = useState('')
   const [phoneLoading, setPhoneLoading] = useState(false)
 
+  const phoneTimerRef = useRef(null)
+  const passTimerRef = useRef(null)
+
+  useEffect(() => () => {
+    clearTimeout(phoneTimerRef.current)
+    clearTimeout(passTimerRef.current)
+  }, [])
+
   const handleSavePhone = async (e) => {
     e.preventDefault()
     setPhoneErr('')
@@ -100,7 +108,8 @@ export function Account() {
         setPhoneErr(errorMsg)
       } else {
         setPhoneSuccess('تم حفظ رقم الجوال في حسابك بنجاح')
-        setTimeout(() => {
+        clearTimeout(phoneTimerRef.current)
+        phoneTimerRef.current = setTimeout(() => {
           setShowPhoneForm(false)
           setPhoneSuccess('')
         }, 1500)
@@ -143,7 +152,8 @@ export function Account() {
       } else {
         setPassSuccess('تم تحديث كلمة المرور بنجاح وحفظها بحسابك')
         setPassData({ current: '', next: '', confirm: '' })
-        setTimeout(() => {
+        clearTimeout(passTimerRef.current)
+        passTimerRef.current = setTimeout(() => {
           setShowPassModal(false)
           setPassSuccess('')
         }, 1800)

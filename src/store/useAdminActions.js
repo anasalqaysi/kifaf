@@ -8,10 +8,29 @@ import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
 import { uid, safeSb, logError } from './helpers.js'
 
 export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
+  const syncCategoriesToSupabase = async (categories) => {
+    if (!isSupabaseConfigured || !supabase) return { ok: true }
+    try {
+      const { error } = await supabase.from('settings').upsert({
+        id: 'categories_config',
+        name: 'categories_config',
+        tagline: JSON.stringify({ categories, updatedAt: Date.now() }),
+      })
+      if (error) {
+        logError('Failed to sync categories config to Supabase:', error)
+        return { ok: false, error }
+      }
+      return { ok: true }
+    } catch (error) {
+      logError('Exception syncing categories config to Supabase:', error)
+      return { ok: false, error }
+    }
+  }
+
   // ---------- Generic CRUD for admin ----------
   const crud = (key) => ({
     save: async (item) => {
-      if (!isAdmin) return
+      if (!isAdmin) return { ok: false, error: new Error('غير مصرح بهذه العملية') }
       // Generate once so local and cloud records always share the same ID.
       item = { ...item, id: item.id || uid() }
       if (key === 'products') {
@@ -33,15 +52,19 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
       if (key === 'customers' && item.pass && !isHashedPassword(item.pass)) {
         item = { ...item, pass: await hashPassword(item.pass, item.phone) }
       }
-      patch((d) => {
-        const list = Array.isArray(d[key]) ? d[key] : []
-        return {
-          [key]: list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item],
-        }
-      })
+      const prevList = Array.isArray(db[key]) ? db[key] : []
+      const nextList = prevList.some((x) => x.id === item.id)
+        ? prevList.map((x) => (x.id === item.id ? item : x))
+        : [...prevList, item]
+      patch(() => ({ [key]: nextList }))
+
       if (isSupabaseConfigured) {
-        if (key === 'products') {
-          safeSb(supabase.from('products').upsert({
+        let res = { error: null }
+        if (key === 'categories') {
+          const catRes = await syncCategoriesToSupabase(nextList)
+          if (!catRes.ok) res = { error: catRes.error }
+        } else if (key === 'products') {
+          res = await safeSb(supabase.from('products').upsert({
             id: item.id,
             name: item.name,
             description: item.desc || '',
@@ -60,7 +83,7 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
             lead_time_hours: Math.max(0, Math.round(Number(item.leadTimeHours) || 0)),
           }))
         } else if (key === 'recipes') {
-          safeSb(supabase.from('recipes').upsert({
+          res = await safeSb(supabase.from('recipes').upsert({
             id: item.id,
             name: item.name,
             size: item.size || '',
@@ -69,7 +92,7 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
           }))
         } else if (key === 'ingredients') {
           const unitCost = ingredientUnitCost(item)
-          safeSb(supabase.from('ingredients').upsert({
+          res = await safeSb(supabase.from('ingredients').upsert({
             id: item.id,
             name: item.name,
             unit: item.unit,
@@ -80,7 +103,7 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
             package_size: item.packageSize || 0,
           }))
         } else if (key === 'preparations') {
-          safeSb(supabase.from('preparations').upsert({
+          res = await safeSb(supabase.from('preparations').upsert({
             id: item.id,
             name: item.name,
             yield_amount: item.yieldAmount || 0,
@@ -90,7 +113,7 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
             items: item.items || [],
           }))
         } else if (key === 'coupons') {
-          safeSb(supabase.from('coupons').upsert({
+          res = await safeSb(supabase.from('coupons').upsert({
             id: item.id,
             code: item.code,
             type: item.type || 'percent',
@@ -103,7 +126,7 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
             one_per_customer: Boolean(item.onePerCustomer),
           }))
         } else if (key === 'customers') {
-          safeSb(supabase.from('customers').upsert({
+          res = await safeSb(supabase.from('customers').upsert({
             id: item.id,
             ...(item.userId ? { user_id: item.userId } : {}),
             name: item.name,
@@ -115,10 +138,24 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
             needs_password_change: Boolean(item.needsPasswordChange),
           }))
         }
+
+        if (res?.error) {
+          patch(() => ({ [key]: prevList }))
+          notify('تعذر حفظ التغييرات على الخادم، تحقق من اتصالك وحاول مجدداً')
+          return { ok: false, error: res.error }
+        }
       }
+      return { ok: true, item }
     },
-    remove: (id) => {
-      if (!isAdmin) return
+    remove: async (id) => {
+      if (!isAdmin) return { ok: false, error: new Error('غير مصرح بهذه العملية') }
+      const prevList = Array.isArray(db[key]) ? db[key] : []
+      if (key === 'categories' && prevList.length <= 1) {
+        notify('لا يمكن حذف آخر تصنيف، يجب الإبقاء على تصنيف واحد على الأقل')
+        return { ok: false }
+      }
+      const prevProducts = key === 'recipes' ? (db.products || []) : null
+      const nextList = prevList.filter((x) => x.id !== id)
       patch((d) => {
         const next = { [key]: (d[key] || []).filter((x) => x.id !== id) }
         if (key === 'recipes') {
@@ -126,20 +163,39 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
         }
         return next
       })
-      if (isSupabaseConfigured && ['products', 'ingredients', 'preparations', 'recipes', 'coupons', 'customers'].includes(key)) {
-        safeSb(supabase.from(key).delete().eq('id', id))
+      if (isSupabaseConfigured) {
+        let res = { error: null }
+        if (key === 'categories') {
+          const catRes = await syncCategoriesToSupabase(nextList)
+          if (!catRes.ok) res = { error: catRes.error }
+        } else if (['products', 'ingredients', 'preparations', 'recipes', 'coupons', 'customers'].includes(key)) {
+          res = await safeSb(supabase.from(key).delete().eq('id', id))
+        }
+        if (res?.error) {
+          patch(() => (prevProducts ? { [key]: prevList, products: prevProducts } : { [key]: prevList }))
+          notify('تعذر الحذف على الخادم، تحقق من اتصالك وحاول مجدداً')
+          return { ok: false, error: res.error }
+        }
       }
+      return { ok: true }
     },
-    adjustStock: (id, delta) => {
-      if (!isAdmin) return
-      const item = db[key].find((x) => x.id === id)
-      if (!item) return
+    adjustStock: async (id, delta) => {
+      if (!isAdmin) return { ok: false, error: new Error('غير مصرح بهذه العملية') }
+      const prevList = Array.isArray(db[key]) ? db[key] : []
+      const item = prevList.find((x) => x.id === id)
+      if (!item) return { ok: false }
       const newStock = Math.max(0, roundQty((Number(item.stock) || 0) + Number(delta)))
       patch((d) => ({ [key]: d[key].map((x) => x.id === id ? { ...x, stock: newStock } : x) }))
       // Keep network writes outside React state updaters, and use atomic relative RPC in cloud mode.
       if (isSupabaseConfigured && ['products', 'ingredients', 'preparations'].includes(key)) {
-        safeSb(supabase.rpc('admin_adjust_stock', { p_table: key, p_id: id, p_delta: Number(delta) }))
+        const res = await safeSb(supabase.rpc('admin_adjust_stock', { p_table: key, p_id: id, p_delta: Number(delta) }))
+        if (res?.error) {
+          patch(() => ({ [key]: prevList }))
+          notify('تعذر تحديث المخزون على الخادم، تحقق من اتصالك وحاول مجدداً')
+          return { ok: false, error: res.error }
+        }
       }
+      return { ok: true, stock: newStock }
     },
   })
 
@@ -154,7 +210,8 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
   }
 
   const saveSettings = async (s) => {
-    if (!isAdmin) return
+    if (!isAdmin) return false
+    const prevSettings = db.settings
     patch((d) => ({ settings: { ...d.settings, ...s } }))
     if (isSupabaseConfigured && supabase) {
       try {
@@ -172,16 +229,26 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
           welcome_points: Math.max(0, Math.round(Number(s.welcomePoints) || 0)),
           redeem_points: s.redeemPoints,
           redeem_value: s.redeemValue,
+          checkout_mode: s.checkoutMode || db.paymentSettings?.checkoutMode || 'direct',
         })
-        if (error) logError('Error saving settings to Supabase:', error)
+        if (error) {
+          logError('Error saving settings to Supabase:', error)
+          patch(() => ({ settings: prevSettings }))
+          notify('تعذر حفظ الإعدادات على الخادم، تحقق من اتصالك وحاول مجدداً')
+          return false
+        }
       } catch (err) {
         logError('Exception saving settings to Supabase:', err)
+        patch(() => ({ settings: prevSettings }))
+        notify('تعذر حفظ الإعدادات على الخادم، تحقق من اتصالك وحاول مجدداً')
+        return false
       }
     }
+    return true
   }
 
   const syncDeliveryConfigToSupabase = async (zones, dSettings) => {
-    if (!isSupabaseConfigured || !supabase) return
+    if (!isSupabaseConfigured || !supabase) return { ok: true }
     try {
       const payload = JSON.stringify({
         zones,
@@ -195,9 +262,12 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
       })
       if (error) {
         logError('Failed to sync delivery config to Supabase:', error)
+        return { ok: false, error }
       }
+      return { ok: true }
     } catch (e) {
       logError('Failed to sync delivery config to Supabase:', e)
+      return { ok: false, error: e }
     }
   }
 
@@ -221,51 +291,93 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
   }
 
   const saveDeliveryZone = async (zone) => {
-    if (!isAdmin) return
+    if (!isAdmin) return false
     const current = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
     const idx = current.findIndex((x) => x.id === zone.id)
     const updated = idx >= 0 ? current.map((x) => (x.id === zone.id ? zone : x)) : [...current, zone]
     const currentSettings = db.deliverySettings || {}
     patch(() => ({ deliveryZones: updated }))
-    await syncDeliveryConfigToSupabase(updated, currentSettings)
+    const res = await syncDeliveryConfigToSupabase(updated, currentSettings)
+    if (!res.ok) {
+      patch(() => ({ deliveryZones: current }))
+      notify('تعذر حفظ نطاق التوصيل على الخادم، تحقق من اتصالك وحاول مجدداً')
+      return false
+    }
     notify(`تم حفظ نطاق: ${zone.name} بنجاح`)
+    return true
   }
 
   const deleteDeliveryZone = async (id) => {
-    if (!isAdmin) return
+    if (!isAdmin) return false
     const current = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
     const updated = current.filter((x) => x.id !== id)
     const currentSettings = db.deliverySettings || {}
     patch(() => ({ deliveryZones: updated }))
-    await syncDeliveryConfigToSupabase(updated, currentSettings)
+    const res = await syncDeliveryConfigToSupabase(updated, currentSettings)
+    if (!res.ok) {
+      patch(() => ({ deliveryZones: current }))
+      notify('تعذر حذف نطاق التوصيل على الخادم، تحقق من اتصالك وحاول مجدداً')
+      return false
+    }
     notify('تم حذف نطاق التوصيل بنجاح')
+    return true
   }
 
   const saveDeliverySettings = async (newSettings) => {
-    if (!isAdmin) return
-    const updated = { ...(db.deliverySettings || {}), ...newSettings }
+    if (!isAdmin) return false
+    const prevSettings = db.deliverySettings || {}
+    const updated = { ...prevSettings, ...newSettings }
     const currentZones = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
     patch(() => ({ deliverySettings: updated }))
-    await syncDeliveryConfigToSupabase(currentZones, updated)
+    const res = await syncDeliveryConfigToSupabase(currentZones, updated)
+    if (!res.ok) {
+      patch(() => ({ deliverySettings: prevSettings }))
+      notify('تعذر حفظ إعدادات التوصيل على الخادم، تحقق من اتصالك وحاول مجدداً')
+      return false
+    }
     notify('تم حفظ وتثبيت موقع الفرع وإعدادات التوصيل بنجاح')
+    return true
   }
 
   const savePaymentSettings = async (newPaymentSettings) => {
-    if (!isAdmin) return
-    const updated = { ...DEFAULT_PAYMENT_SETTINGS, ...(db.paymentSettings || {}), ...newPaymentSettings }
-    patch(() => ({ paymentSettings: updated }))
+    if (!isAdmin) return false
+    const prevPayment = db.paymentSettings || {}
+    const updated = { ...DEFAULT_PAYMENT_SETTINGS, ...prevPayment, ...newPaymentSettings }
+    const checkoutMode = updated.checkoutMode === 'gateway' ? 'gateway' : 'direct'
+    patch((d) => ({
+      paymentSettings: { ...updated, checkoutMode },
+      settings: { ...d.settings, checkoutMode },
+    }))
     if (isSupabaseConfigured && supabase) {
       try {
-        const { error } = await supabase.from('settings').upsert({
-          id: 'payment_config',
-          name: 'payment_config',
-          tagline: JSON.stringify({ ...updated, updatedAt: Date.now() }),
-        })
-        if (error) logError('Failed to sync payment config to Supabase:', error)
+        const [payRes, modeRes] = await Promise.all([
+          supabase.from('settings').upsert({
+            id: 'payment_config',
+            name: 'payment_config',
+            tagline: JSON.stringify({ ...updated, checkoutMode, updatedAt: Date.now() }),
+          }),
+          supabase.from('settings').update({ checkout_mode: checkoutMode }).eq('id', 'default'),
+        ])
+        if (payRes.error || modeRes.error) {
+          logError('Failed to sync payment config to Supabase:', payRes.error || modeRes.error)
+          patch((d) => ({
+            paymentSettings: prevPayment,
+            settings: { ...d.settings, checkoutMode: prevPayment.checkoutMode || 'direct' },
+          }))
+          notify('تعذر حفظ إعدادات الدفع على الخادم، تحقق من اتصالك وحاول مجدداً')
+          return false
+        }
       } catch (e) {
         logError('Exception syncing payment config to Supabase:', e)
+        patch((d) => ({
+          paymentSettings: prevPayment,
+          settings: { ...d.settings, checkoutMode: prevPayment.checkoutMode || 'direct' },
+        }))
+        notify('تعذر حفظ إعدادات الدفع على الخادم، تحقق من اتصالك وحاول مجدداً')
+        return false
       }
     }
+    return true
   }
 
   const resetAll = () => {

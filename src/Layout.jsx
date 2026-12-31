@@ -54,16 +54,19 @@ export default function Layout() {
   const location = useLocation()
   const nav = useNavigate()
   const [inAppNotif, setInAppNotif] = useState(null)
+  const inAppTimerRef = useRef(null)
 
   // الاستماع لحدث الإشعار الداخلي لعرض شريط التنبيه اللحظي أعلى الشاشة
   useEffect(() => {
     const handleNotifEvent = (e) => {
+      clearTimeout(inAppTimerRef.current)
       setInAppNotif(e.detail)
-      setTimeout(() => setInAppNotif(null), 6500)
+      inAppTimerRef.current = setTimeout(() => setInAppNotif(null), 6500)
     }
 
     window.addEventListener('kifaf:notification', handleNotifEvent)
     return () => {
+      clearTimeout(inAppTimerRef.current)
       window.removeEventListener('kifaf:notification', handleNotifEvent)
     }
   }, [])
@@ -73,9 +76,16 @@ export default function Layout() {
   const isInitialWatcherMount = useRef(true)
 
   useEffect(() => {
+    let savedIds = []
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem('kifaf.customer_order_ids') || '[]')
+      if (Array.isArray(parsed)) savedIds = parsed
+    } catch {}
+    const lastActiveId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('last_active_order_id') : null
+
     const customerOrders = db.orders.filter((o) => {
       const isCustomerMatch = user && (o.customerId === user.id || (!o.customerId && Boolean(user.phone) && o.phone === user.phone))
-      const isRecentSession = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('last_active_order_id') === o.id
+      const isRecentSession = lastActiveId === o.id || savedIds.includes(o.id)
       return isCustomerMatch || isRecentSession
     })
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore, money } from '../store.jsx'
+import { normalizeWhatsappNumber } from '../utils/paymentMethods.js'
 import { I } from '../components/icons.jsx'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
 import { Head } from './AdminShared.jsx'
@@ -8,7 +9,11 @@ export function Customers() {
   const { db, api } = useStore()
   const [q, setQ] = useState('')
 
-  const list = db.customers.filter((c) => c.role === 'customer' && (c.name + c.phone + (c.email || '')).includes(q))
+  const needle = q.trim().toLowerCase()
+  const list = db.customers.filter((c) => (
+    c.role === 'customer' &&
+    (!needle || [c.name, c.phone, c.email].filter(Boolean).join(' ').toLowerCase().includes(needle))
+  ))
   const spent = (cid) => db.orders.filter((o) => o.customerId === cid && o.status === 'مكتمل').reduce((s, o) => s + o.total, 0)
 
   return (
@@ -40,12 +45,12 @@ export function Customers() {
                 <td>{money(spent(c.id))}</td>
                 <td><b style={{ color: 'var(--gold-2)' }}>{c.points}</b></td>
                 <td>
-                  {c.phone && (
+                  {c.phone && normalizeWhatsappNumber(c.phone) && (
                     <a
                       className="btn btn-wa btn-sm"
                       target="_blank"
                       rel="noreferrer"
-                      href={`https://wa.me/${c.phone.replace(/^0/, '966')}`}
+                      href={`https://wa.me/${normalizeWhatsappNumber(c.phone)}`}
                       title="مراسلة العميل عبر واتساب"
                     >
                       {I.wa}

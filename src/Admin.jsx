@@ -40,7 +40,7 @@ const HamburgerIcon = () => (
 )
 
 export default function Admin() {
-  const { isAdmin, logout, toast, db, setOrderStatus, notify } = useStore()
+  const { isAdmin, ordersLoaded, logout, toast, db, setOrderStatus, notify } = useStore()
   const navigate = useNavigate()
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('kifaf.admin_sound') !== 'false')
   const [chime, setChime] = useState(getOrderChime)
@@ -84,8 +84,13 @@ export default function Admin() {
 
   // الكشف عن وصول طلب جديد فورياً وتشغيل الجرس التنبيهي للكاشير والباريستا
   useEffect(() => {
-    if (!isAdmin || isInitialMount.current) {
-      isInitialMount.current = !isAdmin
+    if (!isAdmin || !ordersLoaded) {
+      isInitialMount.current = true
+      prevOrderIdsRef.current = new Set(db.orders.map((o) => o.id))
+      return
+    }
+    if (isInitialMount.current) {
+      isInitialMount.current = false
       prevOrderIdsRef.current = new Set(db.orders.map((o) => o.id))
       return
     }
@@ -103,7 +108,7 @@ export default function Admin() {
     }
 
     prevOrderIdsRef.current = currentIds
-  }, [db.orders, soundEnabled, isAdmin])
+  }, [db.orders, soundEnabled, isAdmin, ordersLoaded])
 
   if (!isAdmin) return <Navigate to="/account" replace />
 
@@ -321,6 +326,7 @@ export default function Admin() {
             path="settings"
             element={<Settings key={`${db.settings?.whatsapp || ''}-${db.paymentSettings?.checkoutMode || ''}-${db.paymentSettings?.iban || ''}-${db.paymentSettings?.updatedAt || ''}`} />}
           />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </div>
       {toast && <div className="toast" role="status" key={toast.id}>{toast.msg}</div>}

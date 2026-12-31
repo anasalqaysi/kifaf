@@ -371,7 +371,7 @@ export function OrderTracking() {
           <h3>أصناف الطلب ({o.items.reduce((acc, i) => acc + i.qty, 0)})</h3>
           <div className="order-items-list">
             {o.items.map((i, idx) => (
-              <div className="order-item-row" key={idx}>
+              <div className="order-item-row" key={`${i.id || i.name}-${idx}`}>
                 {i.img && <img src={i.img} alt={i.name} className="order-item-thumb" />}
                 <div className="order-item-info">
                   <strong>{i.name}</strong>

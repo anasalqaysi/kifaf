@@ -93,3 +93,14 @@ test('completing an order credits earned points exactly once when pointsCredited
   const t2 = computeStatusTransition(alreadyCredited, 'مكتمل', state())
   assert.equal(t2.customerUpdate, null)
 })
+
+test('restoring a cancelled uncredited order only credits earned points when restored to completed', () => {
+  const cancelledUncredited = { ...order, status: 'ملغي', pointsUsed: 0, pointsEarned: 30, pointsCredited: false }
+  const toNew = computeStatusTransition(cancelledUncredited, 'جديد', state())
+  assert.equal(toNew.customerUpdate.points, 50)
+  assert.equal(toNew.orderPatch.pointsCredited, undefined)
+
+  const toDone = computeStatusTransition(cancelledUncredited, 'مكتمل', state())
+  assert.equal(toDone.customerUpdate.points, 80)
+  assert.equal(toDone.orderPatch.pointsCredited, true)
+})

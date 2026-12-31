@@ -20,6 +20,7 @@ export function Products() {
   const { db, api } = useStore()
   const [ed, setEd] = useState(null)
   const [catEd, setCatEd] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const ingredients = db.ingredients || []
   const preparations = db.preparations || []
@@ -184,8 +185,21 @@ export function Products() {
       </ResponsiveTable></div>
 
       {ed && (
-        <Modal title={ed.id ? `تعديل: ${ed.name}` : 'إضافة منتج جديد للمنيو'} onClose={() => setEd(null)}>
-          <form className="form" onSubmit={(e) => { e.preventDefault(); api.products.save(ed); setEd(null) }}>
+        <Modal title={ed.id ? `تعديل: ${ed.name}` : 'إضافة منتج جديد للمنيو'} onClose={() => !saving && setEd(null)}>
+          <form
+            className="form"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (saving) return
+              setSaving(true)
+              try {
+                const res = await api.products.save(ed)
+                if (res?.ok !== false) setEd(null)
+              } finally {
+                setSaving(false)
+              }
+            }}
+          >
             {/* الخطوة 1: اختيار الوصفة من مكتبة الوصفات */}
             <Field label="الوصفة المرتبطة (من قسم الوصفات والتكاليف)">
               <select
@@ -305,8 +319,8 @@ export function Products() {
             />
 
             <div className="actions" style={{ marginTop: 16 }}>
-              <button className="btn btn-gold" type="submit">حفظ المنتج</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setEd(null)}>إلغاء</button>
+              <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ المنتج'}</button>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setEd(null)}>إلغاء</button>
             </div>
           </form>
         </Modal>
@@ -317,11 +331,11 @@ export function Products() {
           <div className="form">
             {db.categories.map((c) => (
               <div key={c.id} style={{ display: 'flex', gap: 8 }}>
-                <input defaultValue={c.name} onBlur={(e) => api.categories.save({ ...c, name: e.target.value })} />
-                <button className="btn btn-danger btn-sm" onClick={() => api.categories.remove(c.id)}>حذف</button>
+                <input defaultValue={c.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== c.name && api.categories.save({ ...c, name: e.target.value.trim() })} />
+                <button className="btn btn-danger btn-sm" onClick={() => confirm(`حذف التصنيف «${c.name}»؟`) && api.categories.remove(c.id)}>حذف</button>
               </div>
             ))}
-            <button className="btn btn-ghost btn-sm" onClick={() => api.categories.save({ id: 'new', name: 'تصنيف جديد' })}>+ إضافة تصنيف</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => api.categories.save({ name: 'تصنيف جديد' })}>+ إضافة تصنيف</button>
           </div>
         </Modal>
       )}

@@ -115,9 +115,10 @@ export function buildPreorderDayOptions(leadHours, nowMs = Date.now(), daysCount
   const tomorrowKey = localDayKey(tomorrow)
 
   const options = []
-  const startDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate())
+  const minDate = new Date(minMs)
+  const startDay = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate())
 
-  for (let offset = 0; offset < daysCount + 1 && options.length < daysCount; offset++) {
+  for (let offset = 0; offset < daysCount + 3 && options.length < daysCount; offset++) {
     const dayDate = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + offset)
     const key = localDayKey(dayDate)
     const slots = buildPreorderTimeSlots(key, leadHours, nowMs)
@@ -131,13 +132,16 @@ export function buildPreorderDayOptions(leadHours, nowMs = Date.now(), daysCount
     options.push({ key, label: shortLabel, dateLabel })
   }
 
-  // تأكد من وجود يوم بديل على الأقل إذا كان الوقت متأخراً جداً
+  // تأكد من وجود يوم بديل على الأقل يحتوي على أوقات متاحة إذا كان الوقت متأخراً جداً
   if (options.length === 0) {
-    const fallback = new Date(minMs)
+    let fallback = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate())
+    if (buildPreorderTimeSlots(localDayKey(fallback), leadHours, nowMs).length === 0) {
+      fallback = new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate() + 1)
+    }
     const key = localDayKey(fallback)
     options.push({
       key,
-      label: fallback.toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'short' }),
+      label: key === todayKey ? 'اليوم' : key === tomorrowKey ? 'غداً' : fallback.toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'short' }),
       dateLabel: fallback.toLocaleDateString('ar-SA-u-nu-latn', { day: 'numeric', month: 'short' }),
     })
   }

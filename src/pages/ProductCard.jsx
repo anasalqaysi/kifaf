@@ -72,13 +72,15 @@ function ProductAddonsModal({ p, onClose, onConfirm, onOpenLightbox }) {
   const optionalAddons = addons.filter((a) => !a.required)
   const isSingleRequired = requiredAddons.some((a) => a.singleSelect)
   const requiredIdsSet = new Set(requiredAddons.map((a) => String(a.id)))
-  const [selectedIds, setSelectedIds] = useState(() =>
-    (requiredAddons.length === 1 || isSingleRequired) && requiredAddons[0]
-      ? [String(requiredAddons[0].id)]
+  const [selectedIds, setSelectedIds] = useState(() => {
+    const firstAvailableRequired = requiredAddons.find((a) => a.available !== false)
+    return (requiredAddons.length === 1 || isSingleRequired) && firstAvailableRequired
+      ? [String(firstAvailableRequired.id)]
       : []
-  )
+  })
 
   const toggleAddon = (addon) => {
+    if (addon.available === false) return
     const strId = String(addon.id)
     setSelectedIds((prev) => {
       if (addon.required && isSingleRequired) {
@@ -89,10 +91,10 @@ function ProductAddonsModal({ p, onClose, onConfirm, onOpenLightbox }) {
     })
   }
 
-  const selectedAddons = addons.filter((a) => selectedIds.includes(String(a.id)))
+  const selectedAddons = addons.filter((a) => a.available !== false && selectedIds.includes(String(a.id)))
   const hasRequiredMet =
     requiredAddons.length === 0 ||
-    requiredAddons.some((a) => selectedIds.includes(String(a.id)))
+    requiredAddons.some((a) => a.available !== false && selectedIds.includes(String(a.id)))
   const totalUnitPrice = computeCartLineUnitPrice(p, selectedAddons)
   const pricing = getEffectiveProductPrice(p)
 
@@ -150,24 +152,30 @@ function ProductAddonsModal({ p, onClose, onConfirm, onOpenLightbox }) {
             </div>
             <div className="product-options-list">
               {requiredAddons.map((addon) => {
-                const checked = selectedIds.includes(String(addon.id))
+                const unavailable = addon.available === false
+                const checked = !unavailable && selectedIds.includes(String(addon.id))
                 return (
                   <label
                     key={addon.id}
-                    className={`addon-option-row${checked ? ' selected' : ''}`}
+                    className={`addon-option-row${checked ? ' selected' : ''}${unavailable ? ' unavailable' : ''}`}
+                    style={unavailable ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                   >
                     <span className="addon-option-main">
                       <input
                         type={isSingleRequired ? 'radio' : 'checkbox'}
                         name={isSingleRequired ? `required-${p.id}` : undefined}
                         checked={checked}
+                        disabled={unavailable}
                         onChange={() => toggleAddon(addon)}
                       />
                       {addon.img && <img src={addon.img} alt="" className="addon-option-thumb" />}
-                      <span className="addon-option-name">{addon.name}</span>
+                      <span className="addon-option-name">
+                        {addon.name}
+                        {unavailable && <small style={{ marginRight: 6, color: 'var(--red, #c62828)', fontWeight: 600 }}>(نفدت الكمية)</small>}
+                      </span>
                     </span>
                     <span className={`addon-option-price${addon.price > 0 ? ' extra' : ''}`}>
-                      {addon.price > 0 ? <>+{money(addon.price)}</> : money(pricing.finalPrice)}
+                      {unavailable ? 'غير متوفر' : (addon.price > 0 ? <>+{money(addon.price)}</> : money(pricing.finalPrice))}
                     </span>
                   </label>
                 )
@@ -183,23 +191,29 @@ function ProductAddonsModal({ p, onClose, onConfirm, onOpenLightbox }) {
             </div>
             <div className="product-options-list">
               {optionalAddons.map((addon) => {
-                const checked = selectedIds.includes(String(addon.id))
+                const unavailable = addon.available === false
+                const checked = !unavailable && selectedIds.includes(String(addon.id))
                 return (
                   <label
                     key={addon.id}
-                    className={`addon-option-row${checked ? ' selected' : ''}`}
+                    className={`addon-option-row${checked ? ' selected' : ''}${unavailable ? ' unavailable' : ''}`}
+                    style={unavailable ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                   >
                     <span className="addon-option-main">
                       <input
                         type="checkbox"
                         checked={checked}
+                        disabled={unavailable}
                         onChange={() => toggleAddon(addon)}
                       />
                       {addon.img && <img src={addon.img} alt="" className="addon-option-thumb" />}
-                      <span className="addon-option-name">{addon.name}</span>
+                      <span className="addon-option-name">
+                        {addon.name}
+                        {unavailable && <small style={{ marginRight: 6, color: 'var(--red, #c62828)', fontWeight: 600 }}>(نفدت الكمية)</small>}
+                      </span>
                     </span>
                     <span className={`addon-option-price${addon.price > 0 ? ' extra' : ''}`}>
-                      {addon.price > 0 ? <>+{money(addon.price)}</> : 'مجاني'}
+                      {unavailable ? 'غير متوفر' : (addon.price > 0 ? <>+{money(addon.price)}</> : 'مجاني')}
                     </span>
                   </label>
                 )

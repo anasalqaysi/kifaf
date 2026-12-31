@@ -6,6 +6,7 @@ import {
   getAddonRecipeItems,
   getCartLineKey,
   computeCartLineUnitPrice,
+  normalizeProductAddons,
 } from '../utils/productHelpers.js'
 import { deductOrderStock } from '../utils/inventory.js'
 import { computeStatusTransition } from '../utils/orderStatusTransition.js'
@@ -97,4 +98,15 @@ test('deductOrderStock and cancel transition handle live recipes and inventory-l
   const restoredCaramel = cancelled.ingredientUpdates.find((u) => u.id === 'ing_caramel')
   assert.equal(restoredFlour.stock, 1000)
   assert.equal(restoredCaramel.stock, 200)
+})
+
+test('normalizeProductAddons preserves available flag and defaults to true', () => {
+  const normalized = normalizeProductAddons([
+    { id: 'a1', name: 'متوفر', price: 5 },
+    { id: 'a2', name: 'نافد', price: 3, available: false },
+    { id: 'a3', name: 'متاح صريح', price: 0, available: true },
+  ])
+  assert.equal(normalized[0].available, true)
+  assert.equal(normalized[1].available, false)
+  assert.equal(normalized[2].available, true)
 })

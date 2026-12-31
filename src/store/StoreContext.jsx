@@ -66,6 +66,11 @@ export function StoreProvider({ children }) {
   })
   const [toast, setToast] = useState(null)
   const placingOrderRef = useRef(false)
+  const toastTimerRef = useRef(null)
+
+  useEffect(() => () => {
+    clearTimeout(toastTimerRef.current)
+  }, [])
 
   // حفظ السلة وحالتها في التخزين المؤقت لتجنب فقدانها عند تحديث الصفحة
   useEffect(() => {
@@ -92,8 +97,9 @@ export function StoreProvider({ children }) {
   })
 
   const notify = useCallback((msg) => {
+    clearTimeout(toastTimerRef.current)
     setToast({ msg, id: uid() })
-    setTimeout(() => setToast(null), 2800)
+    toastTimerRef.current = setTimeout(() => setToast(null), 2800)
   }, [])
 
   const candidateUser = isSupabaseConfigured
@@ -157,7 +163,7 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
-  const { pendingStatusUpdatesRef } = useSupabaseSync({
+  const { pendingStatusUpdatesRef, ordersLoaded } = useSupabaseSync({
     setDb,
     user,
     authUserId: authUser?.id || null,
@@ -274,7 +280,7 @@ export function StoreProvider({ children }) {
       }
     })
     .filter(Boolean)
-  const cartCount = cart.reduce((s, i) => s + i.qty, 0)
+  const cartCount = cartLines.reduce((s, i) => s + i.qty, 0)
   const cartSubtotal = Math.round(cartLines.reduce((s, l) => s + l.unitPrice * l.qty, 0) * 100) / 100
 
   const {
@@ -331,7 +337,7 @@ export function StoreProvider({ children }) {
   } = useAdminActions({ db, isAdmin, setDb, patch, notify })
 
   const value = {
-    db, user, isAdmin, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
+    db, user, isAdmin, ordersLoaded, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
     addToCart, setQty, login, logout, updateCustomerPassword, updateCustomerProfile,
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
     validateCoupon, placeOrder,

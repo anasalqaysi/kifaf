@@ -11,7 +11,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
   const [method, setMethod] = useState('whatsapp_pay')
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
-  const [editingPhone, setEditingPhone] = useState(false)
+  const [editingPhone, setEditingPhone] = useState(() => !isValidSaudiPhone(customerPhone))
   const [summaryOpen, setSummaryOpen] = useDesktopSummaryOpen()
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
@@ -26,6 +26,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
   const savePhone = () => {
     const normalized = formatSaudiPhone(editingPhone ? phoneDraft : phone)
     if (!isValidSaudiPhone(normalized)) {
+      setEditingPhone(true)
       setError('أدخل رقم جوال صحيحًا يبدأ بـ 05 ويتكون من 10 أرقام.')
       return false
     }

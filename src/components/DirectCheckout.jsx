@@ -25,7 +25,7 @@ export default function DirectCheckout({
   const [group, setGroup] = useState('whatsapp') // 'whatsapp' | 'cash'
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
-  const [editingPhone, setEditingPhone] = useState(false)
+  const [editingPhone, setEditingPhone] = useState(() => !isValidSaudiPhone(customerPhone))
   const [summaryOpen, setSummaryOpen] = useDesktopSummaryOpen()
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
@@ -39,6 +39,7 @@ export default function DirectCheckout({
   const savePhone = () => {
     const normalized = formatSaudiPhone(editingPhone ? phoneDraft : phone)
     if (!isValidSaudiPhone(normalized)) {
+      setEditingPhone(true)
       setError('أدخل رقم جوال سعودي صحيح يبدأ بـ 05 ويتكون من 10 أرقام للتواصل معك عبر واتساب.')
       return false
     }

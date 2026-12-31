@@ -51,7 +51,7 @@ export const loadDb = () => {
       let customers = Array.isArray(parsed.customers) ? parsed.customers : []
 
       orders = orders.map((o) => {
-        if (!o.pointsCredited && o.customerId && o.status !== 'ملغي' && (o.pointsEarned || 0) > 0) {
+        if (!o.pointsCredited && o.customerId && o.status === 'مكتمل' && (o.pointsEarned || 0) > 0) {
           customers = customers.map((c) => (c.id === o.customerId ? { ...c, points: c.points + o.pointsEarned } : c))
           return { ...o, pointsCredited: true }
         }

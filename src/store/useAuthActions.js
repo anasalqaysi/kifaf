@@ -167,6 +167,7 @@ export function useAuthActions({
     const metaName = authUser.user_metadata?.full_name || authUser.user_metadata?.name || email.split('@')[0]
     const metaPhone = formatSaudiPhone(authUser.user_metadata?.phone || '')
     const hasValidMetaPhone = isValidSaudiPhone(metaPhone)
+    const welcomePts = Math.max(0, Math.round(Number(db.settings?.welcomePoints ?? 20) || 0))
     const payload = {
       id: uid(),
       user_id: authUser.id,
@@ -174,7 +175,7 @@ export function useAuthActions({
       phone: hasValidMetaPhone ? metaPhone : null,
       email,
       password_hash: null,
-      points: hasValidMetaPhone ? 20 : 0,
+      points: hasValidMetaPhone ? welcomePts : 0,
       role: 'customer',
       needs_password_change: false,
       welcome_bonus_claimed: hasValidMetaPhone,
@@ -211,12 +212,12 @@ export function useAuthActions({
     if (welcomeOnCreate) {
       notify(
         mapped.phone
-          ? 'مرحباً بك! تم تفعيل حسابك وحصلت على 20 نقطة ترحيبية'
-          : 'مرحباً بك! أضف رقم جوالك في حسابك لاستلام 20 نقطة ترحيبية وتفعيل نقاط الولاء'
+          ? `مرحباً بك! تم تفعيل حسابك وحصلت على ${welcomePts} نقطة ترحيبية`
+          : `مرحباً بك! أضف رقم جوالك في حسابك لاستلام ${welcomePts} نقطة ترحيبية وتفعيل نقاط الولاء`
       )
     }
     return { customer: mapped, created: true }
-  }, [establishSession, notify, setAuthUser, upsertLocalCustomer])
+  }, [db.settings?.welcomePoints, establishSession, notify, setAuthUser, upsertLocalCustomer])
 
   // استعادة ومزامنة جلسات Supabase Auth الحقيقية (Google / Email / OTP / Password)
   useEffect(() => {
@@ -382,6 +383,7 @@ export function useAuthActions({
           .maybeSingle()
 
         let finalCustomer
+        const welcomePts = Math.max(0, Math.round(Number(db.settings?.welcomePoints ?? 20) || 0))
         if (existingRow) {
           finalCustomer = mapDbCustomer(existingRow)
         } else {
@@ -394,7 +396,7 @@ export function useAuthActions({
               phone: pending.phone,
               email: pending.email,
               password_hash: null,
-              points: 20,
+              points: welcomePts,
               role: 'customer',
               needs_password_change: false,
             })
@@ -415,7 +417,7 @@ export function useAuthActions({
         setAuthUser(verifiedUser)
         upsertLocalCustomer(finalCustomer)
         establishSession(finalCustomer)
-        notify('تم توثيق بريدك الإلكتروني بنجاح! حصلت على 20 نقطة ترحيبية')
+        notify(`تم توثيق بريدك الإلكتروني بنجاح! حصلت على ${welcomePts} نقطة ترحيبية`)
         return null
       } finally {
         signupInProgressRef.current = false
@@ -427,6 +429,7 @@ export function useAuthActions({
       return 'رمز التحقق غير صحيح'
     }
 
+    const welcomePts = Math.max(0, Math.round(Number(db.settings?.welcomePoints ?? 20) || 0))
     const hashedPassword = await hashPassword(pendingPass, pending.phone)
     const c = {
       id: uid(),
@@ -435,7 +438,7 @@ export function useAuthActions({
       phone: pending.phone,
       email: pending.email,
       pass: hashedPassword,
-      points: 20,
+      points: welcomePts,
       role: 'customer',
       createdAt: Date.now(),
       needsPasswordChange: false,
@@ -444,7 +447,7 @@ export function useAuthActions({
     setPendingSignup(null)
     patch((d) => ({ customers: [...d.customers, c] }))
     establishSession(c)
-    notify('تم توثيق بريدك الإلكتروني بنجاح! حصلت على 20 نقطة ترحيبية')
+    notify(`تم توثيق بريدك الإلكتروني بنجاح! حصلت على ${welcomePts} نقطة ترحيبية`)
     return null
   }
 
@@ -799,6 +802,7 @@ export function useAuthActions({
           return 'تعذر حفظ رقم الجوال، يرجى المحاولة مجدداً'
         }
 
+        const welcomePts = Math.max(0, Math.round(Number(db.settings?.welcomePoints ?? 20) || 0))
         const mapped = mapDbCustomer(data)
         const earnedWelcomeBonus = !user.welcomeBonusClaimed && !user.phone && mapped.points > (Number(user.points) || 0)
         upsertLocalCustomer(mapped)
@@ -807,7 +811,7 @@ export function useAuthActions({
         }
         notify(
           earnedWelcomeBonus
-            ? 'تم حفظ رقم جوالك وإضافة 20 نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!'
+            ? `تم حفظ رقم جوالك وإضافة ${welcomePts} نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!`
             : 'تم حفظ رقم الجوال وبيانات الحساب بنجاح'
         )
         return null
@@ -816,6 +820,7 @@ export function useAuthActions({
       if (db.customers.some((c) => c.id !== user.id && c.phone === cleanPhone)) {
         return 'رقم الجوال مسجّل مسبقاً بحساب آخر'
       }
+      const welcomePts = Math.max(0, Math.round(Number(db.settings?.welcomePoints ?? 20) || 0))
       const grantOfflineBonus = !user.welcomeBonusClaimed && !isValidSaudiPhone(user.phone || '')
       patch((d) => ({
         customers: d.customers.map((c) => (
@@ -824,7 +829,7 @@ export function useAuthActions({
               ...c,
               name: cleanName,
               phone: cleanPhone,
-              points: (Number(c.points) || 0) + (grantOfflineBonus ? 20 : 0),
+              points: (Number(c.points) || 0) + (grantOfflineBonus ? welcomePts : 0),
               welcomeBonusClaimed: true,
             }
             : c
@@ -832,7 +837,7 @@ export function useAuthActions({
       }))
       notify(
         grantOfflineBonus
-          ? 'تم حفظ رقم جوالك وإضافة 20 نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!'
+          ? `تم حفظ رقم جوالك وإضافة ${welcomePts} نقطة ترحيبية وتفعيل نقاط الولاء لحسابك!`
           : 'تم حفظ رقم الجوال وبيانات الحساب بنجاح'
       )
       return null

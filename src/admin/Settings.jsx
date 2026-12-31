@@ -11,17 +11,27 @@ export function Settings() {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...(db.paymentSettings || {}),
   }))
+  const [saving, setSaving] = useState(false)
 
   const set = (k, num) => (e) => setS({ ...s, [k]: num ? Number(e.target.value) : e.target.value })
   const setPay = (k) => (e) => setP({ ...p, [k]: e.target.value })
 
   const handleSaveAllSettings = async (e) => {
     e.preventDefault()
-    await Promise.all([
-      saveSettings(s),
-      savePaymentSettings(p),
-    ])
-    notify('تم حفظ الإعدادات وواجهة الدفع بنجاح')
+    if (saving) return
+    setSaving(true)
+    try {
+      const checkoutMode = p.checkoutMode === 'gateway' ? 'gateway' : 'direct'
+      const [settingsOk, paymentOk] = await Promise.all([
+        saveSettings({ ...s, checkoutMode }),
+        savePaymentSettings({ ...p, checkoutMode }),
+      ])
+      if (settingsOk && paymentOk) {
+        notify('تم حفظ الإعدادات وواجهة الدفع بنجاح')
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -58,8 +68,8 @@ export function Settings() {
             <Field label="قيمة الخصم عند الاستبدال بالريال"><NumInput min="1" value={s.redeemValue} onChange={set('redeemValue', true)} /></Field>
           </div>
           <div className="actions" style={{ marginTop: 8 }}>
-            <button className="btn btn-gold" type="submit">حفظ جميع الإعدادات</button>
-            <button type="button" className="btn btn-danger" onClick={() => confirm('سيتم مسح كل البيانات وإعادة البيانات التجريبية. متأكد؟') && resetAll()}>إعادة ضبط البيانات</button>
+            <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ جميع الإعدادات'}</button>
+            <button type="button" className="btn btn-danger" disabled={saving} onClick={() => confirm('سيتم مسح كل البيانات وإعادة البيانات التجريبية. متأكد؟') && resetAll()}>إعادة ضبط البيانات</button>
           </div>
         </div>
 
@@ -142,7 +152,7 @@ export function Settings() {
           </div>
 
           <div className="actions" style={{ marginTop: 8 }}>
-            <button className="btn btn-gold" type="submit">حفظ إعدادات الدفع</button>
+            <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ إعدادات الدفع'}</button>
           </div>
         </div>
       </form>

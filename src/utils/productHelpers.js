@@ -71,6 +71,7 @@ export function normalizeProductAddons(addons = []) {
       linkId: a.linkId ? String(a.linkId) : '',
       linkAmount: Math.max(0, Number(a.linkAmount) || 0),
       linkUnit: a.linkUnit || '',
+      available: a.available === false ? false : true,
     }))
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { playOrderChime } from '../utils/audio.js'
 import {
@@ -53,6 +53,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
   const liveChannelRef = useRef(null)
   const seenNotifIdsRef = useRef(new Set())
   const lastPublicRefreshRef = useRef(0)
+  const catalogDebounceRef = useRef(null)
+  const [loadedAuthUserId, setLoadedAuthUserId] = useState(null)
+  const ordersLoaded = !isSupabaseConfigured || !authUserId || loadedAuthUserId === authUserId
 
   // 1. مزامنة البيانات العامة للمتجر (المنيو التسويقي الآمن، توفر المنتجات العام، الإعدادات العامة، الإشعارات العامة)
   useEffect(() => {
@@ -60,9 +63,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     let isMounted = true
 
-    const refreshPublicMenuAndAvailability = async () => {
+    const refreshPublicMenuAndAvailability = async ({ force = false } = {}) => {
       const now = Date.now()
-      if (now - lastPublicRefreshRef.current < 15000) return
+      if (!force && now - lastPublicRefreshRef.current < 15000) return
       lastPublicRefreshRef.current = now
       try {
         const [prodsRes, availRes] = await Promise.all([
@@ -89,7 +92,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         const [prodsRes, availRes, settingsRes, notifsRes] = await Promise.all([
           supabase.rpc('get_public_menu_products'),
           supabase.rpc('get_public_product_availability'),
-          supabase.from('settings').select('*').in('id', ['default', 'delivery_config']),
+          supabase.from('settings').select('*').in('id', ['default', 'delivery_config', 'categories_config']),
           supabase.from('customer_notifications').select('*').order('created_at', { ascending: false }).limit(100),
         ])
 
@@ -112,7 +115,24 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
             const defaultRow = settingsRes.data.find((r) => r.id === 'default')
             if (defaultRow) {
-              next.settings = { ...prev.settings, ...mapDbSettings(defaultRow) }
+              const mappedSettings = mapDbSettings(defaultRow)
+              next.settings = { ...prev.settings, ...mappedSettings }
+              next.paymentSettings = {
+                ...prev.paymentSettings,
+                checkoutMode: mappedSettings.checkoutMode || prev.paymentSettings?.checkoutMode || 'direct',
+              }
+            }
+
+            const categoriesRow = settingsRes.data.find((r) => r.id === 'categories_config')
+            if (categoriesRow && categoriesRow.tagline) {
+              try {
+                const config = JSON.parse(categoriesRow.tagline)
+                if (Array.isArray(config.categories) && config.categories.length > 0) {
+                  next.categories = config.categories
+                }
+              } catch (e) {
+                logError('Error parsing categories config from Supabase:', e)
+              }
             }
 
             const deliveryRow = settingsRes.data.find((r) => r.id === 'delivery_config')
@@ -175,10 +195,31 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
         if (!isMounted) return
         if (payload.new?.id === 'default') {
+          const mappedSettings = mapDbSettings(payload.new)
           setDb((prev) => ({
             ...prev,
-            settings: { ...prev.settings, ...mapDbSettings(payload.new) },
+            settings: { ...prev.settings, ...mappedSettings },
+            paymentSettings: {
+              ...prev.paymentSettings,
+              checkoutMode: mappedSettings.checkoutMode || prev.paymentSettings?.checkoutMode || 'direct',
+            },
           }))
+        }
+        if (payload.new?.id === 'categories_config' && payload.new?.tagline) {
+          try {
+            const config = JSON.parse(payload.new.tagline)
+            if (Array.isArray(config.categories) && config.categories.length > 0) {
+              setDb((prev) => ({ ...prev, categories: config.categories }))
+            }
+          } catch (e) {
+            logError('Error handling realtime categories config:', e)
+          }
+        }
+        if (payload.new?.id === 'catalog_version') {
+          clearTimeout(catalogDebounceRef.current)
+          catalogDebounceRef.current = setTimeout(() => {
+            if (isMounted) refreshPublicMenuAndAvailability({ force: true })
+          }, 250)
         }
         if (payload.new?.id === 'delivery_config' && payload.new?.tagline) {
           try {
@@ -197,6 +238,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     return () => {
       isMounted = false
+      clearTimeout(catalogDebounceRef.current)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       supabase.removeChannel(channel)
       liveChannelRef.current = null
@@ -243,6 +285,8 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         })
       } catch (err) {
         logError('Supabase authenticated fetch failed:', err)
+      } finally {
+        if (isMounted) setLoadedAuthUserId(authUserId)
       }
     }
 
@@ -519,5 +563,5 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
     }
   }, [authUserId, isAdmin, setDb])
 
-  return { pendingStatusUpdatesRef, liveChannelRef }
+  return { pendingStatusUpdatesRef, liveChannelRef, ordersLoaded }
 }

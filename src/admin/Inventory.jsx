@@ -13,6 +13,23 @@ export function Inventory() {
   const [tab, setTab] = useState('ingredients') // 'ingredients' | 'preparations' | 'recipes'
   const [edIng, setEdIng] = useState(null)
   const [pkgCount, setPkgCount] = useState('')
+  const [stockDrafts, setStockDrafts] = useState({})
+  const [saving, setSaving] = useState(false)
+
+  const commitStock = async (ing) => {
+    const raw = stockDrafts[ing.id]
+    if (raw === undefined) return
+    setStockDrafts((prev) => {
+      const next = { ...prev }
+      delete next[ing.id]
+      return next
+    })
+    if (raw === '') return
+    const nextStock = Math.max(0, Number(raw) || 0)
+    if (nextStock !== (Number(ing.stock) || 0)) {
+      await api.ingredients.save({ ...ing, stock: nextStock })
+    }
+  }
 
   const ingredients = db.ingredients || []
 
@@ -167,8 +184,15 @@ export function Inventory() {
                           min="0"
                           step="any"
                           style={{ width: 96 }}
-                          value={ing.stock}
-                          onChange={(e) => api.ingredients.save({ ...ing, stock: Math.max(0, Number(e.target.value)) })}
+                          value={stockDrafts[ing.id] !== undefined ? stockDrafts[ing.id] : ing.stock}
+                          onChange={(e) => setStockDrafts((prev) => ({ ...prev, [ing.id]: e.target.value }))}
+                          onBlur={() => commitStock(ing)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              e.currentTarget.blur()
+                            }
+                          }}
                         />
                         <span style={{ fontSize: 13, color: 'var(--muted)' }}>{ing.unit}</span>
                       </div>
@@ -242,21 +266,27 @@ export function Inventory() {
       {edIng && (
         <Modal
           title={edIng.id ? `تعديل مادة خام: ${edIng.name}` : 'إضافة مادة خام جديدة إلى المخزون'}
-          onClose={() => setEdIng(null)}
+          onClose={() => !saving && setEdIng(null)}
         >
           <form
             className="form"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
-              const sanitized = {
-                ...edIng,
-                packagePrice: Math.max(0, Number(edIng.packagePrice) || 0),
-                packageSize: Math.max(0, Number(edIng.packageSize) || 0),
-                stock: Math.max(0, Number(edIng.stock) || 0),
-                minStock: Math.max(0, Number(edIng.minStock) || 0),
+              if (saving) return
+              setSaving(true)
+              try {
+                const sanitized = {
+                  ...edIng,
+                  packagePrice: Math.max(0, Number(edIng.packagePrice) || 0),
+                  packageSize: Math.max(0, Number(edIng.packageSize) || 0),
+                  stock: Math.max(0, Number(edIng.stock) || 0),
+                  minStock: Math.max(0, Number(edIng.minStock) || 0),
+                }
+                const res = await api.ingredients.save({ ...sanitized, costPerUnit: ingredientUnitCost(sanitized) })
+                if (res?.ok !== false) setEdIng(null)
+              } finally {
+                setSaving(false)
               }
-              api.ingredients.save({ ...sanitized, costPerUnit: ingredientUnitCost(sanitized) })
-              setEdIng(null)
             }}
           >
             <Field label="اسم المادة الخام (جبنة، كيري، بسكوت، قهوة...)">
@@ -315,8 +345,8 @@ export function Inventory() {
             </div>
 
             <div className="actions" style={{ marginTop: 12 }}>
-              <button className="btn btn-gold" type="submit">حفظ المادة الخام</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setEdIng(null)}>إلغاء</button>
+              <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ المادة الخام'}</button>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setEdIng(null)}>إلغاء</button>
             </div>
           </form>
         </Modal>

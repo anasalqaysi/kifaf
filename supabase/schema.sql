@@ -20,6 +20,7 @@ create table if not exists public.settings (
   redeem_points int default 100,
   redeem_value numeric default 10,
   delivery_fee numeric default 10,
+  checkout_mode text not null default 'direct' check (checkout_mode in ('direct', 'gateway')),
   created_at timestamptz default now()
 );
 
@@ -206,6 +207,21 @@ alter table public.settings add column if not exists tiktok text default 'https:
 alter table public.settings add column if not exists license_no text default 'FL-912154638';
 alter table public.settings add column if not exists tax_note text default 'غير خاضع لضريبة القيمة المضافة';
 alter table public.settings add column if not exists welcome_points int not null default 20;
+alter table public.settings add column if not exists checkout_mode text not null default 'direct';
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_settings_checkout_mode' and conrelid = 'public.settings'::regclass
+  ) then
+    alter table public.settings
+      add constraint chk_settings_checkout_mode
+      check (checkout_mode in ('direct', 'gateway'));
+  end if;
+end $$;
+insert into public.settings (id, name, tagline)
+values ('catalog_version', 'catalog_version', '1')
+on conflict (id) do nothing;
 alter table public.products add column if not exists active boolean not null default true;
 alter table public.products add column if not exists images jsonb default '[]'::jsonb;
 alter table public.products add column if not exists recipe_id text references public.recipes(id) on delete set null;
@@ -307,6 +323,7 @@ set search_path = ''
 as $$
 declare
   v_has_valid_phone boolean := (new.phone is not null and btrim(new.phone) ~ '^05[0-9]{8}$');
+  v_welcome_points int := 20;
 begin
   if new.phone is not null and btrim(new.phone) = '' then
     new.phone := null;
@@ -320,9 +337,17 @@ begin
     return new;
   end if;
 
+  select greatest(0, coalesce(welcome_points, 20))
+  into v_welcome_points
+  from public.settings
+  where id = 'default';
+  if not found then
+    v_welcome_points := 20;
+  end if;
+
   if v_has_valid_phone then
     new.phone := btrim(new.phone);
-    new.points := 20;
+    new.points := v_welcome_points;
     new.welcome_bonus_claimed := true;
   else
     new.phone := null;
@@ -352,6 +377,7 @@ declare
   v_is_privileged boolean := (current_user not in ('anon', 'authenticated') or private.is_kifaf_admin());
   v_old_has_phone boolean := (old.phone is not null and btrim(old.phone) ~ '^05[0-9]{8}$');
   v_new_has_phone boolean := (new.phone is not null and btrim(new.phone) ~ '^05[0-9]{8}$');
+  v_welcome_points int := 20;
 begin
   if new.phone is not null and btrim(new.phone) = '' then
     new.phone := null;
@@ -384,12 +410,19 @@ begin
     end if;
   end if;
 
-  -- منح الـ 20 نقطة الترحيبية تلقائياً مرة واحدة فقط فور إضافة رقم الجوال السعودي لأول مرة
+  -- منح نقاط الترحيب تلقائياً مرة واحدة فقط فور إضافة رقم الجوال السعودي لأول مرة
   if not coalesce(old.welcome_bonus_claimed, false)
      and not v_old_has_phone
      and v_new_has_phone
      and new.points = old.points then
-    new.points := coalesce(old.points, 0) + 20;
+    select greatest(0, coalesce(welcome_points, 20))
+    into v_welcome_points
+    from public.settings
+    where id = 'default';
+    if not found then
+      v_welcome_points := 20;
+    end if;
+    new.points := coalesce(old.points, 0) + v_welcome_points;
     new.welcome_bonus_claimed := true;
   end if;
 
@@ -598,6 +631,91 @@ from public.get_public_product_availability();
 revoke all on public.product_availability from public;
 grant select on public.product_availability to anon, authenticated;
 
+-- دالة تحديث إصدار الكتالوج العام لإبلاغ العملاء لحظياً عند تعديل المنتجات أو الوصفات أو المخزون
+create or replace function private.bump_catalog_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.settings (id, name, tagline)
+  values ('catalog_version', 'catalog_version', extract(epoch from clock_timestamp())::text)
+  on conflict (id) do update set tagline = excluded.tagline;
+  return null;
+end;
+$$;
+
+revoke all on function private.bump_catalog_version() from public, anon, authenticated;
+
+drop trigger if exists trg_bump_catalog_products on public.products;
+create trigger trg_bump_catalog_products
+  after insert or update or delete on public.products
+  for each statement
+  execute function private.bump_catalog_version();
+
+drop trigger if exists trg_bump_catalog_recipes on public.recipes;
+create trigger trg_bump_catalog_recipes
+  after insert or update or delete on public.recipes
+  for each statement
+  execute function private.bump_catalog_version();
+
+drop trigger if exists trg_bump_catalog_ingredients on public.ingredients;
+create trigger trg_bump_catalog_ingredients
+  after insert or update or delete on public.ingredients
+  for each statement
+  execute function private.bump_catalog_version();
+
+drop trigger if exists trg_bump_catalog_preparations on public.preparations;
+create trigger trg_bump_catalog_preparations
+  after insert or update or delete on public.preparations
+  for each statement
+  execute function private.bump_catalog_version();
+
+-- دالة داخلية آمنة للتحقق من توفر إضافة واحدة دون كشف الكميات أو المعرفات
+create or replace function private.is_addon_available(p_addon jsonb)
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_link_type text := coalesce(p_addon ->> 'linkType', 'none');
+  v_link_id text := coalesce(p_addon ->> 'linkId', '');
+  v_link_amt numeric := coalesce((p_addon ->> 'linkAmount')::numeric, 0);
+  v_link_unit text := coalesce(p_addon ->> 'linkUnit', '');
+  v_stock numeric;
+  v_stock_unit text;
+  v_need numeric;
+begin
+  if v_link_type not in ('ingredient', 'prep') or v_link_id = '' or v_link_amt <= 0 then
+    return true;
+  end if;
+
+  if v_link_type = 'prep' then
+    select p.stock, coalesce(p.yield_unit, 'جرام')
+    into v_stock, v_stock_unit
+    from public.preparations p
+    where p.id = v_link_id;
+  else
+    select i.stock, coalesce(i.unit, 'جرام')
+    into v_stock, v_stock_unit
+    from public.ingredients i
+    where i.id = v_link_id;
+  end if;
+
+  if not found then
+    return false;
+  end if;
+
+  v_need := private.convert_unit(v_link_amt, v_link_unit, v_stock_unit);
+  return coalesce(v_stock, 0) >= coalesce(v_need, 0);
+end;
+$$;
+
+revoke all on function private.is_addon_available(jsonb) from public, anon, authenticated;
+
 -- دالة عامة آمنة لإرجاع بيانات المنيو التسويقية فقط (دون كشف الوصفات أو المخزون أو روابط المكونات)
 create or replace function public.get_public_menu_products()
 returns table (
@@ -632,7 +750,7 @@ as $$
     case
       when p.addons is not null and jsonb_typeof(p.addons) = 'array' then (
         select coalesce(
-          jsonb_agg(elem - 'linkType' - 'linkId' - 'linkAmount' - 'linkUnit'),
+          jsonb_agg((elem - 'linkType' - 'linkId' - 'linkAmount' - 'linkUnit') || jsonb_build_object('available', private.is_addon_available(elem))),
           '[]'::jsonb
         )
         from jsonb_array_elements(p.addons) as elem
@@ -1355,6 +1473,17 @@ begin
     raise exception 'EMPTY_ORDER_ITEMS';
   end if;
 
+  -- توحيد والتحقق من رقم الجوال السعودي على الخادم
+  new.customer_phone := regexp_replace(btrim(coalesce(new.customer_phone, '')), '[\s\-+]', '', 'g');
+  if new.customer_phone ~ '^9665[0-9]{8}$' then
+    new.customer_phone := '0' || substring(new.customer_phone from 4);
+  elsif new.customer_phone ~ '^5[0-9]{8}$' then
+    new.customer_phone := '0' || new.customer_phone;
+  end if;
+  if not v_is_admin and new.customer_phone !~ '^05[0-9]{8}$' then
+    raise exception 'INVALID_CUSTOMER_PHONE';
+  end if;
+
   if not v_is_admin then
     if jsonb_array_length(new.items) > 25 then
       raise exception 'ORDER_TOO_MANY_ITEMS';
@@ -1755,8 +1884,7 @@ begin
     end if;
 
     if v_delivery_cfg is not null
-       and jsonb_typeof(v_delivery_cfg -> 'zones') = 'array'
-       and jsonb_array_length(v_delivery_cfg -> 'zones') > 0 then
+       and jsonb_typeof(v_delivery_cfg -> 'zones') = 'array' then
       for v_zone in
         select elem
         from jsonb_array_elements(v_delivery_cfg -> 'zones') as elem
@@ -1876,12 +2004,12 @@ drop policy if exists "Allow admin delete settings" on public.settings;
 create policy "Allow anon read storefront settings"
   on public.settings for select
   to anon
-  using (id in ('default', 'delivery_config'));
+  using (id in ('default', 'delivery_config', 'categories_config', 'catalog_version'));
 
 create policy "Allow authenticated read storefront or admin settings"
   on public.settings for select
   to authenticated
-  using (id in ('default', 'delivery_config') or private.is_kifaf_admin());
+  using (id in ('default', 'delivery_config', 'categories_config', 'catalog_version') or private.is_kifaf_admin());
 
 create policy "Allow admin insert settings"
   on public.settings for insert
@@ -2129,7 +2257,7 @@ create policy "Allow customer signup insert"
     or (
       user_id = (select auth.uid())
       and role = 'customer'
-      and coalesce(points, 0) between 0 and 20
+      and coalesce(points, 0) >= 0
     )
   );
 
