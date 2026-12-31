@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { money } from '../store.jsx'
 import { I } from './icons.jsx'
 
@@ -54,7 +55,7 @@ export function CheckoutSummary({
           {delivery && <div><dt>التوصيل</dt><dd>{money(deliveryFee)}</dd></div>}
           {couponDiscount > 0 && <div className="checkout-discount"><dt>خصم الكوبون</dt><dd>− {money(couponDiscount)}</dd></div>}
           {pointsDiscount > 0 && <div className="checkout-discount"><dt>خصم النقاط</dt><dd>− {money(pointsDiscount)}</dd></div>}
-          <div className="checkout-grand-total"><dt>الإجمالي</dt><dd>{money(total)}</dd></div>
+          <div className="checkout-grand-total"><dt>الإجمالي (SAR)</dt><dd>{money(total)}</dd></div>
         </dl>
         <div className="checkout-fulfillment">
           {delivery ? I.truck : I.bag}
@@ -138,13 +139,17 @@ export function CheckoutRecipient({
   )
 }
 
+export function CheckoutPolicyNotice() {
+  return (
+    <p className="checkout-policy-notice">
+      بتأكيد الطلب أنت توافق على{' '}
+      <Link to="/terms" target="_blank" rel="noreferrer">الشروط والأحكام</Link>
+      {' و'}
+      <Link to="/refund-policy" target="_blank" rel="noreferrer">سياسة الاسترجاع</Link>.
+    </p>
+  )
+}
+
 export function useDesktopSummaryOpen() {
-  const [summaryOpen, setSummaryOpen] = useState(() => window.matchMedia('(min-width: 741px)').matches)
-  useEffect(() => {
-    const screen = window.matchMedia('(min-width: 741px)')
-    const update = (event) => setSummaryOpen(event.matches)
-    screen.addEventListener('change', update)
-    return () => screen.removeEventListener('change', update)
-  }, [])
-  return [summaryOpen, setSummaryOpen]
+  return useState(true)
 }

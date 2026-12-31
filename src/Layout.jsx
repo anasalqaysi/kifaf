@@ -140,7 +140,10 @@ export default function Layout() {
   const mapUrl = `https://maps.google.com/?q=${branchCoords.lat || DEFAULT_BRANCH_COORDS.lat},${branchCoords.lng || DEFAULT_BRANCH_COORDS.lng}`
   const tiktokUrl = String(settings.tiktok || '').trim()
   const tiktokHandle = tiktokUrl ? (tiktokUrl.match(/@[^/?#]+/)?.[0] || '') : ''
-  const metaParts = [licenseNo, taxNote, `© ${CURRENT_YEAR} ${storeName}`].filter(Boolean)
+  const licenseLabel = licenseNo
+    ? (/^(?:وثيقة|عمل\s+حر)/.test(licenseNo) ? licenseNo : `عمل حر: ${licenseNo}`)
+    : ''
+  const metaParts = [licenseLabel, taxNote, `© ${CURRENT_YEAR} ${storeName}`].filter(Boolean)
 
   return (
     <div className="site-wrapper">

@@ -3,7 +3,7 @@ import { money } from '../store.jsx'
 import { formatSaudiPhone, isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
-import { CheckoutSummary, CheckoutRecipient, useDesktopSummaryOpen } from './CheckoutShared.jsx'
+import { CheckoutSummary, CheckoutRecipient, CheckoutPolicyNotice, useDesktopSummaryOpen } from './CheckoutShared.jsx'
 import '../styles/checkout.css'
 import '../styles/directCheckout.css'
 
@@ -218,6 +218,7 @@ export default function DirectCheckout({
           </div>
         </div>
 
+        <CheckoutPolicyNotice />
         <footer className="checkout-footer">
           <div>
             <span>إجمالي الطلب</span>

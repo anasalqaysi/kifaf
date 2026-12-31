@@ -17,7 +17,7 @@ import { ProductImagesUploader } from './ProductImagesUploader.jsx'
 import { ProductAddonsEditor } from './ProductAddonsEditor.jsx'
 
 export function Products() {
-  const { db, api } = useStore()
+  const { db, api, notify } = useStore()
   const [ed, setEd] = useState(null)
   const [catEd, setCatEd] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -29,7 +29,7 @@ export function Products() {
   const blank = {
     name: '',
     desc: '',
-    price: 0,
+    price: '',
     discountType: 'none',
     discountValue: 0,
     cat: db.categories[0]?.id,
@@ -191,6 +191,16 @@ export function Products() {
             onSubmit={async (e) => {
               e.preventDefault()
               if (saving) return
+              const numericPrice = Number(ed.price)
+              if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+                notify('يجب أن يكون سعر المنتج أكبر من 0 ريال')
+                return
+              }
+              const finalPricing = getEffectiveProductPrice(ed)
+              if (finalPricing.finalPrice <= 0) {
+                notify('يجب أن يكون السعر النهائي بعد الخصم أكبر من 0 ريال')
+                return
+              }
               setSaving(true)
               try {
                 const res = await api.products.save(ed)
@@ -234,7 +244,7 @@ export function Products() {
             {/* السعر والتصنيف والخصم */}
             <div className="two compact-fields">
               <Field label="السعر الأصلي (ريال)">
-                <NumInput min="0" step="0.5" required value={ed.price} onChange={set('price')} />
+                <NumInput min="0.5" step="0.5" required value={ed.price} onChange={set('price')} />
               </Field>
               <Field label="التصنيف">
                 <select value={ed.cat} onChange={set('cat')}>

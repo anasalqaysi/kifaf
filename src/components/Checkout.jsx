@@ -4,7 +4,7 @@ import { formatSaudiPhone, isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { authorizeGatewayPayment } from '../utils/paymentMethods.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
-import { CheckoutSummary, CheckoutRecipient, useDesktopSummaryOpen } from './CheckoutShared.jsx'
+import { CheckoutSummary, CheckoutRecipient, CheckoutPolicyNotice, useDesktopSummaryOpen } from './CheckoutShared.jsx'
 import '../styles/checkout.css'
 
 export default function Checkout({ total, subtotal, couponDiscount, pointsDiscount, deliveryFee, items, customerName, customerPhone, type, address, branchName, onConfirm, onClose }) {
@@ -132,6 +132,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
           </div>
         </div>
 
+        <CheckoutPolicyNotice />
         <footer className="checkout-footer">
           <div><span>إجمالي الطلب</span><strong>{money(total)}</strong></div>
           <button className="checkout-submit" type="submit" disabled={processing}>{processing ? 'جارٍ تأكيد طلبك…' : 'تأكيد الطلب'}</button>

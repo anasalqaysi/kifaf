@@ -433,7 +433,7 @@ export function CartDrawer() {
                   </span>
                 </div>
               )}
-              <div className="sum total"><span>الإجمالي النهائي</span><span>{money(total)}</span></div>
+              <div className="sum total"><span>الإجمالي النهائي (SAR)</span><span>{money(total)}</span></div>
 
               <button
                 className={`btn btn-gold btn-checkout ${type === 'delivery' && (!hasPickedLocation || !isDeliveryCovered) ? 'btn-disabled' : ''}`}

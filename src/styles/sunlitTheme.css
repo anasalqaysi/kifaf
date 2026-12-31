@@ -1117,7 +1117,7 @@ body::before {
   --checkout-border: rgba(110, 31, 39, 0.13);
   --checkout-muted: #7a6357;
   width: min(520px, 100%);
-  max-height: calc(100dvh - 112px - env(safe-area-inset-bottom));
+  max-height: calc(var(--visible-height, 100dvh) - 112px - env(safe-area-inset-bottom));
   background: #fffcf7;
   color: #2b0f12;
   border: 1px solid rgba(110, 31, 39, 0.15);
@@ -1280,6 +1280,16 @@ body::before {
   color: var(--brand-burgundy);
 }
 
+.modal.payment-modal .checkout-policy-notice {
+  background: #faf4ea;
+  border-top-color: rgba(110, 31, 39, 0.12);
+  color: #7a6357;
+}
+
+.modal.payment-modal .checkout-policy-notice a {
+  color: var(--brand-burgundy);
+}
+
 .modal.payment-modal .checkout-footer {
   background: #faf4ea;
   border-top: 1px solid rgba(110, 31, 39, 0.12);
@@ -1317,7 +1327,7 @@ body::before {
   .modal.payment-modal .box.checkout {
     width: min(520px, 100%);
     height: auto;
-    max-height: calc(100dvh - 112px - env(safe-area-inset-bottom));
+    max-height: calc(var(--visible-height, 100dvh) - 112px - env(safe-area-inset-bottom));
     border-radius: 24px;
     border: 1px solid rgba(110, 31, 39, 0.14);
   }
