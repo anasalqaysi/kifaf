@@ -16,7 +16,9 @@ class AppErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Kifaf application error caught:', error, errorInfo)
+    if (import.meta.env.DEV) {
+      console.error('Kifaf application error caught:', error, errorInfo)
+    }
   }
 
   render() {
@@ -41,7 +43,7 @@ class AppErrorBoundary extends React.Component {
           <p style={{ fontSize: 14, color: 'var(--muted, #b3a296)', maxWidth: 420, marginBottom: 16 }}>
             بيانات سلتك وطلبك محفوظة بأمان. يمكنك إعادة تحميل الصفحة للعودة فوراً.
           </p>
-          {this.state.error && (
+          {import.meta.env.DEV && this.state.error && (
             <div style={{
               margin: '0 auto 20px',
               padding: '10px 16px',

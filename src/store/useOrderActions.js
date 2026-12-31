@@ -20,7 +20,7 @@ import {
   validatePreorderTime,
   formatPreorderTime,
 } from '../utils/preorder.js'
-import { uid, STATUSES, safeSb } from './helpers.js'
+import { uid, STATUSES, logError } from './helpers.js'
 
 export function useOrderActions({
   db,
@@ -37,11 +37,51 @@ export function useOrderActions({
 }) {
   // ---------- Coupons ----------
   const applyCoupon = (code, subtotal) => {
-    const c = db.coupons.find((x) => x.code.toLowerCase() === code.trim().toLowerCase() && x.active)
+    const clean = String(code || '').trim().toLowerCase()
+    const c = db.coupons.find((x) => x.code.toLowerCase() === clean && x.active)
     if (!c) return { error: 'الكوبون غير صالح' }
+    if (c.expiresAt && new Date(c.expiresAt).getTime() <= Date.now()) {
+      return { error: 'انتهت صلاحية هذا الكوبون' }
+    }
+    if (c.maxUses != null && Number(c.uses || 0) >= Number(c.maxUses)) {
+      return { error: 'تم استنفاد الحد الأقصى لاستخدام هذا الكوبون' }
+    }
     if (subtotal < c.minOrder) return { error: `الحد الأدنى للطلب ${formatAmount(c.minOrder)} ريال` }
-    const discount = c.type === 'percent' ? (subtotal * c.value) / 100 : c.value
+    const discount = c.type === 'percent' ? (subtotal * Math.min(100, Math.max(0, c.value))) / 100 : c.value
     return { coupon: c, discount: Math.min(discount, subtotal) }
+  }
+
+  const validateCoupon = async (code, subtotal) => {
+    const clean = String(code || '').trim()
+    if (!clean) return { error: 'يرجى إدخال رمز الكوبون' }
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase.rpc('validate_coupon', {
+          p_code: clean,
+          p_subtotal: Math.max(0, Number(subtotal) || 0),
+        })
+        if (error) {
+          logError('validate_coupon error:', error)
+          return { error: 'تعذر التحقق من الكوبون حالياً، حاول مجدداً' }
+        }
+        if (!data?.valid) {
+          return { error: data?.error || 'الكوبون غير صالح' }
+        }
+        return {
+          coupon: {
+            code: data.code,
+            type: data.type,
+            value: Number(data.value) || 0,
+            minOrder: Number(data.min_order) || 0,
+          },
+          discount: Number(data.discount) || 0,
+        }
+      } catch (err) {
+        logError('validate_coupon exception:', err)
+        return { error: 'تعذر التحقق من الكوبون حالياً، حاول مجدداً' }
+      }
+    }
+    return applyCoupon(clean, subtotal)
   }
 
   // ---------- Orders ----------
@@ -54,7 +94,7 @@ export function useOrderActions({
     couponDiscount: _couponDiscount,
     usePoints,
     table,
-    paymentMethod = 'apple_pay',
+    paymentMethod = 'whatsapp_pay',
     deliveryFee: customDeliveryFee,
     deliveryLocation = null,
     deliveryZone = null,
@@ -105,7 +145,11 @@ export function useOrderActions({
       }
     }
     const s = db.settings
-    const validatedCouponRes = coupon?.code ? applyCoupon(coupon.code, cartSubtotal) : null
+    const validatedCouponRes = coupon?.code
+      ? (isSupabaseConfigured && !isAdmin
+        ? await validateCoupon(coupon.code, cartSubtotal)
+        : applyCoupon(coupon.code, cartSubtotal))
+      : null
     if (coupon?.code && validatedCouponRes?.error) {
       throw new Error(validatedCouponRes.error)
     }
@@ -187,8 +231,9 @@ export function useOrderActions({
       total,
       status: 'جديد',
       pointsEarned: hasVerifiedPhone ? Math.floor(total * s.pointsPerRiyal) : 0,
-      pointsCredited: true,
+      pointsCredited: false,
       paymentMethod,
+      paymentStatus: 'unpaid',
       scheduledFor: verifiedScheduledFor,
       createdAt: Date.now(),
     }
@@ -214,7 +259,7 @@ export function useOrderActions({
             customer: user,
           })
         } catch (error) {
-          console.error('Order save failed:', error)
+          logError('Order save failed:', error)
           const msg = String(error?.message || '')
           if (
             msg.includes('INSUFFICIENT_PRODUCT_STOCK') ||
@@ -222,6 +267,36 @@ export function useOrderActions({
             msg.includes('INSUFFICIENT_PREPARATION_STOCK')
           ) {
             throw new Error('المخزون لا يكفي لأحد أصناف سلتك حالياً، حدّث الصفحة وعدّل الكمية')
+          }
+          if (msg.includes('PAYMENT_METHOD_NOT_ALLOWED')) {
+            throw new Error('طريقة الدفع المختارة غير متاحة حالياً، يرجى اختيار الدفع عند الاستلام أو عبر واتساب')
+          }
+          if (msg.includes('ORDER_QTY_LIMIT_EXCEEDED') || msg.includes('ORDER_TOO_MANY_ITEMS')) {
+            throw new Error('تجاوزت الحد الأقصى للكمية المسموح بها في الطلب الواحد')
+          }
+          if (msg.includes('TOO_MANY_PENDING_ORDERS')) {
+            throw new Error('لديك عدة طلبات قيد الانتظار بالفعل، انتظر معالجتها قبل إرسال طلب جديد')
+          }
+          if (msg.includes('ORDER_RATE_LIMITED')) {
+            throw new Error('يرجى الانتظار بضع ثوانٍ قبل إرسال طلب جديد')
+          }
+          if (msg.includes('ORDER_NOTES_TOO_LONG')) {
+            throw new Error('ملاحظات الطلب طويلة جداً، يرجى اختصارها')
+          }
+          if (msg.includes('REQUIRED_ADDON_MISSING')) {
+            throw new Error('يرجى اختيار الخيارات الإجبارية للمنتج قبل تأكيد الطلب')
+          }
+          if (msg.includes('SINGLE_SELECT_ADDON_VIOLATION')) {
+            throw new Error('يرجى اختيار خيار واحد فقط من الخيارات الإجبارية')
+          }
+          if (msg.includes('COUPON_EXPIRED')) {
+            throw new Error('انتهت صلاحية الكوبون المستخدم')
+          }
+          if (msg.includes('COUPON_LIMIT_REACHED')) {
+            throw new Error('تم استنفاد الحد الأقصى لاستخدام الكوبون')
+          }
+          if (msg.includes('COUPON_ALREADY_USED')) {
+            throw new Error('لقد استخدمت هذا الكوبون من قبل')
           }
           if (msg.includes('INVALID_COUPON') || msg.includes('COUPON_MIN_ORDER_NOT_MET')) {
             throw new Error('الكوبون المستخدم غير صالح أو لم يبلغ الحد الأدنى للطلب')
@@ -247,8 +322,18 @@ export function useOrderActions({
         if (saved.points_discount !== undefined) order.pointsDiscount = Number(saved.points_discount)
         if (saved.points_used !== undefined) order.pointsUsed = Number(saved.points_used)
         if (saved.delivery_fee !== undefined) order.deliveryFee = Number(saved.delivery_fee)
+        if (saved.delivery_lat != null && saved.delivery_lng != null) {
+          order.deliveryLocation = { lat: Number(saved.delivery_lat), lng: Number(saved.delivery_lng) }
+          order.mapLink = `https://maps.google.com/?q=${Number(saved.delivery_lat)},${Number(saved.delivery_lng)}`
+        }
+        if (saved.delivery_zone_name !== undefined) {
+          order.deliveryZone = saved.delivery_zone_name ? { name: saved.delivery_zone_name } : null
+        }
         if (saved.total !== undefined) order.total = Number(saved.total)
         if (saved.points_earned !== undefined) order.pointsEarned = Number(saved.points_earned)
+        if (saved.points_credited !== undefined) order.pointsCredited = Boolean(saved.points_credited)
+        if (saved.payment_method !== undefined) order.paymentMethod = saved.payment_method
+        if (saved.payment_status !== undefined) order.paymentStatus = saved.payment_status
         if (saved.scheduled_for !== undefined) order.scheduledFor = saved.scheduled_for || null
         order.hasSyncWarning = Boolean(saved.hasSyncWarning)
       }
@@ -268,7 +353,7 @@ export function useOrderActions({
           return changed ? { ...p, stock: changed.stock } : p
         }),
         coupons: d.coupons.map((c) => (effectiveCoupon && c.id === effectiveCoupon.id ? { ...c, uses: c.uses + 1 } : c)),
-        customers: d.customers.map((c) => (c.id === user.id ? { ...c, points: Math.max(0, user.points - order.pointsUsed + order.pointsEarned) } : c)),
+        customers: d.customers.map((c) => (c.id === user.id ? { ...c, points: Math.max(0, user.points - order.pointsUsed) } : c)),
       }))
       setCart([])
       return order
@@ -308,12 +393,14 @@ export function useOrderActions({
     patch(() => ({ ingredients: newIngs, preparations: newPreps }))
 
     if (isSupabaseConfigured && supabase) {
-      newIngs.forEach((ing, idx) => {
-        if (ing.stock !== (db.ingredients || [])[idx]?.stock) {
-          safeSb(supabase.from('ingredients').update({ stock: ing.stock }).eq('id', ing.id))
+      Promise.resolve(
+        supabase.rpc('admin_produce_preparation', { p_prep_id: prepId, p_batches: count })
+      ).then(({ error }) => {
+        if (error) {
+          logError('admin_produce_preparation failed:', error)
+          notify('تعذر حفظ إنتاج الدفعة على الخادم، حدّث الصفحة للتحقق من المخزون')
         }
       })
-      safeSb(supabase.from('preparations').update({ stock: nextPrepStock }).eq('id', prepId))
     }
 
     notify(`تم تحضير ${count} دفعة من ${prep.name} (+${addedAmount} ${prep.yieldUnit}) وخصم المواد الخام بنجاح`)
@@ -356,18 +443,25 @@ export function useOrderActions({
       notify('جاري حفظ حالة الطلب، يرجى الانتظار')
       return false
     }
-    // Keep the displayed state unchanged until the server confirms the write.
+    // Keep the displayed state unchanged until the server confirms the atomic transition.
     pendingStatusUpdatesRef.current[id] = { status: original.status, timestamp: Date.now(), saving: true }
+    let serverPointsCredited = original.pointsCredited
     if (isSupabaseConfigured) {
       try {
-        // التحقق من أن الحالة لم تتغير من جهاز آخر قبل الكتابة (منع التكرار والتعارض)
-        await requireQuery(
-          supabase.from('orders').update({ status }).eq('id', id).eq('status', original.status).select('id').single()
+        const res = await requireQuery(
+          supabase.rpc('admin_set_order_status', {
+            p_order_id: id,
+            p_next_status: status,
+            p_expected_status: original.status,
+          })
         )
+        if (res && typeof res.points_credited === 'boolean') {
+          serverPointsCredited = res.points_credited
+        }
       } catch (error) {
-        console.error('Order status save failed:', error)
+        logError('Order status save failed:', error)
         delete pendingStatusUpdatesRef.current[id]
-        notify('تعذر حفظ حالة الطلب (ربما تغيّرت من جهاز آخر)، حدّث الصفحة وحاول مجدداً')
+        notify('تعذر حفظ حالة الطلب (ربما تغيّرت من جهاز آخر أو لا يكفي المخزون)، حدّث الصفحة وحاول مجدداً')
         return false
       }
     }
@@ -387,9 +481,12 @@ export function useOrderActions({
     const ingredientStock = new Map(transition.ingredientUpdates.map((u) => [u.id, u.stock]))
     const prepStock = new Map(transition.preparationUpdates.map((u) => [u.id, u.stock]))
     const custUpdate = transition.customerUpdate
+    const nextOrderPatch = isSupabaseConfigured
+      ? { ...transition.orderPatch, pointsCredited: serverPointsCredited }
+      : transition.orderPatch
 
     patch((d) => ({
-      orders: d.orders.map((x) => (x.id === id ? { ...x, ...transition.orderPatch } : x)),
+      orders: d.orders.map((x) => (x.id === id ? { ...x, ...nextOrderPatch } : x)),
       customers: custUpdate
         ? d.customers.map((c) => (c.id === custUpdate.id ? { ...c, points: custUpdate.points } : c))
         : d.customers,
@@ -403,13 +500,6 @@ export function useOrderActions({
         ? (d.preparations || []).map((prep) => (prepStock.has(prep.id) ? { ...prep, stock: prepStock.get(prep.id) } : prep))
         : d.preparations,
     }))
-
-    if (isSupabaseConfigured && supabase) {
-      if (custUpdate) safeSb(supabase.from('customers').update({ points: custUpdate.points }).eq('id', custUpdate.id))
-      transition.productUpdates.forEach((u) => safeSb(supabase.from('products').update({ stock: u.stock }).eq('id', u.id)))
-      transition.ingredientUpdates.forEach((u) => safeSb(supabase.from('ingredients').update({ stock: u.stock }).eq('id', u.id)))
-      transition.preparationUpdates.forEach((u) => safeSb(supabase.from('preparations').update({ stock: u.stock }).eq('id', u.id)))
-    }
 
     setTimeout(() => {
       if (pendingStatusUpdatesRef.current[id] === pending) delete pendingStatusUpdatesRef.current[id]
@@ -439,7 +529,7 @@ export function useOrderActions({
       try {
         await requireQuery(supabase.rpc('cancel_my_order', { p_order_id: id }))
       } catch (error) {
-        console.error('Customer order cancel failed:', error)
+        logError('Customer order cancel failed:', error)
         delete pendingStatusUpdatesRef.current[id]
         const msg = String(error?.message || '')
         if (msg.includes('ORDER_ALREADY_PREPARING')) {
@@ -457,10 +547,10 @@ export function useOrderActions({
       const pending = { status: 'ملغي', timestamp: Date.now(), saving: false }
       pendingStatusUpdatesRef.current[id] = pending
       const refundedUsed = Number(original.pointsUsed) || 0
-      const earnedToReverse = Number(original.pointsEarned) || 0
+      const earnedToReverse = original.pointsCredited === true ? (Number(original.pointsEarned) || 0) : 0
 
       patch((d) => ({
-        orders: d.orders.map((x) => (x.id === id ? { ...x, status: 'ملغي' } : x)),
+        orders: d.orders.map((x) => (x.id === id ? { ...x, status: 'ملغي', pointsCredited: false } : x)),
         customers: original.customerId
           ? d.customers.map((c) => (
               c.id === original.customerId
@@ -513,6 +603,7 @@ export function useOrderActions({
 
   return {
     applyCoupon,
+    validateCoupon,
     placeOrder,
     producePreparationBatch,
     whatsappLink,

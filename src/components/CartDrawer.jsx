@@ -73,9 +73,21 @@ export function CartDrawer() {
   const effectiveScheduledIso = maxLeadHours > 0
     ? (preorderSlots.some((slot) => slot.iso === scheduledFor) ? scheduledFor : (preorderSlots[0]?.iso || ''))
     : ''
-  const validatedCp = cp?.coupon?.code ? s.applyCoupon(cp.coupon.code, cartSubtotal) : null
-  const activeCoupon = validatedCp && !validatedCp.error ? validatedCp.coupon : null
-  const couponDiscount = validatedCp && !validatedCp.error ? validatedCp.discount : 0
+  const activeCoupon =
+    cp?.coupon && cartSubtotal >= (Number(cp.coupon.minOrder) || 0)
+      ? cp.coupon
+      : null
+  const couponDiscount = activeCoupon
+    ? Math.min(
+        cartSubtotal,
+        Math.max(
+          0,
+          activeCoupon.type === 'percent'
+            ? (cartSubtotal * Math.min(100, Math.max(0, Number(activeCoupon.value) || 0))) / 100
+            : Number(activeCoupon.value) || 0
+        )
+      )
+    : 0
   const userPoints = Number(user?.points) || 0
   const redeemPoints = Math.max(1, Number(db?.settings?.redeemPoints) || 100)
   const redeemValue = Math.max(1, Number(db?.settings?.redeemValue) || 10)
@@ -97,8 +109,8 @@ export function CartDrawer() {
     redeemValue,
   })
 
-  const checkCoupon = () => {
-    const r = s.applyCoupon(code, cartSubtotal)
+  const checkCoupon = async () => {
+    const r = await s.validateCoupon(code, cartSubtotal)
     if (r.error) { setCp(null); setMsg(r.error) } else { setCp(r); setMsg('') }
   }
 

@@ -15,6 +15,7 @@ import {
   mapDbCoupon,
   mapDbSettings,
 } from './mappers.js'
+import { CUSTOMER_SAFE_COLUMNS, logError } from './helpers.js'
 
 const mapDbNotification = (row) => ({
   id: String(row.id),
@@ -51,30 +52,44 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
   const lastOrderCountRef = useRef(0)
   const pendingStatusUpdatesRef = useRef({})
   const liveChannelRef = useRef(null)
+  const seenNotifIdsRef = useRef(new Set())
+  const lastPublicRefreshRef = useRef(0)
 
-  // 1. مزامنة البيانات العامة للمتجر (المنيو، توفر المنتجات العام، الكوبونات الفعالة، الإعدادات العامة، الإشعارات العامة)
+  // 1. مزامنة البيانات العامة للمتجر (المنيو التسويقي الآمن، توفر المنتجات العام، الإعدادات العامة، الإشعارات العامة)
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return
 
     let isMounted = true
 
-    const refreshPublicAvailability = async () => {
+    const refreshPublicMenuAndAvailability = async () => {
+      const now = Date.now()
+      if (now - lastPublicRefreshRef.current < 15000) return
+      lastPublicRefreshRef.current = now
       try {
-        const availRes = await supabase.rpc('get_public_product_availability')
-        if (!isMounted || availRes.error || !availRes.data) return
-        setDb((prev) => ({
-          ...prev,
-          productAvailability: mapAvailabilityRows(availRes.data),
-        }))
+        const [prodsRes, availRes] = await Promise.all([
+          supabase.rpc('get_public_menu_products'),
+          supabase.rpc('get_public_product_availability'),
+        ])
+        if (!isMounted) return
+        setDb((prev) => {
+          const next = { ...prev }
+          if (prodsRes.data && !prodsRes.error && userRef.current?.role !== 'admin') {
+            next.products = prodsRes.data.map(mapDbProduct)
+          }
+          if (availRes.data && !availRes.error) {
+            next.productAvailability = mapAvailabilityRows(availRes.data)
+          }
+          return next
+        })
       } catch {}
     }
 
     const fetchPublicCatalog = async () => {
+      lastPublicRefreshRef.current = Date.now()
       try {
-        const [prodsRes, availRes, couponsRes, settingsRes, notifsRes] = await Promise.all([
-          supabase.from('products').select('*'),
+        const [prodsRes, availRes, settingsRes, notifsRes] = await Promise.all([
+          supabase.rpc('get_public_menu_products'),
           supabase.rpc('get_public_product_availability'),
-          supabase.from('coupons').select('*'),
           supabase.from('settings').select('*').in('id', ['default', 'delivery_config']),
           supabase.from('customer_notifications').select('*').order('created_at', { ascending: false }).limit(100),
         ])
@@ -84,17 +99,16 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         setDb((prev) => {
           const next = { ...prev }
 
-          if (prodsRes.data && !prodsRes.error) {
+          if (prodsRes.data && !prodsRes.error && userRef.current?.role !== 'admin') {
             next.products = prodsRes.data.map(mapDbProduct)
           }
           if (availRes.data && !availRes.error) {
             next.productAvailability = mapAvailabilityRows(availRes.data)
           }
-          if (couponsRes.data && !couponsRes.error) {
-            next.coupons = couponsRes.data.map(mapDbCoupon)
-          }
           if (notifsRes.data && !notifsRes.error) {
-            next.notifications = notifsRes.data.map(mapDbNotification)
+            const mapped = notifsRes.data.map(mapDbNotification)
+            mapped.forEach((n) => seenNotifIdsRef.current.add(n.id))
+            next.notifications = mapped
           }
           if (settingsRes.data && settingsRes.data.length > 0 && !settingsRes.error) {
             const defaultRow = settingsRes.data.find((r) => r.id === 'default')
@@ -113,7 +127,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
                   next.deliverySettings = { ...prev.deliverySettings, ...config.deliverySettings }
                 }
               } catch (e) {
-                console.error('Error parsing delivery config from Supabase:', e)
+                logError('Error parsing delivery config from Supabase:', e)
               }
             }
           }
@@ -121,31 +135,44 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           return next
         })
       } catch (err) {
-        console.error('Supabase public catalog fetch failed:', err)
+        logError('Supabase public catalog fetch failed:', err)
       }
     }
 
     fetchPublicCatalog()
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshPublicMenuAndAvailability()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     const channel = supabase.channel('kifaf-live-stream')
     liveChannelRef.current = channel
 
     channel
-      .on('broadcast', { event: 'customer_notification' }, ({ payload }) => {
-        if (!isMounted || !payload || payload.targetType !== 'all') return
-        const notif = payload
-        setDb((prev) => {
-          const list = prev.notifications || []
-          if (list.some((n) => n.id === notif.id)) return prev
-          return { ...prev, notifications: [notif, ...list].slice(0, 100) }
-        })
-
-        sendCustomerNotification({
-          title: notif.title,
-          body: notif.body,
-          url: notif.url,
-        })
-      })
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'customer_notifications', filter: 'target_type=eq.all' },
+        (payload) => {
+          if (!isMounted || !payload.new) return
+          const notif = mapDbNotification(payload.new)
+          setDb((prev) => {
+            const list = prev.notifications || []
+            if (list.some((n) => n.id === notif.id)) return prev
+            return { ...prev, notifications: [notif, ...list].slice(0, 100) }
+          })
+          if (!seenNotifIdsRef.current.has(notif.id)) {
+            seenNotifIdsRef.current.add(notif.id)
+            sendCustomerNotification({
+              title: notif.title,
+              body: notif.body,
+              url: notif.url,
+            })
+          }
+        }
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
         if (!isMounted) return
         if (payload.new?.id === 'default') {
@@ -163,44 +190,15 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
               deliverySettings: config.deliverySettings ? { ...prev.deliverySettings, ...config.deliverySettings } : prev.deliverySettings,
             }))
           } catch (e) {
-            console.error('Error handling realtime delivery config:', e)
+            logError('Error handling realtime delivery config:', e)
           }
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
-        if (!isMounted) return
-        setDb((prev) => {
-          if (payload.eventType === 'DELETE') {
-            return { ...prev, products: prev.products.filter((p) => p.id !== String(payload.old.id)) }
-          }
-          const product = mapDbProduct(payload.new)
-          const existing = prev.products.find((p) => p.id === product.id)
-          if (existing) product.active = existing.active
-          return {
-            ...prev,
-            products: existing ? prev.products.map((p) => (p.id === product.id ? product : p)) : [...prev.products, product],
-          }
-        })
-        refreshPublicAvailability()
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, (payload) => {
-        if (!isMounted) return
-        if (payload.eventType === 'DELETE') {
-          setDb((prev) => ({ ...prev, coupons: prev.coupons.filter((c) => c.id !== String(payload.old.id)) }))
-        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          const coupon = mapDbCoupon(payload.new)
-          setDb((prev) => ({
-            ...prev,
-            coupons: prev.coupons.some((c) => c.id === coupon.id)
-              ? prev.coupons.map((c) => (c.id === coupon.id ? coupon : c))
-              : [...prev.coupons, coupon],
-          }))
         }
       })
       .subscribe()
 
     return () => {
       isMounted = false
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       supabase.removeChannel(channel)
       liveChannelRef.current = null
     }
@@ -220,10 +218,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const fetchPrivateData = async () => {
       try {
-        const [ordersRes, custsRes, couponsRes, notifsRes] = await Promise.all([
+        const [ordersRes, custsRes, notifsRes] = await Promise.all([
           supabase.from('orders').select('*').order('created_at', { ascending: false }),
-          supabase.from('customers').select('*'),
-          supabase.from('coupons').select('*'),
+          supabase.from('customers').select(CUSTOMER_SAFE_COLUMNS),
           supabase.from('customer_notifications').select('*').order('created_at', { ascending: false }).limit(100),
         ])
 
@@ -238,16 +235,15 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           if (custsRes.data && !custsRes.error) {
             next.customers = custsRes.data.map(mapDbCustomer)
           }
-          if (couponsRes.data && !couponsRes.error) {
-            next.coupons = couponsRes.data.map(mapDbCoupon)
-          }
           if (notifsRes.data && !notifsRes.error) {
-            next.notifications = notifsRes.data.map(mapDbNotification)
+            const mapped = notifsRes.data.map(mapDbNotification)
+            mapped.forEach((n) => seenNotifIdsRef.current.add(n.id))
+            next.notifications = mapped
           }
           return next
         })
       } catch (err) {
-        console.error('Supabase authenticated fetch failed:', err)
+        logError('Supabase authenticated fetch failed:', err)
       }
     }
 
@@ -332,7 +328,8 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         const isMine =
           notif.targetType === 'all' ||
           (currentUser && notif.customerId && String(notif.customerId) === String(currentUser.id))
-        if (isMine) {
+        if (isMine && !seenNotifIdsRef.current.has(notif.id)) {
+          seenNotifIdsRef.current.add(notif.id)
           sendCustomerNotification({
             title: notif.title,
             body: notif.body,
@@ -390,7 +387,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
     }
   }, [authUserId, notify, setDb])
 
-  // 3. مزامنة بيانات الإدارة الحساسة (المواد الخام، التحضيرات، الوصفات، وإعدادات الدفع البنكية) للأدمن فقط
+  // 3. مزامنة بيانات الإدارة الحساسة (المنتجات الكاملة، الكوبونات، المواد الخام، التحضيرات، الوصفات، وإعدادات الدفع البنكية) للأدمن فقط
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase || !authUserId || !isAdmin) return
 
@@ -398,7 +395,9 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const fetchAdminSecrets = async () => {
       try {
-        const [ingsRes, prepsRes, recipesRes, payRes] = await Promise.all([
+        const [prodsRes, couponsRes, ingsRes, prepsRes, recipesRes, payRes] = await Promise.all([
+          supabase.from('products').select('*'),
+          supabase.from('coupons').select('*'),
           supabase.from('ingredients').select('*'),
           supabase.from('preparations').select('*'),
           supabase.from('recipes').select('*'),
@@ -407,6 +406,12 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
         if (!isMounted) return
         setDb((prev) => {
           const next = { ...prev }
+          if (prodsRes.data && !prodsRes.error) {
+            next.products = prodsRes.data.map(mapDbProduct)
+          }
+          if (couponsRes.data && !couponsRes.error) {
+            next.coupons = couponsRes.data.map(mapDbCoupon)
+          }
           if (ingsRes.data && !ingsRes.error) {
             next.ingredients = ingsRes.data.map(mapDbIngredient)
           }
@@ -424,13 +429,13 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
                 next.paymentSettings = { ...prev.paymentSettings, ...parsedPayment }
               }
             } catch (e) {
-              console.error('Error parsing payment config from Supabase:', e)
+              logError('Error parsing payment config from Supabase:', e)
             }
           }
           return next
         })
       } catch (err) {
-        console.error('Supabase admin data fetch failed:', err)
+        logError('Supabase admin data fetch failed:', err)
       }
     }
 
@@ -438,6 +443,35 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
 
     const adminChannel = supabase.channel(`kifaf-admin-${authUserId}`)
     adminChannel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
+        if (!isMounted) return
+        setDb((prev) => {
+          if (payload.eventType === 'DELETE') {
+            return { ...prev, products: prev.products.filter((p) => p.id !== String(payload.old.id)) }
+          }
+          const product = mapDbProduct(payload.new)
+          const existing = prev.products.find((p) => p.id === product.id)
+          if (existing) product.active = existing.active
+          return {
+            ...prev,
+            products: existing ? prev.products.map((p) => (p.id === product.id ? product : p)) : [...prev.products, product],
+          }
+        })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, (payload) => {
+        if (!isMounted) return
+        if (payload.eventType === 'DELETE') {
+          setDb((prev) => ({ ...prev, coupons: prev.coupons.filter((c) => c.id !== String(payload.old.id)) }))
+        } else if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const coupon = mapDbCoupon(payload.new)
+          setDb((prev) => ({
+            ...prev,
+            coupons: prev.coupons.some((c) => c.id === coupon.id)
+              ? prev.coupons.map((c) => (c.id === coupon.id ? coupon : c))
+              : [...prev.coupons, coupon],
+          }))
+        }
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
         if (!isMounted) return
         if (payload.new?.id === 'payment_config' && payload.new?.tagline) {
@@ -450,7 +484,7 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
               }))
             }
           } catch (e) {
-            console.error('Error handling realtime payment config:', e)
+            logError('Error handling realtime payment config:', e)
           }
         }
       })

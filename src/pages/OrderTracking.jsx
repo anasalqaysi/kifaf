@@ -437,13 +437,19 @@ export function OrderTracking() {
           </div>
 
           {/* بطاقة مكافأة النقاط */}
-          <div className="points-reward-card">
-            <div className="points-reward-icon">{I.gift}</div>
-            <div>
-              <strong>+ {o.pointsEarned} نقطة ولاء مكتسبة</strong>
-              <p>تمت إضافتها لرصيدك بنجاح فور إتمام الدفع</p>
+          {!isCancelled && o.pointsEarned > 0 && (
+            <div className="points-reward-card">
+              <div className="points-reward-icon">{I.gift}</div>
+              <div>
+                <strong>+ {o.pointsEarned} نقطة ولاء مكتسبة</strong>
+                <p>
+                  {o.pointsCredited || o.status === 'مكتمل'
+                    ? 'تمت إضافتها لرصيدك بنجاح'
+                    : 'تُضاف لرصيدك تلقائياً فور إكمال وتسليم الطلب'}
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* أزرار الإجراءات السريعة */}
           <div className="order-actions-row">

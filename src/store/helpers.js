@@ -33,15 +33,34 @@ export const maskEmail = (email) => {
 
 export const STATUSES = ['جديد', 'قيد التحضير', 'جاهز للاستلام', 'خرج للتوصيل', 'مكتمل', 'ملغي']
 
+export const CUSTOMER_SAFE_COLUMNS =
+  'id, user_id, name, phone, email, points, role, needs_password_change, welcome_bonus_claimed, created_at'
+
+const isDevEnv = () => {
+  try {
+    return Boolean(import.meta?.env?.DEV)
+  } catch {
+    return false
+  }
+}
+
+export function logError(label, err) {
+  if (isDevEnv()) {
+    console.error(label, err)
+  } else {
+    console.error(label, { code: err?.code, status: err?.status })
+  }
+}
+
 // تشغيل استعلامات Supabase بأمان تام وتجنب خطأ ".catch is not a function" الخاص بـ PostgrestBuilder
 export function safeSb(promiseLike) {
   return Promise.resolve(promiseLike).then(
     (res) => {
-      if (res?.error) console.error('Supabase response error:', res.error)
+      if (res?.error) logError('Supabase response error:', res.error)
       return res
     },
     (error) => {
-      console.error('Supabase query error:', error)
+      logError('Supabase query error:', error)
       return { error }
     }
   )

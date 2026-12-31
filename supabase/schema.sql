@@ -115,9 +115,12 @@ create table if not exists public.orders (
   delivery_fee numeric default 0 check (delivery_fee >= 0),
   total numeric not null default 0 check (total >= 0),
   coupon_code text,
-  payment_method text default 'apple_pay',
+  payment_method text default 'whatsapp_pay',
+  payment_status text not null default 'unpaid',
   status text not null default 'جديد',
   points_earned int default 0 check (points_earned >= 0),
+  points_credited boolean not null default false,
+  delivery_zone_name text,
   notes text,
   created_at timestamptz default now()
 );
@@ -142,6 +145,54 @@ create index if not exists idx_customer_notifications_customer on public.custome
 alter table public.orders add column if not exists table_number text;
 alter table public.orders add column if not exists delivery_lat double precision;
 alter table public.orders add column if not exists delivery_lng double precision;
+alter table public.orders add column if not exists delivery_zone_name text;
+alter table public.orders add column if not exists payment_status text not null default 'unpaid';
+alter table public.orders alter column payment_method set default 'whatsapp_pay';
+alter table public.coupons add column if not exists max_uses int;
+alter table public.coupons add column if not exists expires_at timestamptz;
+alter table public.coupons add column if not exists one_per_customer boolean not null default false;
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'orders' and column_name = 'points_credited'
+  ) then
+    alter table public.orders add column points_credited boolean not null default false;
+    update public.orders
+    set points_credited = true
+    where status <> 'ملغي' and coalesce(points_earned, 0) > 0;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_orders_payment_status' and conrelid = 'public.orders'::regclass
+  ) then
+    alter table public.orders
+      add constraint chk_orders_payment_status
+      check (payment_status in ('unpaid', 'pending', 'paid', 'refunded'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_coupons_max_uses' and conrelid = 'public.coupons'::regclass
+  ) then
+    alter table public.coupons
+      add constraint chk_coupons_max_uses
+      check (max_uses is null or max_uses > 0);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chk_broadcast_no_pii' and conrelid = 'public.customer_notifications'::regclass
+  ) then
+    alter table public.customer_notifications
+      add constraint chk_broadcast_no_pii
+      check (
+        target_type <> 'all'
+        or (customer_id is null and customer_phone is null and customer_name is null)
+      );
+  end if;
+end $$;
 alter table public.products add column if not exists images jsonb default '[]'::jsonb;
 alter table public.products add column if not exists recipe_id text references public.recipes(id) on delete set null;
 alter table public.products add column if not exists discount_type text not null default 'none';
@@ -295,13 +346,28 @@ begin
   end if;
 
   if not v_is_privileged then
-    -- العميل العادي لا يمكنه تعديل المعرف أو الدور أو النقاط أو ربط المستخدم
+    -- العميل العادي لا يمكنه تعديل المعرف أو الدور أو النقاط أو ربط المستخدم أو البريد أو تجزئة كلمة المرور
     new.id := old.id;
     new.user_id := old.user_id;
     new.role := old.role;
+    new.email := old.email;
+    new.password_hash := old.password_hash;
     new.points := old.points;
     new.welcome_bonus_claimed := old.welcome_bonus_claimed;
     new.created_at := old.created_at;
+    if new.needs_password_change is distinct from old.needs_password_change then
+      if not (
+        coalesce(old.needs_password_change, false) = true
+        and coalesce(new.needs_password_change, false) = false
+        and exists (
+          select 1 from auth.users u
+          where u.id = (select auth.uid())
+            and u.updated_at > now() - interval '2 minutes'
+        )
+      ) then
+        new.needs_password_change := old.needs_password_change;
+      end if;
+    end if;
   end if;
 
   -- منح الـ 20 نقطة الترحيبية تلقائياً مرة واحدة فقط فور إضافة رقم الجوال السعودي لأول مرة
@@ -494,6 +560,10 @@ begin
       v_max := greatest(0, coalesce(v_prod.stock, 0));
     end if;
 
+    if not private.is_kifaf_admin() then
+      v_max := least(v_max, 10);
+    end if;
+
     product_id := v_prod.id;
     is_available := (v_max > 0);
     max_servings := v_max;
@@ -505,12 +575,140 @@ $$;
 revoke all on function public.get_public_product_availability() from public;
 grant execute on function public.get_public_product_availability() to anon, authenticated, service_role;
 
-create or replace view public.product_availability as
+drop view if exists public.product_availability;
+create view public.product_availability
+with (security_invoker = true) as
 select product_id, is_available, max_servings
 from public.get_public_product_availability();
 
 revoke all on public.product_availability from public;
 grant select on public.product_availability to anon, authenticated;
+
+-- دالة عامة آمنة لإرجاع بيانات المنيو التسويقية فقط (دون كشف الوصفات أو المخزون أو روابط المكونات)
+create or replace function public.get_public_menu_products()
+returns table (
+  id text,
+  name text,
+  description text,
+  price numeric,
+  discount_type text,
+  discount_value numeric,
+  category text,
+  image text,
+  images jsonb,
+  addons jsonb,
+  lead_time_hours int,
+  created_at timestamptz
+)
+language sql
+security definer
+stable
+set search_path = ''
+as $$
+  select
+    p.id,
+    p.name,
+    p.description,
+    p.price,
+    p.discount_type,
+    p.discount_value,
+    p.category,
+    p.image,
+    p.images,
+    case
+      when p.addons is not null and jsonb_typeof(p.addons) = 'array' then (
+        select coalesce(
+          jsonb_agg(elem - 'linkType' - 'linkId' - 'linkAmount' - 'linkUnit'),
+          '[]'::jsonb
+        )
+        from jsonb_array_elements(p.addons) as elem
+      )
+      else '[]'::jsonb
+    end as addons,
+    coalesce(p.lead_time_hours, 0) as lead_time_hours,
+    p.created_at
+  from public.products p;
+$$;
+
+revoke all on function public.get_public_menu_products() from public;
+grant execute on function public.get_public_menu_products() to anon, authenticated, service_role;
+
+-- دالة عامة آمنة للتحقق من كوبون واحد يدخله العميل فقط (دون كشف بقية الكوبونات أو عداد الاستخدام)
+create or replace function public.validate_coupon(p_code text, p_subtotal numeric)
+returns jsonb
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_clean_code text := btrim(coalesce(p_code, ''));
+  v_subtotal numeric := greatest(0, coalesce(p_subtotal, 0));
+  v_coupon public.coupons%rowtype;
+  v_customer_id text := private.current_customer_id();
+  v_discount numeric := 0;
+begin
+  if v_clean_code = '' then
+    return jsonb_build_object('valid', false, 'error_code', 'EMPTY_COUPON', 'error', 'يرجى إدخال رمز الكوبون');
+  end if;
+
+  select * into v_coupon
+  from public.coupons
+  where lower(code) = lower(v_clean_code)
+    and active = true
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('valid', false, 'error_code', 'INVALID_COUPON', 'error', 'الكوبون غير صالح');
+  end if;
+
+  if v_coupon.expires_at is not null and v_coupon.expires_at <= now() then
+    return jsonb_build_object('valid', false, 'error_code', 'COUPON_EXPIRED', 'error', 'انتهت صلاحية هذا الكوبون');
+  end if;
+
+  if v_coupon.max_uses is not null and coalesce(v_coupon.uses, 0) >= v_coupon.max_uses then
+    return jsonb_build_object('valid', false, 'error_code', 'COUPON_LIMIT_REACHED', 'error', 'تم استنفاد الحد الأقصى لاستخدام هذا الكوبون');
+  end if;
+
+  if coalesce(v_coupon.one_per_customer, false)
+     and v_customer_id is not null
+     and exists (
+       select 1 from public.orders
+       where customer_id = v_customer_id
+         and lower(coupon_code) = lower(v_coupon.code)
+         and status <> 'ملغي'
+     ) then
+    return jsonb_build_object('valid', false, 'error_code', 'COUPON_ALREADY_USED', 'error', 'لقد استخدمت هذا الكوبون من قبل');
+  end if;
+
+  if v_subtotal < coalesce(v_coupon.min_order, 0) then
+    return jsonb_build_object(
+      'valid', false,
+      'error_code', 'COUPON_MIN_ORDER_NOT_MET',
+      'error', format('الحد الأدنى للطلب %s ريال', v_coupon.min_order)
+    );
+  end if;
+
+  if v_coupon.type = 'percent' then
+    v_discount := (v_subtotal * least(100, greatest(0, v_coupon.value))) / 100.0;
+  else
+    v_discount := greatest(0, v_coupon.value);
+  end if;
+  v_discount := least(v_subtotal, greatest(0, round(v_discount::numeric, 2)));
+
+  return jsonb_build_object(
+    'valid', true,
+    'code', v_coupon.code,
+    'type', v_coupon.type,
+    'value', v_coupon.value,
+    'min_order', coalesce(v_coupon.min_order, 0),
+    'discount', v_discount
+  );
+end;
+$$;
+
+revoke all on function public.validate_coupon(text, numeric) from public;
+grant execute on function public.validate_coupon(text, numeric) to anon, authenticated, service_role;
 
 -- دالة ذرية آمنة لإلغاء طلب العميل طالما حالته «جديد» فقط (قبل بدء التحضير)
 create or replace function public.cancel_my_order(p_order_id text)
@@ -650,7 +848,7 @@ begin
     end loop;
   end if;
 
-  -- إعادة النقاط المستبدلة وعكس النقاط المكتسبة لهذا الطلب
+  -- إعادة النقاط المستبدلة وعكس النقاط المكتسبة فقط إن كانت قد أُضيفت فعلياً لهذا الطلب
   if v_order.customer_id is not null then
     select * into v_customer
     from public.customers
@@ -661,22 +859,382 @@ begin
       update public.customers
       set points = greatest(
         0,
-        coalesce(points, 0) + coalesce(v_order.points_used, 0) - coalesce(v_order.points_earned, 0)
+        coalesce(points, 0) + coalesce(v_order.points_used, 0)
+        - case when coalesce(v_order.points_credited, false) then coalesce(v_order.points_earned, 0) else 0 end
       )
       where id = v_customer.id;
     end if;
   end if;
 
+  if v_order.coupon_code is not null and btrim(v_order.coupon_code) <> '' then
+    update public.coupons
+    set uses = greatest(0, coalesce(uses, 0) - 1)
+    where lower(code) = lower(btrim(v_order.coupon_code));
+  end if;
+
   update public.orders
-  set status = 'ملغي'
+  set status = 'ملغي',
+      points_credited = false
   where id = v_order.id;
 
-  return jsonb_build_object('id', v_order.id, 'status', 'ملغي');
+  return jsonb_build_object('id', v_order.id, 'status', 'ملغي', 'points_credited', false);
 end;
 $$;
 
 revoke all on function public.cancel_my_order(text) from public, anon;
 grant execute on function public.cancel_my_order(text) to authenticated, service_role;
+
+-- =========================================================================
+-- دوال الإدارة الذرية (Atomic Admin RPCs)
+-- تمنع تعارض التحديثات (Race Conditions) وتضمن قفل الصفوف وإضافة النقاط عند الإكمال فقط
+-- =========================================================================
+create or replace function public.admin_set_order_status(
+  p_order_id text,
+  p_next_status text,
+  p_expected_status text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order public.orders%rowtype;
+  v_customer public.customers%rowtype;
+  v_cancelling boolean;
+  v_restoring boolean;
+  v_item jsonb;
+  v_item_id text;
+  v_item_qty int;
+  v_prod public.products%rowtype;
+  v_linked_recipe public.recipes%rowtype;
+  v_recipe_items jsonb;
+  v_part jsonb;
+  v_part_type text;
+  v_part_id text;
+  v_part_unit text;
+  v_part_amt numeric;
+  v_ing public.ingredients%rowtype;
+  v_prep public.preparations%rowtype;
+  v_delta numeric;
+  v_addon jsonb;
+  v_addon_type text;
+  v_addon_id text;
+  v_addon_unit text;
+  v_addon_amt numeric;
+  v_points_credited boolean;
+begin
+  if not private.is_kifaf_admin() then
+    raise exception 'ADMIN_REQUIRED';
+  end if;
+
+  if p_next_status not in ('جديد', 'قيد التحضير', 'جاهز للاستلام', 'خرج للتوصيل', 'مكتمل', 'ملغي') then
+    raise exception 'INVALID_ORDER_STATUS';
+  end if;
+
+  select * into v_order
+  from public.orders
+  where id = p_order_id
+  for update;
+
+  if not found then
+    raise exception 'ORDER_NOT_FOUND';
+  end if;
+
+  if p_expected_status is not null and v_order.status is distinct from p_expected_status then
+    raise exception 'STATUS_CONFLICT';
+  end if;
+
+  if v_order.status = p_next_status then
+    return jsonb_build_object(
+      'id', v_order.id,
+      'status', v_order.status,
+      'points_credited', coalesce(v_order.points_credited, false)
+    );
+  end if;
+
+  v_cancelling := (p_next_status = 'ملغي' and v_order.status <> 'ملغي');
+  v_restoring := (v_order.status = 'ملغي' and p_next_status <> 'ملغي');
+  v_points_credited := coalesce(v_order.points_credited, false);
+
+  if v_cancelling or v_restoring then
+    if v_order.items is not null and jsonb_typeof(v_order.items) = 'array' then
+      for v_item in select * from jsonb_array_elements(v_order.items)
+      loop
+        v_item_id := coalesce(v_item ->> 'id', '');
+        v_item_qty := greatest(0, coalesce((v_item ->> 'qty')::int, 0));
+
+        if v_item_id <> '' and v_item_qty > 0 then
+          select * into v_prod
+          from public.products
+          where id = v_item_id
+          for update;
+
+          if found then
+            v_recipe_items := v_prod.recipe;
+            if v_prod.recipe_id is not null and btrim(v_prod.recipe_id) <> '' then
+              select * into v_linked_recipe
+              from public.recipes
+              where id = v_prod.recipe_id;
+              if found and v_linked_recipe.items is not null and jsonb_typeof(v_linked_recipe.items) = 'array' then
+                v_recipe_items := v_linked_recipe.items;
+              end if;
+            end if;
+
+            if v_recipe_items is not null and jsonb_typeof(v_recipe_items) = 'array' and jsonb_array_length(v_recipe_items) > 0 then
+              for v_part in select * from jsonb_array_elements(v_recipe_items)
+              loop
+                v_part_type := coalesce(v_part ->> 'type', 'ingredient');
+                v_part_id := coalesce(nullif(v_part ->> 'id', ''), v_part ->> 'ingredientId', '');
+                v_part_unit := coalesce(v_part ->> 'unit', '');
+                v_part_amt := greatest(0, coalesce((v_part ->> 'amount')::numeric, 0)) * v_item_qty;
+
+                if v_part_id <> '' and v_part_amt > 0 then
+                  if v_part_type = 'prep' then
+                    select * into v_prep from public.preparations where id = v_part_id for update;
+                    if found then
+                      v_delta := private.convert_unit(v_part_amt, v_part_unit, coalesce(v_prep.yield_unit, 'جرام'));
+                      if v_restoring and coalesce(v_prep.stock, 0) < v_delta then
+                        raise exception 'INSUFFICIENT_PREPARATION_STOCK: %', coalesce(v_prep.name, v_part_id);
+                      end if;
+                      update public.preparations
+                      set stock = greatest(0, round((stock + case when v_cancelling then v_delta else -v_delta end)::numeric, 4))
+                      where id = v_prep.id;
+                    end if;
+                  else
+                    select * into v_ing from public.ingredients where id = v_part_id for update;
+                    if found then
+                      v_delta := private.convert_unit(v_part_amt, v_part_unit, coalesce(v_ing.unit, 'جرام'));
+                      if v_restoring and coalesce(v_ing.stock, 0) < v_delta then
+                        raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_part_id);
+                      end if;
+                      update public.ingredients
+                      set stock = greatest(0, round((stock + case when v_cancelling then v_delta else -v_delta end)::numeric, 4))
+                      where id = v_ing.id;
+                    end if;
+                  end if;
+                end if;
+              end loop;
+            else
+              if v_restoring and coalesce(v_prod.stock, 0) < v_item_qty then
+                raise exception 'INSUFFICIENT_PRODUCT_STOCK: %', v_prod.name;
+              end if;
+              update public.products
+              set stock = greatest(0, coalesce(stock, 0) + case when v_cancelling then v_item_qty else -v_item_qty end)
+              where id = v_prod.id;
+            end if;
+          end if;
+
+          if v_item ? 'addons' and jsonb_typeof(v_item -> 'addons') = 'array' then
+            for v_addon in select * from jsonb_array_elements(v_item -> 'addons')
+            loop
+              v_addon_type := coalesce(v_addon ->> 'linkType', 'none');
+              v_addon_id := coalesce(v_addon ->> 'linkId', '');
+              v_addon_unit := coalesce(v_addon ->> 'linkUnit', '');
+              v_addon_amt := greatest(0, coalesce((v_addon ->> 'linkAmount')::numeric, 0)) * v_item_qty;
+
+              if v_addon_id <> '' and v_addon_amt > 0 then
+                if v_addon_type = 'prep' then
+                  select * into v_prep from public.preparations where id = v_addon_id for update;
+                  if found then
+                    v_delta := private.convert_unit(v_addon_amt, v_addon_unit, coalesce(v_prep.yield_unit, 'جرام'));
+                    if v_restoring and coalesce(v_prep.stock, 0) < v_delta then
+                      raise exception 'INSUFFICIENT_PREPARATION_STOCK: %', coalesce(v_prep.name, v_addon_id);
+                    end if;
+                    update public.preparations
+                    set stock = greatest(0, round((stock + case when v_cancelling then v_delta else -v_delta end)::numeric, 4))
+                    where id = v_prep.id;
+                  end if;
+                elsif v_addon_type = 'ingredient' then
+                  select * into v_ing from public.ingredients where id = v_addon_id for update;
+                  if found then
+                    v_delta := private.convert_unit(v_addon_amt, v_addon_unit, coalesce(v_ing.unit, 'جرام'));
+                    if v_restoring and coalesce(v_ing.stock, 0) < v_delta then
+                      raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_addon_id);
+                    end if;
+                    update public.ingredients
+                    set stock = greatest(0, round((stock + case when v_cancelling then v_delta else -v_delta end)::numeric, 4))
+                    where id = v_ing.id;
+                  end if;
+                end if;
+              end if;
+            end loop;
+          end if;
+        end if;
+      end loop;
+    end if;
+
+    if v_order.coupon_code is not null and btrim(v_order.coupon_code) <> '' then
+      update public.coupons
+      set uses = greatest(0, coalesce(uses, 0) + case when v_cancelling then -1 else 1 end)
+      where lower(code) = lower(btrim(v_order.coupon_code));
+    end if;
+  end if;
+
+  if v_order.customer_id is not null then
+    select * into v_customer
+    from public.customers
+    where id = v_order.customer_id
+    for update;
+
+    if found then
+      if v_cancelling then
+        update public.customers
+        set points = greatest(
+          0,
+          coalesce(points, 0) + coalesce(v_order.points_used, 0)
+          - case when v_points_credited then coalesce(v_order.points_earned, 0) else 0 end
+        )
+        where id = v_customer.id;
+        v_points_credited := false;
+      elsif v_restoring then
+        update public.customers
+        set points = greatest(
+          0,
+          coalesce(points, 0) - coalesce(v_order.points_used, 0)
+          + case when p_next_status = 'مكتمل' then coalesce(v_order.points_earned, 0) else 0 end
+        )
+        where id = v_customer.id;
+        v_points_credited := (p_next_status = 'مكتمل' and coalesce(v_order.points_earned, 0) > 0);
+      elsif p_next_status = 'مكتمل' and not v_points_credited and coalesce(v_order.points_earned, 0) > 0 then
+        update public.customers
+        set points = greatest(0, coalesce(points, 0) + coalesce(v_order.points_earned, 0))
+        where id = v_customer.id;
+        v_points_credited := true;
+      end if;
+    end if;
+  elsif v_cancelling then
+    v_points_credited := false;
+  end if;
+
+  update public.orders
+  set status = p_next_status,
+      points_credited = v_points_credited
+  where id = v_order.id;
+
+  return jsonb_build_object(
+    'id', v_order.id,
+    'status', p_next_status,
+    'points_credited', v_points_credited
+  );
+end;
+$$;
+
+revoke all on function public.admin_set_order_status(text, text, text) from public, anon;
+grant execute on function public.admin_set_order_status(text, text, text) to authenticated, service_role;
+
+create or replace function public.admin_produce_preparation(p_prep_id text, p_batches numeric default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_batches numeric := greatest(1, coalesce(p_batches, 1));
+  v_prep public.preparations%rowtype;
+  v_part jsonb;
+  v_ing_id text;
+  v_part_unit text;
+  v_part_amt numeric;
+  v_ing public.ingredients%rowtype;
+  v_need numeric;
+  v_next_stock numeric;
+begin
+  if not private.is_kifaf_admin() then
+    raise exception 'ADMIN_REQUIRED';
+  end if;
+
+  select * into v_prep
+  from public.preparations
+  where id = p_prep_id
+  for update;
+
+  if not found then
+    raise exception 'PREPARATION_NOT_FOUND';
+  end if;
+
+  if v_prep.items is null or jsonb_typeof(v_prep.items) <> 'array' or jsonb_array_length(v_prep.items) = 0 then
+    raise exception 'PREPARATION_EMPTY';
+  end if;
+
+  for v_part in select * from jsonb_array_elements(v_prep.items)
+  loop
+    v_ing_id := coalesce(nullif(v_part ->> 'id', ''), v_part ->> 'ingredientId', '');
+    v_part_unit := coalesce(v_part ->> 'unit', '');
+    v_part_amt := coalesce((v_part ->> 'amount')::numeric, 0) * v_batches;
+
+    if v_ing_id <> '' and v_part_amt > 0 then
+      select * into v_ing
+      from public.ingredients
+      where id = v_ing_id
+      for update;
+
+      v_need := private.convert_unit(v_part_amt, v_part_unit, coalesce(v_ing.unit, 'جرام'));
+      if not found or coalesce(v_ing.stock, 0) < v_need then
+        raise exception 'INSUFFICIENT_INGREDIENT_STOCK: %', coalesce(v_ing.name, v_ing_id);
+      end if;
+
+      update public.ingredients
+      set stock = greatest(0, round((stock - v_need)::numeric, 4))
+      where id = v_ing.id;
+    end if;
+  end loop;
+
+  v_next_stock := round((coalesce(v_prep.stock, 0) + (coalesce(v_prep.yield_amount, 0) * v_batches))::numeric, 4);
+  update public.preparations
+  set stock = v_next_stock
+  where id = v_prep.id;
+
+  return jsonb_build_object('id', v_prep.id, 'stock', v_next_stock);
+end;
+$$;
+
+revoke all on function public.admin_produce_preparation(text, numeric) from public, anon;
+grant execute on function public.admin_produce_preparation(text, numeric) to authenticated, service_role;
+
+create or replace function public.admin_adjust_stock(p_table text, p_id text, p_delta numeric)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_delta numeric := coalesce(p_delta, 0);
+  v_next_stock numeric;
+begin
+  if not private.is_kifaf_admin() then
+    raise exception 'ADMIN_REQUIRED';
+  end if;
+
+  if p_table = 'products' then
+    update public.products
+    set stock = greatest(0, coalesce(stock, 0) + round(v_delta)::int)
+    where id = p_id
+    returning stock into v_next_stock;
+  elsif p_table = 'ingredients' then
+    update public.ingredients
+    set stock = greatest(0, round((coalesce(stock, 0) + v_delta)::numeric, 4))
+    where id = p_id
+    returning stock into v_next_stock;
+  elsif p_table = 'preparations' then
+    update public.preparations
+    set stock = greatest(0, round((coalesce(stock, 0) + v_delta)::numeric, 4))
+    where id = p_id
+    returning stock into v_next_stock;
+  else
+    raise exception 'INVALID_STOCK_TABLE';
+  end if;
+
+  if not found then
+    raise exception 'RECORD_NOT_FOUND';
+  end if;
+
+  return v_next_stock;
+end;
+$$;
+
+revoke all on function public.admin_adjust_stock(text, text, numeric) from public, anon;
+grant execute on function public.admin_adjust_stock(text, text, numeric) to authenticated, service_role;
 
 -- =========================================================================
 -- مشغّل معالجة الطلبات الذري (Atomic Server-Side Order Processing)
@@ -695,6 +1253,7 @@ declare
   v_item jsonb;
   v_item_id text;
   v_item_qty int;
+  v_total_qty int := 0;
   v_prod public.products%rowtype;
   v_linked_recipe public.recipes%rowtype;
   v_recipe_items jsonb;
@@ -709,6 +1268,10 @@ declare
   v_effective_price numeric := 0;
   v_addons_total numeric := 0;
   v_clean_addons jsonb := '[]'::jsonb;
+  v_seen_addon_ids text[] := array[]::text[];
+  v_required_addon_count int := 0;
+  v_selected_required_count int := 0;
+  v_single_required_addon boolean := false;
   v_req_addon jsonb;
   v_req_addon_id text;
   v_prod_addon jsonb;
@@ -735,6 +1298,8 @@ declare
   v_delivery_cfg jsonb := null;
   v_zone jsonb;
   v_matched_fee numeric := null;
+  v_matched_zone_name text := null;
+  v_clean_notes text := null;
   v_lat double precision := null;
   v_lng double precision := null;
   v_coords_match text[];
@@ -754,20 +1319,62 @@ begin
     new.customer_id := v_owner_id;
   end if;
 
-  -- فرض الحالة الابتدائية للطلب الجديد
+  -- فرض الحالة الابتدائية والتحقق من طريقة وحالة الدفع المسموح بها
   new.status := 'جديد';
+  new.points_credited := false;
+  if not v_is_admin then
+    if coalesce(new.payment_method, '') not in ('whatsapp_pay', 'whatsapp_bank', 'whatsapp_link', 'cash') then
+      raise exception 'PAYMENT_METHOD_NOT_ALLOWED';
+    end if;
+    new.payment_status := 'unpaid';
+  else
+    if coalesce(new.payment_method, 'whatsapp_pay') not in ('whatsapp_pay', 'whatsapp_bank', 'whatsapp_link', 'cash', 'apple_pay', 'card') then
+      raise exception 'PAYMENT_METHOD_NOT_ALLOWED';
+    end if;
+    new.payment_method := coalesce(new.payment_method, 'whatsapp_pay');
+    new.payment_status := coalesce(nullif(new.payment_status, ''), 'unpaid');
+  end if;
 
-  -- التحقق من وجود أصناف صالحة
+  -- التحقق من وجود أصناف صالحة وحدود الحجم
   if new.items is null or jsonb_typeof(new.items) <> 'array' or jsonb_array_length(new.items) = 0 then
     raise exception 'EMPTY_ORDER_ITEMS';
   end if;
 
-  -- قفل صف العميل إن وجد
+  if not v_is_admin then
+    if jsonb_array_length(new.items) > 25 then
+      raise exception 'ORDER_TOO_MANY_ITEMS';
+    end if;
+    if length(coalesce(new.notes, '')) > 1000 then
+      raise exception 'ORDER_NOTES_TOO_LONG';
+    end if;
+  end if;
+
+  -- قفل صف العميل إن وجد وتطبيق حدود مكافحة الإغراق والطلبات الوهمية
   if new.customer_id is not null then
     select * into v_customer
     from public.customers
     where id = new.customer_id
     for update;
+
+    if not v_is_admin and v_customer.id is not null then
+      if (
+        select count(*)
+        from public.orders
+        where customer_id = v_customer.id
+          and status = 'جديد'
+      ) >= 3 then
+        raise exception 'TOO_MANY_PENDING_ORDERS';
+      end if;
+
+      if exists (
+        select 1
+        from public.orders
+        where customer_id = v_customer.id
+          and created_at > now() - interval '15 seconds'
+      ) then
+        raise exception 'ORDER_RATE_LIMITED';
+      end if;
+    end if;
   end if;
 
   -- التحقق من المنتجات والمخزون وحساب المجموع الفرعي من أسعار قاعدة البيانات الحقيقية
@@ -778,6 +1385,11 @@ begin
 
     if v_item_id = '' or v_item_qty <= 0 then
       raise exception 'INVALID_ORDER_ITEM';
+    end if;
+
+    v_total_qty := v_total_qty + v_item_qty;
+    if not v_is_admin and (v_item_qty > 20 or v_total_qty > 30) then
+      raise exception 'ORDER_QTY_LIMIT_EXCEEDED';
     end if;
 
     select * into v_prod
@@ -861,20 +1473,37 @@ begin
       v_effective_price := greatest(0, round((v_effective_price - v_prod.discount_value)::numeric, 2));
     end if;
 
-    -- التحقق من إضافات العميل المختارة وحساب أسعارها وخصم مخزون الإضافات المرتبطة
+    -- التحقق من إضافات العميل المختارة (مع منع التكرار واستيفاء الإضافات الإجبارية) وخصم مخزونها
     v_addons_total := 0;
     v_clean_addons := '[]'::jsonb;
+    v_seen_addon_ids := array[]::text[];
+    v_required_addon_count := 0;
+    v_selected_required_count := 0;
+    v_single_required_addon := false;
+
+    if v_prod.addons is not null and jsonb_typeof(v_prod.addons) = 'array' then
+      select
+        count(*) filter (where coalesce((elem ->> 'required')::boolean, false)),
+        coalesce(bool_or(coalesce((elem ->> 'required')::boolean, false) and coalesce((elem ->> 'singleSelect')::boolean, false)), false)
+      into v_required_addon_count, v_single_required_addon
+      from jsonb_array_elements(v_prod.addons) as elem;
+    end if;
+
     if v_item ? 'addons' and jsonb_typeof(v_item -> 'addons') = 'array' and v_prod.addons is not null and jsonb_typeof(v_prod.addons) = 'array' then
       for v_req_addon in select * from jsonb_array_elements(v_item -> 'addons')
       loop
         v_req_addon_id := coalesce(v_req_addon ->> 'id', '');
-        if v_req_addon_id <> '' then
+        if v_req_addon_id <> '' and not (v_req_addon_id = any(v_seen_addon_ids)) then
+          v_seen_addon_ids := array_append(v_seen_addon_ids, v_req_addon_id);
           select elem into v_prod_addon
           from jsonb_array_elements(v_prod.addons) as elem
           where elem ->> 'id' = v_req_addon_id
           limit 1;
 
           if v_prod_addon is not null then
+            if coalesce((v_prod_addon ->> 'required')::boolean, false) then
+              v_selected_required_count := v_selected_required_count + 1;
+            end if;
             v_addon_price := greatest(0, coalesce((v_prod_addon ->> 'price')::numeric, 0));
             v_addons_total := v_addons_total + v_addon_price;
             v_addon_link_type := coalesce(v_prod_addon ->> 'linkType', 'none');
@@ -930,6 +1559,15 @@ begin
       end loop;
     end if;
 
+    if not v_is_admin and v_required_addon_count > 0 then
+      if v_selected_required_count = 0 then
+        raise exception 'REQUIRED_ADDON_MISSING: %', v_prod.name;
+      end if;
+      if v_single_required_addon and v_selected_required_count > 1 then
+        raise exception 'SINGLE_SELECT_ADDON_VIOLATION: %', v_prod.name;
+      end if;
+    end if;
+
     v_unit_price := round((v_effective_price + v_addons_total)::numeric, 2);
     v_subtotal := v_subtotal + (v_unit_price * v_item_qty);
     v_clean_items := v_clean_items || jsonb_build_array(
@@ -959,7 +1597,7 @@ begin
     new.scheduled_for := null;
   end if;
 
-  -- التحقق من الكوبون وتطبيقه ذرياً إن وجد
+  -- التحقق من الكوبون وتطبيقه ذرياً إن وجد (يشمل الصلاحية والحد الأقصى للاستخدام)
   if new.coupon_code is not null and btrim(new.coupon_code) <> '' then
     select * into v_coupon
     from public.coupons
@@ -971,14 +1609,33 @@ begin
       raise exception 'INVALID_COUPON';
     end if;
 
+    if v_coupon.expires_at is not null and v_coupon.expires_at <= now() then
+      raise exception 'COUPON_EXPIRED';
+    end if;
+
+    if v_coupon.max_uses is not null and coalesce(v_coupon.uses, 0) >= v_coupon.max_uses then
+      raise exception 'COUPON_LIMIT_REACHED';
+    end if;
+
+    if coalesce(v_coupon.one_per_customer, false)
+       and new.customer_id is not null
+       and exists (
+         select 1 from public.orders
+         where customer_id = new.customer_id
+           and lower(coupon_code) = lower(v_coupon.code)
+           and status <> 'ملغي'
+       ) then
+      raise exception 'COUPON_ALREADY_USED';
+    end if;
+
     if v_subtotal < coalesce(v_coupon.min_order, 0) then
       raise exception 'COUPON_MIN_ORDER_NOT_MET';
     end if;
 
     if v_coupon.type = 'percent' then
-      v_discount := (v_subtotal * v_coupon.value) / 100.0;
+      v_discount := (v_subtotal * least(100, greatest(0, v_coupon.value))) / 100.0;
     else
-      v_discount := v_coupon.value;
+      v_discount := greatest(0, v_coupon.value);
     end if;
     v_discount := least(v_subtotal, greatest(0, round(v_discount::numeric, 2)));
 
@@ -1023,7 +1680,19 @@ begin
     v_points_discount := 0;
   end if;
 
-  -- رسوم التوصيل تُحسب حصراً على الخادم من نطاقات التوصيل (0 للاستلام الشخصي)
+  -- تنظيف أي روابط خرائط أو أسماء نطاقات مزوّرة أُرسلت من العميل داخل الملاحظات
+  if new.notes is not null then
+    v_clean_notes := regexp_replace(
+      new.notes,
+      '(?m)^(?:' || chr(128205) || chr(65039) || '?|' || chr(127991) || chr(65039) || '?|' || chr(128506) || chr(65039) || '?)?\s*(?:النطاق|قوقل ماب):[^\n]*\n?',
+      '',
+      'g'
+    );
+    v_clean_notes := regexp_replace(v_clean_notes, 'https?://(?:maps\.google\.com|www\.google\.com/maps|goo\.gl/maps)[^\s]*', '', 'gi');
+    v_clean_notes := nullif(btrim(regexp_replace(v_clean_notes, '\n{3,}', E'\n\n', 'g')), '');
+  end if;
+
+  -- رسوم التوصيل تُحسب حصراً على الخادم من نطاقات التوصيل والإحداثيات الموثقة (0 للاستلام الشخصي)
   if new.order_type = 'delivery' then
     v_lat := new.delivery_lat;
     v_lng := new.delivery_lng;
@@ -1034,6 +1703,10 @@ begin
         v_lat := v_coords_match[1]::double precision;
         v_lng := v_coords_match[2]::double precision;
       end if;
+    end if;
+
+    if v_lat is null or v_lng is null or v_lat < -90 or v_lat > 90 or v_lng < -180 or v_lng > 180 then
+      raise exception 'DELIVERY_LOCATION_REQUIRED';
     end if;
 
     new.delivery_lat := v_lat;
@@ -1065,10 +1738,6 @@ begin
     if v_delivery_cfg is not null
        and jsonb_typeof(v_delivery_cfg -> 'zones') = 'array'
        and jsonb_array_length(v_delivery_cfg -> 'zones') > 0 then
-      if v_lat is null or v_lng is null then
-        raise exception 'DELIVERY_LOCATION_REQUIRED';
-      end if;
-
       for v_zone in
         select elem
         from jsonb_array_elements(v_delivery_cfg -> 'zones') as elem
@@ -1076,6 +1745,7 @@ begin
       loop
         if private.point_in_polygon(v_lat, v_lng, v_zone -> 'polygon') then
           v_matched_fee := greatest(0, round(coalesce((v_zone ->> 'price')::numeric, 0)::numeric, 2));
+          v_matched_zone_name := nullif(btrim(coalesce(v_zone ->> 'name', '')), '');
           exit;
         end if;
       end loop;
@@ -1087,21 +1757,36 @@ begin
         if v_allow_outside then
           v_outside_fee := coalesce((v_delivery_cfg -> 'deliverySettings' ->> 'outsideDeliveryFee')::numeric, v_default_delivery_fee);
           v_delivery_fee := greatest(0, round(v_outside_fee::numeric, 2));
+          v_matched_zone_name := null;
         else
           raise exception 'DELIVERY_OUTSIDE_SUPPORTED_ZONES';
         end if;
       end if;
     else
       v_delivery_fee := round(v_default_delivery_fee::numeric, 2);
+      v_matched_zone_name := null;
     end if;
+
+    new.delivery_zone_name := v_matched_zone_name;
+    new.notes := nullif(
+      concat_ws(
+        E'\n',
+        v_clean_notes,
+        case when v_matched_zone_name is not null then 'النطاق: ' || v_matched_zone_name else null end,
+        'قوقل ماب: https://maps.google.com/?q=' || v_lat || ',' || v_lng
+      ),
+      ''
+    );
   else
     new.delivery_lat := null;
     new.delivery_lng := null;
+    new.delivery_zone_name := null;
+    new.notes := v_clean_notes;
     v_delivery_fee := 0;
   end if;
 
   v_total := greatest(0, round((v_subtotal - v_discount - v_points_discount + v_delivery_fee)::numeric, 2));
-  -- لا تُضاف نقاط الولاء للطلب إلا بعد إضافة رقم الجوال السعودي للحساب
+  -- لا تُحسب نقاط الولاء إلا بعد إضافة رقم الجوال السعودي، ولا تُضاف للرصيد إلا عند إكمال الطلب فعلياً
   if v_customer.id is not null
      and v_customer.phone is not null
      and btrim(v_customer.phone) ~ '^05[0-9]{8}$' then
@@ -1119,11 +1804,12 @@ begin
   new.delivery_fee := v_delivery_fee;
   new.total := v_total;
   new.points_earned := v_points_earned;
+  new.points_credited := false;
 
-  -- تحديث رصيد نقاط العميل ذرياً
-  if v_customer.id is not null then
+  -- خصم النقاط المستبدلة فقط عند إنشاء الطلب (تُضاف نقاط الكسب عند تحويل الطلب إلى «مكتمل»)
+  if v_customer.id is not null and v_points_used > 0 then
     update public.customers
-    set points = greatest(0, coalesce(points, 0) - v_points_used + v_points_earned)
+    set points = greatest(0, coalesce(points, 0) - v_points_used)
     where id = v_customer.id;
   end if;
 
@@ -1204,17 +1890,19 @@ create policy "Allow admin delete settings"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 2. سياسات جدول المنتجات (Products)
+-- 2. سياسات جدول المنتجات (Products) — القراءة المباشرة للأدمن فقط والزوار عبر get_public_menu_products()
 drop policy if exists "Allow public read products" on public.products;
+drop policy if exists "Allow admin read products" on public.products;
 drop policy if exists "Allow manage products" on public.products;
 drop policy if exists "Allow admin manage products" on public.products;
 drop policy if exists "Allow admin insert products" on public.products;
 drop policy if exists "Allow admin update products" on public.products;
 drop policy if exists "Allow admin delete products" on public.products;
 
-create policy "Allow public read products"
+create policy "Allow admin read products"
   on public.products for select
-  using (true);
+  to authenticated
+  using (private.is_kifaf_admin());
 
 create policy "Allow admin insert products"
   on public.products for insert
@@ -1352,11 +2040,12 @@ create policy "Allow admin delete recipes"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 4. سياسات جدول الكوبونات (Coupons)
+-- 4. سياسات جدول الكوبونات (Coupons) — القراءة المباشرة للأدمن فقط والتحقق للعملاء عبر validate_coupon()
 drop policy if exists "Allow public read coupons" on public.coupons;
 drop policy if exists "Allow public read active coupons" on public.coupons;
 drop policy if exists "Allow anon read active coupons" on public.coupons;
 drop policy if exists "Allow admin read all coupons" on public.coupons;
+drop policy if exists "Allow admin read coupons" on public.coupons;
 drop policy if exists "Allow authenticated read coupons" on public.coupons;
 drop policy if exists "Allow manage coupons" on public.coupons;
 drop policy if exists "Allow admin manage coupons" on public.coupons;
@@ -1364,15 +2053,10 @@ drop policy if exists "Allow admin insert coupons" on public.coupons;
 drop policy if exists "Allow admin update coupons" on public.coupons;
 drop policy if exists "Allow admin delete coupons" on public.coupons;
 
-create policy "Allow anon read active coupons"
-  on public.coupons for select
-  to anon
-  using (active = true);
-
-create policy "Allow authenticated read coupons"
+create policy "Allow admin read coupons"
   on public.coupons for select
   to authenticated
-  using (active = true or private.is_kifaf_admin());
+  using (private.is_kifaf_admin());
 
 create policy "Allow admin insert coupons"
   on public.coupons for insert
@@ -1535,10 +2219,13 @@ create policy "Allow admin delete customer notifications"
   to authenticated
   using (private.is_kifaf_admin());
 
--- 7. حاوية تخزين صور المنتجات (Supabase Storage)
-insert into storage.buckets (id, name, public)
-values ('product-images', 'product-images', true)
-on conflict (id) do update set public = true;
+-- 7. حاوية تخزين صور المنتجات (Supabase Storage) — تقييد الحجم والأنواع لمنع ملفات SVG القابلة للتنفيذ
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-images', 'product-images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 5242880,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
 
 drop policy if exists "Allow public read product images" on storage.objects;
 drop policy if exists "Allow admin insert product images" on storage.objects;

@@ -7,7 +7,7 @@ import { Modal, Field, Head, Switch } from './AdminShared.jsx'
 export function Coupons() {
   const { db, api } = useStore()
   const [ed, setEd] = useState(null)
-  const blank = { code: '', type: 'percent', value: 10, minOrder: 0, active: true, uses: 0 }
+  const blank = { code: '', type: 'percent', value: 10, minOrder: 0, maxUses: '', onePerCustomer: false, active: true, uses: 0 }
   return (
     <>
       <Head title="الكوبونات"><button className="btn btn-gold btn-sm" onClick={() => setEd(blank)}>+ كوبون جديد</button></Head>
@@ -32,6 +32,24 @@ export function Coupons() {
               <Field label="القيمة"><NumInput min="0" required value={ed.value} onChange={(e) => setEd({ ...ed, value: Number(e.target.value) })} /></Field>
             </div>
             <Field label="الحد الأدنى للطلب"><NumInput min="0" value={ed.minOrder} onChange={(e) => setEd({ ...ed, minOrder: Number(e.target.value) })} /></Field>
+            <Field label="الحد الأقصى للاستخدام (اختياري)">
+              <NumInput
+                min="1"
+                step="1"
+                placeholder="غير محدود"
+                value={ed.maxUses ?? ''}
+                onChange={(e) => setEd({ ...ed, maxUses: e.target.value === '' ? '' : Number(e.target.value) })}
+              />
+            </Field>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                style={{ width: 18, height: 18 }}
+                checked={Boolean(ed.onePerCustomer)}
+                onChange={(e) => setEd({ ...ed, onePerCustomer: e.target.checked })}
+              />
+              <span>مرة واحدة لكل عميل</span>
+            </label>
             <div className="actions"><button className="btn btn-gold" type="submit">حفظ</button><button type="button" className="btn btn-ghost" onClick={() => setEd(null)}>إلغاء</button></div>
           </form>
         </Modal>

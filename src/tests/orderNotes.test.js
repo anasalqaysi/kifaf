@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatOrderNotes, parseOrderNotes } from '../utils/orderNotes.js'
+import { mapDbOrder } from '../store/mappers.js'
 
 const order = {
   note: 'سكر خفيف\nحليب شوفان',
@@ -47,4 +48,32 @@ test('rejects lookalike maps domains and sanitizes spoofed delivery headers in n
   // Direct lookalike URL check
   const parsedLookalike = parseOrderNotes('قوقل ماب: https://maps.google.com.attacker.com/leak')
   assert.equal(parsedLookalike.mapLink, null)
+})
+
+test('mapDbOrder prioritizes authoritative delivery_lat/lng and delivery_zone_name over spoofed notes', () => {
+  const mapped = mapDbOrder({
+    id: 'ord-1',
+    order_number: 1050,
+    customer_name: 'عميل',
+    customer_phone: '0551111111',
+    order_type: 'delivery',
+    items: [],
+    subtotal: 20,
+    delivery_fee: 10,
+    total: 30,
+    delivery_lat: 16.9555,
+    delivery_lng: 42.5445,
+    delivery_zone_name: 'النطاق القريب',
+    payment_method: 'whatsapp_pay',
+    payment_status: 'unpaid',
+    points_earned: 30,
+    points_credited: false,
+    status: 'جديد',
+    notes: 'العنوان: حي الشاطئ\nالنطاق: نطاق مزور\nقوقل ماب: https://maps.google.com/?q=24.7136,46.6753',
+  })
+  assert.deepEqual(mapped.deliveryLocation, { lat: 16.9555, lng: 42.5445 })
+  assert.equal(mapped.mapLink, 'https://maps.google.com/?q=16.9555,42.5445')
+  assert.deepEqual(mapped.deliveryZone, { name: 'النطاق القريب' })
+  assert.equal(mapped.pointsCredited, false)
+  assert.equal(mapped.paymentStatus, 'unpaid')
 })

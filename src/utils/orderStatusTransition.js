@@ -24,19 +24,31 @@ export function computeStatusTransition(
 
   const cancelling = nextStatus === CANCELLED && order.status !== CANCELLED
   const restoring = order.status === CANCELLED && nextStatus !== CANCELLED
-  if (!cancelling && !restoring) return result
-
+  const completing = nextStatus === 'مكتمل' && order.status !== CANCELLED
   const customer = order.customerId ? customers.find((c) => c.id === order.customerId) : null
 
+  if (!cancelling && !restoring) {
+    if (completing && order.pointsCredited === false) {
+      const earned = Math.max(0, Number(order.pointsEarned) || 0)
+      if (customer && earned > 0) {
+        result.customerUpdate = { id: customer.id, points: (Number(customer.points) || 0) + earned }
+        result.orderPatch.pointsCredited = true
+      }
+    }
+    return result
+  }
+
   if (cancelling) {
+    const shouldReverseEarned = order.pointsCredited !== false
     if (customer) {
       const currentPts = Number(customer.points) || 0
       const refundedUsed = Number(order.pointsUsed) || 0
-      const earnedToReverse = Number(order.pointsEarned) || 0
+      const earnedToReverse = shouldReverseEarned ? (Number(order.pointsEarned) || 0) : 0
       const updatedPoints = Math.max(0, currentPts + refundedUsed - earnedToReverse)
       result.orderPatch.actualPointsDeducted = Math.max(0, currentPts + refundedUsed - updatedPoints)
       result.customerUpdate = { id: customer.id, points: updatedPoints }
     }
+    result.orderPatch.pointsCredited = false
 
     const prodMap = new Map((products || []).map((p) => [String(p.id), p]))
     const ingMap = new Map((ingredients || []).map((i) => [String(i.id), i]))

@@ -6,9 +6,9 @@ import { ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
 import { normalizeProductAddons } from '../utils/productHelpers.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
-import { uid, safeSb } from './helpers.js'
+import { uid, safeSb, logError } from './helpers.js'
 
-export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveChannelRef }) {
+export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
   // ---------- Generic CRUD for admin ----------
   const crud = (key) => ({
     save: async (item) => {
@@ -98,6 +98,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             min_order: item.minOrder || 0,
             active: item.active !== false,
             uses: item.uses || 0,
+            max_uses: item.maxUses ? Number(item.maxUses) : null,
+            expires_at: item.expiresAt || null,
+            one_per_customer: Boolean(item.onePerCustomer),
           }))
         } else if (key === 'customers') {
           safeSb(supabase.from('customers').upsert({
@@ -106,7 +109,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
             name: item.name,
             phone: item.phone || null,
             email: item.email || null,
-            password_hash: item.pass || null,
+            ...(item.pass ? { password_hash: item.pass } : {}),
             points: item.points || 0,
             role: item.role || 'customer',
             needs_password_change: Boolean(item.needsPasswordChange),
@@ -133,9 +136,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
       if (!item) return
       const newStock = Math.max(0, roundQty((Number(item.stock) || 0) + Number(delta)))
       patch((d) => ({ [key]: d[key].map((x) => x.id === id ? { ...x, stock: newStock } : x) }))
-      // Keep network writes outside React state updaters, which can run twice.
+      // Keep network writes outside React state updaters, and use atomic relative RPC in cloud mode.
       if (isSupabaseConfigured && ['products', 'ingredients', 'preparations'].includes(key)) {
-        safeSb(supabase.from(key).update({ stock: newStock }).eq('id', id))
+        safeSb(supabase.rpc('admin_adjust_stock', { p_table: key, p_id: id, p_delta: Number(delta) }))
       }
     },
   })
@@ -165,9 +168,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
           redeem_points: s.redeemPoints,
           redeem_value: s.redeemValue,
         })
-        if (error) console.error('Error saving settings to Supabase:', error)
+        if (error) logError('Error saving settings to Supabase:', error)
       } catch (err) {
-        console.error('Exception saving settings to Supabase:', err)
+        logError('Exception saving settings to Supabase:', err)
       }
     }
   }
@@ -186,10 +189,10 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
         tagline: payload,
       })
       if (error) {
-        console.error('Failed to sync delivery config to Supabase:', error)
+        logError('Failed to sync delivery config to Supabase:', error)
       }
     } catch (e) {
-      console.error('Failed to sync delivery config to Supabase:', e)
+      logError('Failed to sync delivery config to Supabase:', e)
     }
   }
 
@@ -208,7 +211,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
         }))
       }
     } catch (e) {
-      console.error('Failed to refresh delivery config:', e)
+      logError('Failed to refresh delivery config:', e)
     }
   }
 
@@ -261,9 +264,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
           name: 'payment_config',
           tagline: JSON.stringify({ ...updated, updatedAt: Date.now() }),
         })
-        if (error) console.error('Failed to sync payment config to Supabase:', error)
+        if (error) logError('Failed to sync payment config to Supabase:', error)
       } catch (e) {
-        console.error('Exception syncing payment config to Supabase:', e)
+        logError('Exception syncing payment config to Supabase:', e)
       }
     }
   }
@@ -314,25 +317,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveC
               created_at: notifItem.createdAt,
             })
         )
-
-        // بث عبر القناة العامة للإشعارات العامة فقط (لا نُبث أرقام أو أسماء العملاء الخاصة أبداً)
-        if (targetType === 'all') {
-          liveChannelRef.current?.send({
-            type: 'broadcast',
-            event: 'customer_notification',
-            payload: {
-              id: notifItem.id,
-              targetType: 'all',
-              title,
-              body,
-              url,
-              createdAt: notifItem.createdAt,
-            },
-          })
-        }
       }
     } catch (e) {
-      console.warn('Realtime notification broadcast error:', e)
+      logError('Notification sync error:', e)
     }
 
     // إرسال تنبيه في النافذة الحالية للمرسل إذا كان العميل مسجلاً بنفس الحساب

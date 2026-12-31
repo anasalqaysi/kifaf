@@ -9,6 +9,7 @@ import {
   computeCartLineUnitPrice,
 } from '../utils/productHelpers.js'
 import { ADMIN_PHONES, DB_STORAGE_KEY as KEY, loadDb as load } from './seed.js'
+import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { uid, computeSessionProof, STATUSES } from './helpers.js'
 import { useSupabaseSync } from './useSupabaseSync.js'
 import { useAuthActions } from './useAuthActions.js'
@@ -32,7 +33,20 @@ export function StoreProvider({ children }) {
     const initial = load()
     // عند الربط السحابي نبدأ بقوائم نظيفة وتُجلب البيانات الفعلية حصراً من Supabase
     return isSupabaseConfigured
-      ? { ...initial, products: [], productAvailability: {}, ingredients: [], preparations: [], recipes: [], coupons: [], offers: [], customers: [], orders: [], notifications: [] }
+      ? {
+          ...initial,
+          products: [],
+          productAvailability: {},
+          ingredients: [],
+          preparations: [],
+          recipes: [],
+          coupons: [],
+          offers: [],
+          customers: [],
+          orders: [],
+          notifications: [],
+          paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS },
+        }
       : initial
   })
   const [authUser, setAuthUser] = useState(null)
@@ -106,11 +120,21 @@ export function StoreProvider({ children }) {
 
   const patch = useCallback((fn) => setDb((d) => ({ ...d, ...fn(d) })), [])
 
-  // حفظ محلي فوري عند أي تغيير (بدون تخزين بيانات العملاء أو الطلبات الحساسة محلياً في وضع السحابة)
+  // حفظ محلي فوري عند أي تغيير (بدون تخزين بيانات العملاء أو الطلبات أو الإعدادات الإدارية الحساسة في وضع السحابة)
   useEffect(() => {
     try {
       const toPersist = isSupabaseConfigured
-        ? { ...db, customers: [], orders: [] }
+        ? {
+            ...db,
+            customers: [],
+            orders: [],
+            ingredients: [],
+            preparations: [],
+            recipes: [],
+            coupons: [],
+            paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS },
+            notifications: [],
+          }
         : db
       localStorage.setItem(KEY, JSON.stringify(toPersist))
     } catch {}
@@ -134,7 +158,7 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
-  const { pendingStatusUpdatesRef, liveChannelRef } = useSupabaseSync({
+  const { pendingStatusUpdatesRef } = useSupabaseSync({
     setDb,
     user,
     authUserId: authUser?.id || null,
@@ -280,6 +304,7 @@ export function StoreProvider({ children }) {
 
   const {
     applyCoupon,
+    validateCoupon,
     placeOrder,
     producePreparationBatch,
     whatsappLink,
@@ -310,13 +335,13 @@ export function StoreProvider({ children }) {
     savePaymentSettings,
     sendAdminNotification,
     resetAll,
-  } = useAdminActions({ db, user, isAdmin, setDb, patch, notify, liveChannelRef })
+  } = useAdminActions({ db, user, isAdmin, setDb, patch, notify })
 
   const value = {
     db, user, isAdmin, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
     addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, updateCustomerProfile,
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
-    applyCoupon, placeOrder, whatsappLink,
+    applyCoupon, validateCoupon, placeOrder, whatsappLink,
     setOrderStatus, cancelMyOrder, api, saveSettings, resetAll, notify,
     getProductAvailability, producePreparationBatch,
     saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,

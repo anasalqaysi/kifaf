@@ -74,3 +74,22 @@ test('normal status changes have no stock or points side effects', () => {
   assert.deepEqual(t.ingredientUpdates, [])
   assert.deepEqual(t.preparationUpdates, [])
 })
+
+test('cancelling an order whose points were not yet credited only refunds pointsUsed', () => {
+  const uncredited = { ...order, pointsUsed: 100, pointsEarned: 35, pointsCredited: false }
+  const t = computeStatusTransition(uncredited, 'ملغي', state())
+  assert.deepEqual(t.customerUpdate, { id: 'c1', points: 150 })
+  assert.equal(t.orderPatch.pointsCredited, false)
+  assert.equal(t.orderPatch.actualPointsDeducted, 0)
+})
+
+test('completing an order credits earned points exactly once when pointsCredited is false', () => {
+  const uncredited = { ...order, pointsEarned: 35, pointsCredited: false }
+  const t = computeStatusTransition(uncredited, 'مكتمل', state())
+  assert.deepEqual(t.customerUpdate, { id: 'c1', points: 85 })
+  assert.equal(t.orderPatch.pointsCredited, true)
+
+  const alreadyCredited = { ...order, status: 'جاهز للاستلام', pointsEarned: 35, pointsCredited: true }
+  const t2 = computeStatusTransition(alreadyCredited, 'مكتمل', state())
+  assert.equal(t2.customerUpdate, null)
+})

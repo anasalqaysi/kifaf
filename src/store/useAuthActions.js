@@ -3,7 +3,8 @@ import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { normalizeDigits, isValidSaudiPhone, formatSaudiPhone } from '../utils/phoneUtils.js'
 import { hashPassword, verifyPassword, isCurrentPasswordHash } from '../utils/cryptoUtils.js'
 import { ADMIN_PHONES } from './seed.js'
-import { uid, computeSessionProof, maskEmail, safeSb } from './helpers.js'
+import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
+import { uid, computeSessionProof, maskEmail, safeSb, CUSTOMER_SAFE_COLUMNS, logError } from './helpers.js'
 import { mapDbCustomer } from './mappers.js'
 
 const MIN_CLOUD_PASS_LEN = 6
@@ -30,21 +31,43 @@ export function useAuthActions({
   const pendingSignupRef = useRef((() => {
     try {
       const saved = sessionStorage.getItem('kifaf.pending_signup')
-      return saved ? JSON.parse(saved) : null
+      if (!saved) return null
+      const parsed = JSON.parse(saved)
+      if (parsed && 'pass' in parsed) {
+        delete parsed.pass
+        sessionStorage.setItem('kifaf.pending_signup', JSON.stringify(parsed))
+      }
+      return parsed
     } catch {
       return null
     }
+  })())
+  const pendingSignupPassRef = useRef('')
+  const isRecoverySessionRef = useRef((() => {
+    if (typeof window === 'undefined') return false
+    const hash = window.location.hash || ''
+    const search = window.location.search || ''
+    return /(?:^|[#&?])type=recovery(?:&|$)/.test(hash) || /(?:^|[?&])type=recovery(?:&|$)/.test(search)
   })())
   const localRecoveryCodesRef = useRef({})
   const pendingRecoveryRef = useRef(null)
   const signupInProgressRef = useRef(false)
 
   const setPendingSignup = (data) => {
-    pendingSignupRef.current = data
-    try {
-      if (data) sessionStorage.setItem('kifaf.pending_signup', JSON.stringify(data))
-      else sessionStorage.removeItem('kifaf.pending_signup')
-    } catch {}
+    if (data && typeof data === 'object') {
+      const { pass, ...safeData } = data
+      pendingSignupPassRef.current = pass ? String(pass) : ''
+      pendingSignupRef.current = safeData
+      try {
+        sessionStorage.setItem('kifaf.pending_signup', JSON.stringify(safeData))
+      } catch {}
+    } else {
+      pendingSignupPassRef.current = ''
+      pendingSignupRef.current = null
+      try {
+        sessionStorage.removeItem('kifaf.pending_signup')
+      } catch {}
+    }
   }
 
   const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim())
@@ -76,8 +99,19 @@ export function useAuthActions({
     setSessionProof('')
     setPendingSignup(null)
     pendingRecoveryRef.current = null
+    isRecoverySessionRef.current = false
     if (isSupabaseConfigured) {
-      setDb((prev) => ({ ...prev, customers: [], orders: [] }))
+      setDb((prev) => ({
+        ...prev,
+        customers: [],
+        orders: [],
+        ingredients: [],
+        preparations: [],
+        recipes: [],
+        coupons: [],
+        paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS },
+        notifications: (prev.notifications || []).filter((n) => n.targetType === 'all'),
+      }))
     }
     try {
       sessionStorage.removeItem('kifaf.session')
@@ -108,12 +142,12 @@ export function useAuthActions({
 
     const { data: existingRow, error: readErr } = await supabase
       .from('customers')
-      .select('*')
+      .select(CUSTOMER_SAFE_COLUMNS)
       .eq('user_id', authUser.id)
       .maybeSingle()
 
     if (readErr) {
-      console.error('[syncAuthCustomerProfile read error]', readErr)
+      logError('[syncAuthCustomerProfile read error]', readErr)
       return { customer: null, created: false, error: readErr }
     }
 
@@ -147,19 +181,19 @@ export function useAuthActions({
       welcome_bonus_claimed: hasValidMetaPhone,
     }
 
-    let insertRes = await supabase.from('customers').insert(payload).select('*').single()
+    let insertRes = await supabase.from('customers').insert(payload).select(CUSTOMER_SAFE_COLUMNS).single()
     if (insertRes.error?.code === '23505' && payload.phone) {
       // في حال تعارض رقم الجوال مع حساب آخر أثناء دخول OAuth، ننشئ الملف بدون جوال وبدون نقاط ترحيب حتى يضيف رقمه
       insertRes = await supabase
         .from('customers')
         .insert({ ...payload, phone: null, points: 0, welcome_bonus_claimed: false })
-        .select('*')
+        .select(CUSTOMER_SAFE_COLUMNS)
         .single()
     }
 
     if (insertRes.error || !insertRes.data) {
       // قد يكون الصف أُنشئ للتو في استدعاء متزامن؛ نحاول جلبه مجدداً
-      const retry = await supabase.from('customers').select('*').eq('user_id', authUser.id).maybeSingle()
+      const retry = await supabase.from('customers').select(CUSTOMER_SAFE_COLUMNS).eq('user_id', authUser.id).maybeSingle()
       if (retry.data) {
         const mapped = mapDbCustomer(retry.data)
         setAuthUser(authUser)
@@ -167,7 +201,7 @@ export function useAuthActions({
         establishSession(mapped)
         return { customer: mapped, created: false }
       }
-      console.error('[syncAuthCustomerProfile insert error]', insertRes.error)
+      logError('[syncAuthCustomerProfile insert error]', insertRes.error)
       return { customer: null, created: false, error: insertRes.error }
     }
 
@@ -202,6 +236,9 @@ export function useAuthActions({
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!active) return
+      if (event === 'PASSWORD_RECOVERY') {
+        isRecoverySessionRef.current = true
+      }
       if (event === 'SIGNED_OUT' || !session?.user) {
         if (!signupInProgressRef.current) {
           clearLocalSession()
@@ -232,7 +269,7 @@ export function useAuthActions({
       },
     })
     if (error) {
-      console.error('[loginWithGoogle error]', error)
+      logError('[loginWithGoogle error]', error)
       return 'تعذر بدء تسجيل الدخول عبر Google، تأكد من تفعيل Google Provider في Supabase'
     }
     return null
@@ -277,7 +314,7 @@ export function useAuthActions({
         },
       })
       if (error) {
-        console.error('[startSignupWithEmailOtp error]', error)
+        logError('[startSignupWithEmailOtp error]', error)
         return { error: 'تعذر إرسال رمز التحقق للبريد الإلكتروني، تأكد من صحة البريد وإعدادات البريد (SMTP) في Supabase' }
       }
     }
@@ -304,6 +341,10 @@ export function useAuthActions({
     if (!cleanCode || cleanCode.length < 6) {
       return 'يرجى إدخال رمز التحقق المرسل إلى بريدك الإلكتروني'
     }
+    const pendingPass = pendingSignupPassRef.current
+    if (!pendingPass) {
+      return 'يرجى إعادة إدخال كلمة المرور وبيانات التسجيل لإكمال تفعيل الحساب'
+    }
 
     if (isSupabaseConfigured && supabase?.auth) {
       signupInProgressRef.current = true
@@ -326,18 +367,18 @@ export function useAuthActions({
 
         const verifiedUser = verifyRes.data.user
         const { error: passErr } = await supabase.auth.updateUser({
-          password: pending.pass,
+          password: pendingPass,
           data: { name: pending.name, phone: pending.phone },
         })
         if (passErr) {
-          console.error('[verifySignupEmailOtp updateUser error]', passErr)
+          logError('[verifySignupEmailOtp updateUser error]', passErr)
           return 'تعذر تعيين كلمة المرور، تأكد أنها 6 خانات على الأقل وحاول مجدداً'
         }
 
         // التحقق إن كان للمستخدم ملف مسبقاً
         const { data: existingRow } = await supabase
           .from('customers')
-          .select('*')
+          .select(CUSTOMER_SAFE_COLUMNS)
           .eq('user_id', verifiedUser.id)
           .maybeSingle()
 
@@ -358,11 +399,11 @@ export function useAuthActions({
               role: 'customer',
               needs_password_change: false,
             })
-            .select('*')
+            .select(CUSTOMER_SAFE_COLUMNS)
             .single()
 
           if (insertErr) {
-            console.error('[verifySignupEmailOtp insert customer error]', insertErr)
+            logError('[verifySignupEmailOtp insert customer error]', insertErr)
             if (insertErr.code === '23505') {
               return 'رقم الجوال مسجّل مسبقاً بحساب آخر، يرجى تسجيل الدخول أو استخدام رقم جوال آخر'
             }
@@ -387,7 +428,7 @@ export function useAuthActions({
       return 'رمز التحقق غير صحيح'
     }
 
-    const hashedPassword = await hashPassword(pending.pass, pending.phone)
+    const hashedPassword = await hashPassword(pendingPass, pending.phone)
     const c = {
       id: uid(),
       userId: null,
@@ -556,7 +597,7 @@ export function useAuthActions({
         redirectTo: `${origin}/reset-password`,
       })
       if (error) {
-        console.error('[requestEmailPasswordReset error]', error)
+        logError('[requestEmailPasswordReset error]', error)
         return { error: 'تعذر إرسال رسالة الاستعادة حالياً، يرجى التحقق من إعدادات البريد (SMTP) في Supabase' }
       }
       notify('إذا كان البريد الإلكتروني مسجلاً لدينا، فقد تم إرسال رمز ورابط الاستعادة')
@@ -632,6 +673,9 @@ export function useAuthActions({
         }
         activeUser = verifyRes.data.user
       } else {
+        if (!isRecoverySessionRef.current) {
+          return 'جلسة الاستعادة غير صالحة. يرجى فتح الرابط المرسل لبريدك الإلكتروني أو إدخال رمز التحقق.'
+        }
         const { data: sessionData, error: sessionErr } = await supabase.auth.getSession()
         const sessionUser = sessionData?.session?.user
         const sessionEmail = sessionUser?.email?.toLowerCase() || ''
@@ -646,9 +690,10 @@ export function useAuthActions({
 
       const { error: updateErr } = await supabase.auth.updateUser({ password: newP })
       if (updateErr) {
-        console.error('[confirmEmailPasswordReset updateUser error]', updateErr)
+        logError('[confirmEmailPasswordReset updateUser error]', updateErr)
         return 'تعذر تحديث كلمة المرور في جلسة الاستعادة، تأكد أنها 6 خانات على الأقل أو اطلب رمزاً جديداً'
       }
+      isRecoverySessionRef.current = false
       supabase.auth.signOut({ scope: 'others' }).catch(() => {})
 
       const { customer } = await syncAuthCustomerProfile(activeUser, { welcomeOnCreate: false })
@@ -717,7 +762,7 @@ export function useAuthActions({
         }
         const { error: updErr } = await supabase.auth.updateUser({ password: newP })
         if (updErr) {
-          console.error('[updateCustomerPassword auth error]', updErr)
+          logError('[updateCustomerPassword auth error]', updErr)
           return 'تعذر تحديث كلمة المرور، تأكد أنها 6 خانات على الأقل وتختلف عن السابقة'
         }
         supabase.auth.signOut({ scope: 'others' }).catch(() => {})
@@ -757,7 +802,7 @@ export function useAuthActions({
       notify('تم تحديث كلمة المرور وحفظها بحسابك بنجاح')
       return null
     } catch (err) {
-      console.error('[updateCustomerPassword error]', err)
+      logError('[updateCustomerPassword error]', err)
       return 'حدث خطأ أثناء حفظ كلمة المرور'
     }
   }
@@ -788,7 +833,7 @@ export function useAuthActions({
       notify('تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول')
       return null
     } catch (err) {
-      console.error('[resetPassword error]', err)
+      logError('[resetPassword error]', err)
       return 'حدث خطأ أثناء إعادة تعيين كلمة المرور'
     }
   }
@@ -809,11 +854,11 @@ export function useAuthActions({
           .from('customers')
           .update({ name: cleanName, phone: cleanPhone })
           .eq('id', user.id)
-          .select('*')
+          .select(CUSTOMER_SAFE_COLUMNS)
           .single()
 
         if (error) {
-          console.error('[updateCustomerProfile error]', error)
+          logError('[updateCustomerProfile error]', error)
           if (error.code === '23505') {
             return 'رقم الجوال مسجّل مسبقاً بحساب آخر، يرجى استخدام رقم آخر'
           }
@@ -858,7 +903,7 @@ export function useAuthActions({
       )
       return null
     } catch (err) {
-      console.error('[updateCustomerProfile exception]', err)
+      logError('[updateCustomerProfile exception]', err)
       return 'حدث خطأ أثناء حفظ البيانات'
     }
   }

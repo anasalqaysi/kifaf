@@ -5,7 +5,31 @@ import { normalizeProductAddons } from '../utils/productHelpers.js'
 export function mapDbOrder(row) {
   if (!row) return null
 
-  const { mapLink, deliveryLocation, address, deliveryZone, note: cleanNote } = parseOrderNotes(row.notes || '')
+  const {
+    mapLink: parsedMapLink,
+    deliveryLocation: parsedLocation,
+    address,
+    deliveryZone: parsedZone,
+    note: cleanNote,
+  } = parseOrderNotes(row.notes || '')
+
+  const hasAuthCoords =
+    row.delivery_lat != null &&
+    row.delivery_lng != null &&
+    Number.isFinite(Number(row.delivery_lat)) &&
+    Number.isFinite(Number(row.delivery_lng))
+
+  const deliveryLocation = hasAuthCoords
+    ? { lat: Number(row.delivery_lat), lng: Number(row.delivery_lng) }
+    : parsedLocation
+
+  const mapLink = hasAuthCoords
+    ? `https://maps.google.com/?q=${Number(row.delivery_lat)},${Number(row.delivery_lng)}`
+    : parsedMapLink
+
+  const deliveryZone = row.delivery_zone_name
+    ? { name: String(row.delivery_zone_name) }
+    : parsedZone
 
   return {
     id: String(row.id),
@@ -25,8 +49,9 @@ export function mapDbOrder(row) {
     total: Number(row.total) || 0,
     status: row.status || 'جديد',
     pointsEarned: Number(row.points_earned) || 0,
-    pointsCredited: true,
-    paymentMethod: row.payment_method || 'apple_pay',
+    pointsCredited: Boolean(row.points_credited),
+    paymentMethod: row.payment_method || 'whatsapp_pay',
+    paymentStatus: row.payment_status || 'unpaid',
     note: cleanNote,
     address,
     deliveryLocation,
@@ -128,6 +153,9 @@ export function mapDbCoupon(row) {
     minOrder: Number(row.min_order) || 0,
     active: row.active !== false,
     uses: Number(row.uses) || 0,
+    maxUses: row.max_uses != null ? Number(row.max_uses) : null,
+    expiresAt: row.expires_at || null,
+    onePerCustomer: Boolean(row.one_per_customer),
   }
 }
 

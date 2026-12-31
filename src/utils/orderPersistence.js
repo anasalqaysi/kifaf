@@ -50,7 +50,7 @@ export async function persistOrder(client, { order, customer }) {
     scheduled_for: order.scheduledFor || null,
     notes: notes || null,
   }).select(
-    'id, order_number, created_at, subtotal, discount, points_discount, points_used, delivery_fee, total, points_earned, coupon_code, status, scheduled_for'
+    'id, order_number, created_at, subtotal, discount, points_discount, points_used, delivery_fee, delivery_lat, delivery_lng, delivery_zone_name, total, points_earned, points_credited, coupon_code, payment_method, payment_status, status, scheduled_for, notes'
   ).single())
 
   return { ...saved, hasSyncWarning: false }
