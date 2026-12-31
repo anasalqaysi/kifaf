@@ -64,7 +64,9 @@ export function playOrderChime(id = getOrderChime(), { preview = false } = {}) {
     })
     return true
   } catch (err) {
-    console.warn('Audio playback error:', err)
+    try {
+      if (import.meta?.env?.DEV) console.warn('Audio playback error:', err)
+    } catch {}
     return false
   }
 }

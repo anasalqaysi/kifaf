@@ -8,7 +8,7 @@ import {
   getCartLineKey,
   computeCartLineUnitPrice,
 } from '../utils/productHelpers.js'
-import { ADMIN_PHONES, DB_STORAGE_KEY as KEY, loadDb as load } from './seed.js'
+import { DB_STORAGE_KEY as KEY, loadDb as load } from './seed.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { uid, computeSessionProof, STATUSES } from './helpers.js'
 import { useSupabaseSync } from './useSupabaseSync.js'
@@ -17,7 +17,6 @@ import { useOrderActions } from './useOrderActions.js'
 import { useAdminActions } from './useAdminActions.js'
 
 export { normalizeDigits, isValidSaudiPhone, formatSaudiPhone } from '../utils/phoneUtils.js'
-export { ADMIN_PHONES } from './seed.js'
 export { STATUSES }
 
 /**
@@ -41,10 +40,10 @@ export function StoreProvider({ children }) {
           preparations: [],
           recipes: [],
           coupons: [],
-          offers: [],
           customers: [],
           orders: [],
           notifications: [],
+          deliveryZones: [],
           paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS },
         }
       : initial
@@ -103,7 +102,7 @@ export function StoreProvider({ children }) {
 
   const isAdminCandidate = isSupabaseConfigured
     ? Boolean(candidateUser && candidateUser.role === 'admin' && authUser && candidateUser.userId === authUser.id)
-    : Boolean(candidateUser && (candidateUser.role === 'admin' || ADMIN_PHONES.includes(candidateUser.phone)))
+    : Boolean(candidateUser && candidateUser.role === 'admin')
 
   const expectedProof = computeSessionProof(candidateUser)
   const hasValidSessionProof = Boolean(candidateUser && expectedProof && sessionProof === expectedProof)
@@ -279,10 +278,8 @@ export function StoreProvider({ children }) {
   const cartSubtotal = Math.round(cartLines.reduce((s, l) => s + l.unitPrice * l.qty, 0) * 100) / 100
 
   const {
-    signup,
     login,
     logout,
-    resetPassword,
     updateCustomerPassword,
     updateCustomerProfile,
     loginWithGoogle,
@@ -303,11 +300,9 @@ export function StoreProvider({ children }) {
   })
 
   const {
-    applyCoupon,
     validateCoupon,
     placeOrder,
     producePreparationBatch,
-    whatsappLink,
     setOrderStatus,
     cancelMyOrder,
   } = useOrderActions({
@@ -328,25 +323,22 @@ export function StoreProvider({ children }) {
     api,
     saveSettings,
     refreshDeliveryConfig,
-    saveDeliveryZones,
     saveDeliveryZone,
     deleteDeliveryZone,
     saveDeliverySettings,
     savePaymentSettings,
-    sendAdminNotification,
     resetAll,
-  } = useAdminActions({ db, user, isAdmin, setDb, patch, notify })
+  } = useAdminActions({ db, isAdmin, setDb, patch, notify })
 
   const value = {
     db, user, isAdmin, cart, cartLines, cartCount, cartSubtotal, cartOpen, setCartOpen, toast,
-    addToCart, setQty, signup, login, logout, resetPassword, updateCustomerPassword, updateCustomerProfile,
+    addToCart, setQty, login, logout, updateCustomerPassword, updateCustomerProfile,
     loginWithGoogle, startSignupWithEmailOtp, verifySignupEmailOtp, requestEmailPasswordReset, confirmEmailPasswordReset,
-    applyCoupon, validateCoupon, placeOrder, whatsappLink,
+    validateCoupon, placeOrder,
     setOrderStatus, cancelMyOrder, api, saveSettings, resetAll, notify,
     getProductAvailability, producePreparationBatch,
-    saveDeliveryZones, saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
+    saveDeliveryZone, deleteDeliveryZone, saveDeliverySettings, refreshDeliveryConfig,
     savePaymentSettings,
-    sendAdminNotification,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

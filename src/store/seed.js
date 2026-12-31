@@ -1,14 +1,18 @@
 import { DEFAULT_DELIVERY_ZONES, DEFAULT_BRANCH_COORDS } from '../utils/deliveryZones.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 
-export const ADMIN_PHONES = []
 export const DB_STORAGE_KEY = 'kifaf.db.v5'
 
 export const seed = () => ({
   settings: {
     name: 'كفاف',
     whatsapp: '966559457945',
+    email: 'kifaf.cafe@gmail.com',
+    tiktok: 'https://www.tiktok.com/@kifaf.cafe',
+    licenseNo: 'FL-912154638',
+    taxNote: 'غير خاضع لضريبة القيمة المضافة',
     pointsPerRiyal: 1,
+    welcomePoints: 20,
     redeemPoints: 100,
     redeemValue: 10,
     address: 'جازان - حي الشاطئ',
@@ -25,7 +29,6 @@ export const seed = () => ({
   customers: [],
   orders: [],
   coupons: [],
-  offers: [],
   deliveryZones: DEFAULT_DELIVERY_ZONES,
   deliverySettings: {
     branchCoords: DEFAULT_BRANCH_COORDS,
@@ -35,7 +38,6 @@ export const seed = () => ({
   },
   paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS },
   notifications: [],
-  session: null,
 })
 
 export const loadDb = () => {
@@ -66,7 +68,6 @@ export const loadDb = () => {
         recipes: Array.isArray(parsed.recipes) ? parsed.recipes : [],
         products: Array.isArray(parsed.products) ? parsed.products : [],
         coupons: Array.isArray(parsed.coupons) ? parsed.coupons : [],
-        offers: Array.isArray(parsed.offers) ? parsed.offers : [],
         categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : s.categories,
         deliveryZones: Array.isArray(parsed.deliveryZones) ? parsed.deliveryZones : s.deliveryZones,
         deliverySettings: parsed.deliverySettings ? { ...s.deliverySettings, ...parsed.deliverySettings } : s.deliverySettings,

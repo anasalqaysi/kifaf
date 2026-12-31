@@ -3,7 +3,6 @@ import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { playOrderChime } from '../utils/audio.js'
 import {
   sendCustomerNotification,
-  getOrderStatusNotification,
 } from '../utils/notifications.js'
 import {
   mapDbOrder,
@@ -270,30 +269,10 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           if (pending && (pending.saving || Date.now() - pending.timestamp < 4000)) {
             updated.status = pending.status
           }
-          setDb((prev) => {
-            const prevOrder = prev.orders.find((x) => x.id === updated.id)
-            if (prevOrder && prevOrder.status !== updated.status) {
-              const currentUser = userRef.current
-              const isMine =
-                currentUser &&
-                (updated.customerId === currentUser.id ||
-                  (!updated.customerId && currentUser.phone && updated.phone === currentUser.phone))
-              if (isMine) {
-                const notif = getOrderStatusNotification(updated, updated.status)
-                if (notif) {
-                  sendCustomerNotification({
-                    title: notif.title,
-                    body: notif.body,
-                    url: notif.url,
-                  })
-                }
-              }
-            }
-            return {
-              ...prev,
-              orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
-            }
-          })
+          setDb((prev) => ({
+            ...prev,
+            orders: prev.orders.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)),
+          }))
         } else if (payload.eventType === 'DELETE') {
           setDb((prev) => ({
             ...prev,
@@ -451,7 +430,6 @@ export function useSupabaseSync({ setDb, user, authUserId, notify }) {
           }
           const product = mapDbProduct(payload.new)
           const existing = prev.products.find((p) => p.id === product.id)
-          if (existing) product.active = existing.active
           return {
             ...prev,
             products: existing ? prev.products.map((p) => (p.id === product.id ? product : p)) : [...prev.products, product],

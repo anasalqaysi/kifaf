@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { I } from './icons.jsx'
 import { calculateOrderTotal, formatAmount } from '../utils/pricing.js'
-import { formatPickupLocationName } from '../utils/deliveryZones.js'
+import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import {
   getOrderMaxLeadHours,
   hasMixedPreorderAndInstant,
@@ -266,7 +266,7 @@ export function CartDrawer() {
                       <span>موقع استلام طلبك</span>
                     </div>
                     <a
-                      href={`https://maps.google.com/?q=${db.deliverySettings?.branchCoords?.lat || 16.9555},${db.deliverySettings?.branchCoords?.lng || 42.5445}`}
+                      href={`https://maps.google.com/?q=${db.deliverySettings?.branchCoords?.lat || DEFAULT_BRANCH_COORDS.lat},${db.deliverySettings?.branchCoords?.lng || DEFAULT_BRANCH_COORDS.lng}`}
                       target="_blank"
                       rel="noreferrer"
                       className="btn btn-ghost btn-xs"
@@ -396,7 +396,7 @@ export function CartDrawer() {
                 <button type="button" className="guest-login-notice" onClick={() => setShowAuthModal(true)}>
                   {I.user}
                   <span className="guest-login-copy">
-                    <strong>سجّل لتكسب 20 نقطة وتتبع طلبك مباشرة</strong>
+                    <strong>سجّل لتكسب {db.settings?.welcomePoints ?? 20} نقطة وتتبع طلبك مباشرة</strong>
                     <span>انقر هنا لتسجيل الدخول السريع</span>
                   </span>
                 </button>
@@ -468,7 +468,7 @@ export function CartDrawer() {
           deliveryFee={effectiveDeliveryFee}
           items={cartLines}
           address={address}
-          branchName={formatPickupLocationName(db.deliverySettings?.branchCoords?.name || db.settings?.branchCoords?.name)}
+          branchName={formatPickupLocationName(db.deliverySettings?.branchCoords?.name)}
           customerName={user?.name || name}
           customerPhone={user?.phone || phone}
           type={type}

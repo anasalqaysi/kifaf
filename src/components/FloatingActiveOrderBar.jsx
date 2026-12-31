@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { I } from './icons.jsx'
+import { getOrderSteps, getOrderStepIndex } from '../utils/orderStatus.js'
 
 /* ---------------- شريط تتبع الطلب النشط العائم أسفل الشاشة (Hungerstation Style) ---------------- */
 export function FloatingActiveOrderBar({ orders, order: singleOrder }) {
@@ -13,21 +14,8 @@ export function FloatingActiveOrderBar({ orders, order: singleOrder }) {
   const isDelivery = order.type === 'delivery'
   const hasMultiple = orderList.length > 1
 
-  const steps = [
-    { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
-    { key: 'قيد التحضير', label: 'جاري التحضير', icon: I.cup },
-    {
-      key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      icon: isDelivery ? I.truck : I.bag,
-    },
-    { key: 'مكتمل', label: 'تم التسليم', icon: I.check },
-  ]
-
-  let activeIdx = 0
-  if (order.status === 'قيد التحضير') activeIdx = 1
-  else if (order.status === 'جاهز للاستلام' || order.status === 'خرج للتوصيل' || order.status === 'جاهز') activeIdx = 2
-  else if (order.status === 'مكتمل') activeIdx = 3
+  const steps = getOrderSteps(isDelivery)
+  const activeIdx = getOrderStepIndex(order.status)
 
   const percent = Math.round((activeIdx / (steps.length - 1)) * 100)
 
@@ -116,7 +104,7 @@ export function FloatingActiveOrderBar({ orders, order: singleOrder }) {
                     className={`floating-step-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
                   >
                     <div className="floating-node-circle">
-                      {isPassed ? I.check : s.icon}
+                      {isPassed ? I.check : I[s.iconKey]}
                     </div>
                     <span className="floating-node-name">{s.label}</span>
                   </div>

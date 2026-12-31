@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { money } from '../store.jsx'
 import { formatSaudiPhone, isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { authorizeGatewayPayment } from '../utils/paymentMethods.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
+import { CheckoutSummary, CheckoutRecipient, useDesktopSummaryOpen } from './CheckoutShared.jsx'
 import '../styles/checkout.css'
 
 export default function Checkout({ total, subtotal, couponDiscount, pointsDiscount, deliveryFee, items, customerName, customerPhone, type, address, branchName, onConfirm, onClose }) {
@@ -11,19 +12,12 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
   const [editingPhone, setEditingPhone] = useState(false)
-  const [summaryOpen, setSummaryOpen] = useState(() => window.matchMedia('(min-width: 741px)').matches)
+  const [summaryOpen, setSummaryOpen] = useDesktopSummaryOpen()
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
   const dialogRef = useOverlay(() => { if (!submitting.current) onClose() })
   const delivery = type === 'delivery'
-  const quantity = items.reduce((sum, item) => sum + item.qty, 0)
-  useEffect(() => {
-    const screen = window.matchMedia('(min-width: 741px)')
-    const update = (event) => setSummaryOpen(event.matches)
-    screen.addEventListener('change', update)
-    return () => screen.removeEventListener('change', update)
-  }, [])
 
   const selectMethod = (nextMethod) => {
     setMethod(nextMethod)
@@ -80,65 +74,38 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
         </header>
 
         <div className="checkout-body">
-          <aside className="checkout-summary" aria-labelledby="checkout-summary-title">
-            <details open={summaryOpen} onToggle={(event) => setSummaryOpen(event.currentTarget.open)}>
-              <summary className="checkout-summary-toggle">
-                <div className="checkout-section-heading"><h3 id="checkout-summary-title">ملخص طلبك</h3><span>{quantity === 1 ? 'منتج واحد' : `${quantity} منتجات`}</span></div>
-                <strong className="checkout-summary-amount">{money(total)}</strong>
-                <span className="checkout-summary-chevron" aria-hidden="true" />
-              </summary>
-            <ul className="checkout-items">
-              {items.map((item) => {
-                const { key, id, qty, p, selectedAddons = [], unitPrice } = item
-                const itemImg = [...selectedAddons].reverse().find((a) => a.img)?.img || p.img
-                const lineUnitPrice = unitPrice ?? p.price
-                return (
-                  <li key={key || id}>
-                    <img src={itemImg} alt="" width="42" height="42" />
-                    <div>
-                      <span>{p.name}</span>
-                      {selectedAddons.length > 0 && (
-                        <small>{selectedAddons.map((a) => a.name).join('، ')}</small>
-                      )}
-                      <small>الكمية: {qty}</small>
-                    </div>
-                    <strong>{money(lineUnitPrice * qty)}</strong>
-                  </li>
-                )
-              })}
-            </ul>
-            <dl className="checkout-totals">
-              <div><dt>المنتجات</dt><dd>{money(subtotal)}</dd></div>
-              {delivery && <div><dt>التوصيل</dt><dd>{money(deliveryFee)}</dd></div>}
-              {couponDiscount > 0 && <div className="checkout-discount"><dt>خصم الكوبون</dt><dd>− {money(couponDiscount)}</dd></div>}
-              {pointsDiscount > 0 && <div className="checkout-discount"><dt>خصم النقاط</dt><dd>− {money(pointsDiscount)}</dd></div>}
-              <div className="checkout-grand-total"><dt>الإجمالي</dt><dd>{money(total)}</dd></div>
-            </dl>
-            <div className="checkout-fulfillment">
-              {delivery ? I.truck : I.bag}
-              <div><strong>{delivery ? 'توصيل إلى موقعك' : 'استلام شخصي'}</strong><span>{delivery ? address || 'الموقع المحدد في السلة' : branchName}</span></div>
-            </div>
-            </details>
-          </aside>
+          <CheckoutSummary
+            idPrefix="checkout"
+            total={total}
+            subtotal={subtotal}
+            couponDiscount={couponDiscount}
+            pointsDiscount={pointsDiscount}
+            deliveryFee={deliveryFee}
+            items={items}
+            delivery={delivery}
+            address={address}
+            branchName={branchName}
+            summaryOpen={summaryOpen}
+            setSummaryOpen={setSummaryOpen}
+          />
 
           <div className="checkout-fields">
-            <section className="checkout-recipient" aria-labelledby="checkout-recipient-title">
-              <h3 id="checkout-recipient-title">بيانات المستلم</h3>
-              <div className="checkout-recipient-row">
-                <div className="checkout-contact"><strong>{customerName}</strong><span dir="ltr">{phone}</span></div>
-                <button className="checkout-edit" type="button" disabled={processing} onClick={() => { setPhoneDraft(phone); setEditingPhone(!editingPhone); setError('') }} aria-expanded={editingPhone} aria-controls="checkout-phone-editor">{editingPhone ? 'إلغاء' : 'تعديل الرقم'}</button>
-              </div>
-              {editingPhone && (
-                <div id="checkout-phone-editor" className="checkout-phone-editor">
-                  <label htmlFor="checkout-phone">رقم الجوال</label>
-                  <div>
-                    <input id="checkout-phone" name="tel" type="tel" inputMode="tel" autoComplete="tel-national" dir="ltr" value={phoneDraft} onChange={(event) => { setPhoneDraft(event.target.value); setError('') }} disabled={processing} aria-describedby={error ? 'checkout-error' : undefined} autoFocus />
-                    <button className="checkout-edit" type="button" onClick={savePhone} disabled={processing}>حفظ</button>
-                  </div>
-                </div>
-              )}
-              <p className="checkout-caption">لتحديثات الطلب والتواصل عند {delivery ? 'التوصيل' : 'جاهزيته'}.</p>
-            </section>
+            <CheckoutRecipient
+              idPrefix="checkout"
+              title="بيانات المستلم"
+              phoneLabel="رقم الجوال"
+              caption={`لتحديثات الطلب والتواصل عند ${delivery ? 'التوصيل' : 'جاهزيته'}.`}
+              customerName={customerName}
+              phone={phone}
+              phoneDraft={phoneDraft}
+              setPhoneDraft={setPhoneDraft}
+              editingPhone={editingPhone}
+              setEditingPhone={setEditingPhone}
+              processing={processing}
+              error={error}
+              setError={setError}
+              onSavePhone={savePhone}
+            />
 
             <section className="checkout-payment" aria-labelledby="checkout-payment-title">
               <h3 id="checkout-payment-title">طريقة الدفع</h3>

@@ -3,7 +3,7 @@ import { useState } from 'react'
 /**
  * تحويل الأرقام العربية الهندية (٠-٩) والفارسية (۰-۹) إلى أرقام إنجليزية (0-9) وتنظيف الإدخال الرقمي
  */
-export function sanitizeLatinNumber(raw, { allowDecimal = true, allowNegative = false } = {}) {
+function sanitizeLatinNumber(raw, { allowDecimal = true, allowNegative = false } = {}) {
   let s = String(raw ?? '')
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))

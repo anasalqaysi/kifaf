@@ -2,7 +2,6 @@ import { useEffect, useCallback, useRef } from 'react'
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { normalizeDigits, isValidSaudiPhone, formatSaudiPhone } from '../utils/phoneUtils.js'
 import { hashPassword, verifyPassword, isCurrentPasswordHash } from '../utils/cryptoUtils.js'
-import { ADMIN_PHONES } from './seed.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { uid, computeSessionProof, maskEmail, safeSb, CUSTOMER_SAFE_COLUMNS, logError } from './helpers.js'
 import { mapDbCustomer } from './mappers.js'
@@ -449,40 +448,6 @@ export function useAuthActions({
     return null
   }
 
-  // إنشاء حساب محلي مباشر (يُستخدم في الوضع غير المتصل/الاختبارات فقط)
-  const signup = async ({ name, phone, email = '', pass }) => {
-    if (isSupabaseConfigured) {
-      return 'يرجى إنشاء الحساب عبر رمز التحقق للبريد الإلكتروني أو Google'
-    }
-    const cleanPhone = formatSaudiPhone(phone)
-    const cleanEmail = String(email || '').trim().toLowerCase()
-    if (!isValidSaudiPhone(cleanPhone)) return 'يرجى إدخال رقم جوال سعودي صحيح يبدأ بـ 05 (10 أرقام)'
-    if (db.customers.some((c) => c.phone === cleanPhone)) return 'رقم الجوال مسجّل مسبقاً، يمكنك تسجيل الدخول به'
-    if (cleanEmail && db.customers.some((c) => c.email && c.email.toLowerCase() === cleanEmail)) {
-      return 'البريد الإلكتروني مسجّل مسبقاً، يمكنك تسجيل الدخول به'
-    }
-    if (!name || !name.trim()) return 'يرجى إدخال الاسم'
-    if (!pass || String(pass).length < 4) return 'كلمة المرور يجب ألا تقل عن 4 خانات'
-
-    const hashedPassword = await hashPassword(pass, cleanPhone)
-    const c = {
-      id: uid(),
-      name: name.trim(),
-      phone: cleanPhone,
-      email: cleanEmail,
-      pass: hashedPassword,
-      points: 20,
-      role: 'customer',
-      createdAt: Date.now(),
-      needsPasswordChange: false,
-    }
-
-    patch((d) => ({ customers: [...d.customers, c] }))
-    establishSession(c)
-    notify('مرحباً بك! حصلت على 20 نقطة ترحيبية')
-    return null
-  }
-
   const login = async ({ phone, email, identifier, pass }) => {
     const rawId = String(identifier || email || phone || '').trim()
     const isEmailLogin = rawId.includes('@')
@@ -807,37 +772,6 @@ export function useAuthActions({
     }
   }
 
-  const resetPassword = async ({ phone, pass }) => {
-    try {
-      if (!isAdmin) return 'غير مصرح بإعادة تعيين كلمة المرور إلا عبر الإدارة'
-      if (isSupabaseConfigured) {
-        return 'في وضع السحابة، يتم استعادة كلمة المرور عبر إرسال رابط/رمز الاستعادة للبريد الإلكتروني'
-      }
-      const cleanPhone = formatSaudiPhone(phone)
-      if (ADMIN_PHONES.includes(cleanPhone)) {
-        return 'لا يمكن إعادة تعيين كلمة مرور الإدارة بهذه الطريقة'
-      }
-      const custIndex = db.customers.findIndex((x) => x.phone === cleanPhone)
-      if (custIndex === -1) return 'رقم الجوال غير مسجل لدينا'
-      if (db.customers[custIndex]?.role === 'admin') {
-        return 'لا يمكن إعادة تعيين كلمة مرور الإدارة بهذه الطريقة'
-      }
-      const p = String(pass || '').trim()
-      if (!p || p.length < 6) return 'كلمة المرور المؤقتة يجب ألا تقل عن 6 خانات'
-
-      const hashedP = await hashPassword(p, cleanPhone)
-      patch((d) => ({
-        customers: d.customers.map((c, i) => (i === custIndex ? { ...c, pass: hashedP, needsPasswordChange: true } : c)),
-      }))
-
-      notify('تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول')
-      return null
-    } catch (err) {
-      logError('[resetPassword error]', err)
-      return 'حدث خطأ أثناء إعادة تعيين كلمة المرور'
-    }
-  }
-
   const updateCustomerProfile = async ({ name, phone }) => {
     try {
       if (!user) return 'يرجى تسجيل الدخول أولاً'
@@ -909,10 +843,8 @@ export function useAuthActions({
   }
 
   return {
-    signup,
     login,
     logout,
-    resetPassword,
     updateCustomerPassword,
     updateCustomerProfile,
     loginWithGoogle,

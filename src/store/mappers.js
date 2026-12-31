@@ -38,7 +38,6 @@ export function mapDbOrder(row) {
     name: row.customer_name || 'عميل كفاف',
     phone: row.customer_phone || '',
     type: row.order_type || 'pickup',
-    table: row.table_number || '',
     items: Array.isArray(row.items) ? row.items : [],
     subtotal: Number(row.subtotal) || 0,
     discount: Number(row.discount) || 0,
@@ -97,7 +96,7 @@ export function mapDbProduct(row) {
     images,
     stock: Number(row.stock) || 0,
     minStock: Number(row.min_stock) || 0,
-    active: true,
+    active: row.active !== false,
     recipeId: row.recipe_id ? String(row.recipe_id) : '',
     recipe: Array.isArray(row.recipe) ? row.recipe : [],
     addons: normalizeProductAddons(row.addons),
@@ -164,11 +163,16 @@ export function mapDbSettings(row) {
   const rawWa = String(row.whatsapp || '').trim()
   return {
     name: row.name || 'كفاف',
-    whatsapp: rawWa && rawWa !== '966500000000' ? rawWa : '966559457945',
+    whatsapp: rawWa && rawWa !== '966500000000' ? rawWa : '',
+    address: row.address || '',
+    email: row.email || '',
+    tiktok: row.tiktok || '',
+    licenseNo: row.license_no || '',
+    taxNote: row.tax_note || '',
     pointsPerRiyal: Number(row.points_per_riyal) || 1,
+    welcomePoints: row.welcome_points != null ? Math.max(0, Math.round(Number(row.welcome_points) || 0)) : 20,
     redeemPoints: Number(row.redeem_points) || 100,
     redeemValue: Number(row.redeem_value) || 10,
-    address: row.address || 'جازان - حي الشاطئ',
     hours: row.hours || 'يومياً من 7 صباحاً حتى 1 بعد منتصف الليل',
   }
 }

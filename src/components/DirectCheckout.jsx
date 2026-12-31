@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { money } from '../store.jsx'
 import { formatSaudiPhone, isValidSaudiPhone } from '../utils/phoneUtils.js'
 import { I } from './icons.jsx'
 import { useOverlay } from './useOverlay.js'
+import { CheckoutSummary, CheckoutRecipient, useDesktopSummaryOpen } from './CheckoutShared.jsx'
 import '../styles/checkout.css'
 import '../styles/directCheckout.css'
 
@@ -25,7 +26,7 @@ export default function DirectCheckout({
   const [phone, setPhone] = useState(customerPhone)
   const [phoneDraft, setPhoneDraft] = useState(customerPhone)
   const [editingPhone, setEditingPhone] = useState(false)
-  const [summaryOpen, setSummaryOpen] = useState(() => window.matchMedia('(min-width: 741px)').matches)
+  const [summaryOpen, setSummaryOpen] = useDesktopSummaryOpen()
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -34,14 +35,6 @@ export default function DirectCheckout({
   })
 
   const delivery = type === 'delivery'
-  const quantity = items.reduce((sum, item) => sum + item.qty, 0)
-
-  useEffect(() => {
-    const screen = window.matchMedia('(min-width: 741px)')
-    const update = (event) => setSummaryOpen(event.matches)
-    screen.addEventListener('change', update)
-    return () => screen.removeEventListener('change', update)
-  }, [])
 
   const savePhone = () => {
     const normalized = formatSaudiPhone(editingPhone ? phoneDraft : phone)
@@ -112,132 +105,38 @@ export default function DirectCheckout({
         </header>
 
         <div className="checkout-body">
-          <aside className="checkout-summary" aria-labelledby="direct-summary-title">
-            <details open={summaryOpen} onToggle={(event) => setSummaryOpen(event.currentTarget.open)}>
-              <summary className="checkout-summary-toggle">
-                <div className="checkout-section-heading">
-                  <h3 id="direct-summary-title">ملخص طلبك</h3>
-                  <span>{quantity === 1 ? 'منتج واحد' : `${quantity} منتجات`}</span>
-                </div>
-                <strong className="checkout-summary-amount">{money(total)}</strong>
-                <span className="checkout-summary-chevron" aria-hidden="true" />
-              </summary>
-
-              <ul className="checkout-items">
-                {items.map((item) => {
-                  const { key, id, qty, p, selectedAddons = [], unitPrice } = item
-                  const itemImg = [...selectedAddons].reverse().find((a) => a.img)?.img || p.img
-                  const lineUnitPrice = unitPrice ?? p.price
-                  return (
-                    <li key={key || id}>
-                      <img src={itemImg} alt="" width="42" height="42" />
-                      <div>
-                        <span>{p.name}</span>
-                        {selectedAddons.length > 0 && (
-                          <small>{selectedAddons.map((a) => a.name).join('، ')}</small>
-                        )}
-                        <small>الكمية: {qty}</small>
-                      </div>
-                      <strong>{money(lineUnitPrice * qty)}</strong>
-                    </li>
-                  )
-                })}
-              </ul>
-
-              <dl className="checkout-totals">
-                <div>
-                  <dt>المنتجات</dt>
-                  <dd>{money(subtotal)}</dd>
-                </div>
-                {delivery && (
-                  <div>
-                    <dt>التوصيل</dt>
-                    <dd>{money(deliveryFee)}</dd>
-                  </div>
-                )}
-                {couponDiscount > 0 && (
-                  <div className="checkout-discount">
-                    <dt>خصم الكوبون</dt>
-                    <dd>− {money(couponDiscount)}</dd>
-                  </div>
-                )}
-                {pointsDiscount > 0 && (
-                  <div className="checkout-discount">
-                    <dt>خصم النقاط</dt>
-                    <dd>− {money(pointsDiscount)}</dd>
-                  </div>
-                )}
-                <div className="checkout-grand-total">
-                  <dt>الإجمالي</dt>
-                  <dd>{money(total)}</dd>
-                </div>
-              </dl>
-
-              <div className="checkout-fulfillment">
-                {delivery ? I.truck : I.bag}
-                <div>
-                  <strong>{delivery ? 'توصيل إلى موقعك' : 'استلام شخصي'}</strong>
-                  <span>{delivery ? address || 'الموقع المحدد في السلة' : branchName}</span>
-                </div>
-              </div>
-            </details>
-          </aside>
+          <CheckoutSummary
+            idPrefix="direct"
+            total={total}
+            subtotal={subtotal}
+            couponDiscount={couponDiscount}
+            pointsDiscount={pointsDiscount}
+            deliveryFee={deliveryFee}
+            items={items}
+            delivery={delivery}
+            address={address}
+            branchName={branchName}
+            summaryOpen={summaryOpen}
+            setSummaryOpen={setSummaryOpen}
+          />
 
           <div className="checkout-fields">
-            <section className="checkout-recipient" aria-labelledby="direct-recipient-title">
-              <h3 id="direct-recipient-title">بيانات المستلم ورقم الواتساب</h3>
-              <div className="checkout-recipient-row">
-                <div className="checkout-contact">
-                  <strong>{customerName}</strong>
-                  <span dir="ltr">{phone}</span>
-                </div>
-                <button
-                  className="checkout-edit"
-                  type="button"
-                  disabled={processing}
-                  onClick={() => {
-                    setPhoneDraft(phone)
-                    setEditingPhone(!editingPhone)
-                    setError('')
-                  }}
-                  aria-expanded={editingPhone}
-                  aria-controls="direct-phone-editor"
-                >
-                  {editingPhone ? 'إلغاء' : 'تعديل الرقم'}
-                </button>
-              </div>
-
-              {editingPhone && (
-                <div id="direct-phone-editor" className="checkout-phone-editor">
-                  <label htmlFor="direct-checkout-phone">رقم الجوال (المربوط بواتساب)</label>
-                  <div>
-                    <input
-                      id="direct-checkout-phone"
-                      name="tel"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel-national"
-                      dir="ltr"
-                      value={phoneDraft}
-                      onChange={(event) => {
-                        setPhoneDraft(event.target.value)
-                        setError('')
-                      }}
-                      disabled={processing}
-                      aria-describedby={error ? 'direct-checkout-error' : undefined}
-                      autoFocus
-                    />
-                    <button className="checkout-edit" type="button" onClick={savePhone} disabled={processing}>
-                      حفظ
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <p className="checkout-caption">
-                نتواصل معك عبر هذا الرقم لإرسال بيانات الدفع وتحديثات {delivery ? 'التوصيل' : 'جاهزية الطلب'}.
-              </p>
-            </section>
+            <CheckoutRecipient
+              idPrefix="direct"
+              title="بيانات المستلم ورقم الواتساب"
+              phoneLabel="رقم الجوال (المربوط بواتساب)"
+              caption={`نتواصل معك عبر هذا الرقم لإرسال بيانات الدفع وتحديثات ${delivery ? 'التوصيل' : 'جاهزية الطلب'}.`}
+              customerName={customerName}
+              phone={phone}
+              phoneDraft={phoneDraft}
+              setPhoneDraft={setPhoneDraft}
+              editingPhone={editingPhone}
+              setEditingPhone={setEditingPhone}
+              processing={processing}
+              error={error}
+              setError={setError}
+              onSavePhone={savePhone}
+            />
 
             <section className="checkout-payment" aria-labelledby="direct-payment-title">
               <h3 id="direct-payment-title">طريقة السداد</h3>
@@ -335,4 +234,3 @@ export default function DirectCheckout({
     </div>
   )
 }
-

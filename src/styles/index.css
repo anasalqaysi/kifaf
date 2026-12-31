@@ -87,14 +87,6 @@ img { display: block; max-width: 100%; }
 .price { font-family: var(--display); font-size: 22px; color: var(--gold-2); }
 .price small { font-family: var(--body); font-size: 12px; color: var(--muted); }
 
-/* offers */
-.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
-.offer { padding: 28px; border-radius: var(--r); background: linear-gradient(145deg, var(--card-2), var(--card)); border: 1px solid var(--line); position: relative; overflow: hidden; }
-.offer::after { content: ''; position: absolute; width: 160px; height: 160px; border-radius: 50%; left: -50px; bottom: -70px; background: radial-gradient(circle, rgba(214,167,106,.28), transparent 70%); }
-.offer .b { display: inline-block; font-size: 12px; color: var(--gold-2); border: 1px solid var(--gold); border-radius: 999px; padding: 2px 12px; margin-bottom: 14px; }
-.offer h3 { font-size: 22px; margin-bottom: 8px; }
-.offer p { color: var(--muted); font-size: 14px; }
-
 /* loyalty */
 .pass { padding: 30px; border-radius: 26px; background: linear-gradient(135deg, #3a2a1d, #1c140f); border: 1px solid rgba(214,167,106,.35); box-shadow: 0 30px 60px -30px #000; position: relative; overflow: hidden; }
 .bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin: 18px 0 8px; }
@@ -204,19 +196,12 @@ img { display: block; max-width: 100%; }
   width: 16px;
   height: 16px;
 }
-.footer-contact-line,
-.footer-kyc-line,
 .footer-legal-links {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
-}
-.footer-contact-line,
-.footer-kyc-line {
-  font-size: 12px;
-  color: var(--muted);
 }
 .footer-link-btn {
   font-size: 12px;
@@ -235,27 +220,6 @@ img { display: block; max-width: 100%; }
 .footer-sep {
   color: var(--line);
   font-size: 10px;
-}
-.footer-payment-badges {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-.payment-badge-item {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  padding: 2px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-}
-.payment-badge-item img {
-  display: block;
-  object-fit: contain;
 }
 .footer-copy-line {
   display: block;
@@ -575,7 +539,6 @@ input, select, textarea { background: #fffaf2; }
 .btn-ghost:hover { background: rgba(110,31,39,.08); }
 .chip.on { background: var(--brand-wine); color: var(--brand-cream); border-color: var(--brand-wine); }
 .bar { background: rgba(110,31,39,.12); }
-.offer::after { background: radial-gradient(circle, rgba(110,31,39,.14), transparent 70%); }
 .seg button.on { background: rgba(110,31,39,.1); }
 .qty button:hover { color: var(--brand-cream); }
 .toast { background: var(--brand-wine); color: var(--brand-cream); }
@@ -1632,25 +1595,6 @@ body {
   font-size: 13.5px;
   line-height: 1.5;
 }
-.signup-perk-banner {
-  background: linear-gradient(135deg, #58101a14, #eadbc833);
-  border: 1px solid #58101a24;
-  border-radius: 14px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.signup-perk-banner strong {
-  display: block;
-  font-size: 13px;
-  color: var(--brand-burgundy);
-}
-.signup-perk-banner p {
-  font-size: 11.5px;
-  color: var(--muted);
-}
 .saudi-phone-input-wrap {
   display: flex;
   align-items: stretch;
@@ -2408,33 +2352,6 @@ body {
   opacity: 0.8;
   font-weight: 700;
   margin-right: 2px;
-}
-
-/* ---------- WhatsApp Verification Styles ---------- */
-
-.btn-whatsapp {
-  background: #25D366;
-  color: #ffffff !important;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-radius: 12px;
-  text-decoration: none;
-  font-size: 14px;
-  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.3);
-  transition: all 0.2s ease;
-  border: none;
-  cursor: pointer;
-  width: 100%;
-}
-
-.btn-whatsapp:hover {
-  background: #20bd5a;
-  box-shadow: 0 6px 18px rgba(37, 211, 102, 0.4);
-  transform: translateY(-1px);
 }
 
 /* ---------------- Delivery Map & Geofencing Styles ---------------- */

@@ -31,7 +31,7 @@ export function normalizeProductImages(product = {}) {
 /**
  * ضغط وتحجيم ملف صورة داخل المتصفح قبل الرفع (حد أقصى maxDim للضلع الأطول)
  */
-export async function compressImageFile(file, { maxDim = 900, quality = 0.82 } = {}) {
+async function compressImageFile(file, { maxDim = 900, quality = 0.82 } = {}) {
   if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/')) {
     throw new Error('الملف المختار ليس صورة صالحة')
   }

@@ -48,7 +48,7 @@ export async function authorizeGatewayPayment({
   }
 }
 
-export const MANUAL_PAYMENT_METHODS = ['whatsapp_pay', 'whatsapp_bank', 'whatsapp_link']
+const MANUAL_PAYMENT_METHODS = ['whatsapp_pay', 'whatsapp_bank', 'whatsapp_link']
 
 export function isManualCoordinationPayment(method) {
   return MANUAL_PAYMENT_METHODS.includes(method)
@@ -162,9 +162,10 @@ export function buildAdminPaymentWhatsAppUrl({
  */
 export function buildCustomerPaymentWhatsAppUrl({
   order,
-  cafeWhatsapp = '966559457945',
+  cafeWhatsapp = '',
 }) {
-  const cleanCafePhone = normalizeWhatsappNumber(cafeWhatsapp, '966559457945')
+  const cleanCafePhone = normalizeWhatsappNumber(cafeWhatsapp)
+  if (!cleanCafePhone) return '#'
   if (!order) return `https://wa.me/${cleanCafePhone}`
 
   const totalText = `${formatAmount(order.total || 0)} ريال`

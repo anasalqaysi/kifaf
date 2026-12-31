@@ -7,6 +7,7 @@ import {
   DEFAULT_BRANCH_COORDS,
   evaluateDeliveryForLocation,
 } from '../utils/deliveryZones.js'
+import { logError } from '../store/helpers.js'
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return ''
@@ -150,7 +151,7 @@ function DeliveryMapInner({
         customerMarkerRef.current = null
       }
     } catch (e) {
-      console.error('Error initializing map:', e)
+      logError('Error initializing map:', e)
     }
   }, []) // eslint-disable-line
 
@@ -228,7 +229,7 @@ function DeliveryMapInner({
         } catch {}
       }
     } catch (err) {
-      console.error('Error selecting location:', err)
+      logError('Error selecting location:', err)
     }
   }
 
@@ -259,7 +260,7 @@ function DeliveryMapInner({
           customerMarkerRef.current.setLatLng([customerLocation.lat, customerLocation.lng])
         }
       } catch (err) {
-        console.error('Error updating customer marker:', err)
+        logError('Error updating customer marker:', err)
       }
     } else if (customerMarkerRef.current) {
       try {
@@ -296,7 +297,7 @@ function DeliveryMapInner({
           handleSelectCoords(lat, lng)
         }
       } catch (err) {
-        console.error('Map click error:', err)
+        logError('Map click error:', err)
       }
     }
 
@@ -691,7 +692,7 @@ class MapErrorBoundary extends React.Component {
     return { hasError: true }
   }
   componentDidCatch(err) {
-    console.error('DeliveryMap error caught:', err)
+    logError('DeliveryMap error caught:', err)
   }
   render() {
     if (this.state.hasError) {

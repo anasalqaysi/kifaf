@@ -38,14 +38,25 @@ export function Settings() {
             <Field label="اسم المقهى"><input value={s.name} onChange={set('name')} /></Field>
             <Field label="رقم واتساب (بصيغة دولية بدون +)"><input value={s.whatsapp} onChange={set('whatsapp')} dir="ltr" /></Field>
           </div>
-          <Field label="العنوان"><input value={s.address} onChange={set('address')} /></Field>
+          <Field label="العنوان"><input value={s.address || ''} onChange={set('address')} /></Field>
+          <div className="two compact-fields">
+            <Field label="البريد الإلكتروني"><input type="email" dir="ltr" placeholder="name@example.com" value={s.email || ''} onChange={set('email')} /></Field>
+            <Field label="رابط تيك توك"><input type="url" dir="ltr" placeholder="https://www.tiktok.com/@..." value={s.tiktok || ''} onChange={set('tiktok')} /></Field>
+          </div>
+          <div className="two compact-fields">
+            <Field label="رقم وثيقة العمل الحر"><input dir="ltr" placeholder="FL-..." value={s.licenseNo || ''} onChange={set('licenseNo')} /></Field>
+            <Field label="الحالة الضريبية"><input placeholder="غير خاضع لضريبة القيمة المضافة" value={s.taxNote || ''} onChange={set('taxNote')} /></Field>
+          </div>
           <Field label="ساعات العمل"><textarea rows={3} value={s.hours} onChange={set('hours')} placeholder={'الفترة الصباحية: من 7 صباحاً إلى 12 ظهراً\nالفترة المسائية: من 4 عصراً إلى 11 مساءً'} style={{ resize: 'vertical' }} /></Field>
           <h3 style={{ marginTop: 8 }}>نظام الولاء</h3>
           <div className="two compact-fields">
             <Field label="نقاط لكل ريال"><NumInput min="0" step="0.1" value={s.pointsPerRiyal} onChange={set('pointsPerRiyal', true)} /></Field>
-            <Field label="نقاط الاستبدال"><NumInput min="1" step="1" value={s.redeemPoints} onChange={set('redeemPoints', true)} /></Field>
+            <Field label="نقاط الترحيب عند التسجيل"><NumInput min="0" step="1" value={s.welcomePoints ?? 20} onChange={set('welcomePoints', true)} /></Field>
           </div>
-          <Field label="قيمة الخصم عند الاستبدال بالريال السعودي"><NumInput min="1" value={s.redeemValue} onChange={set('redeemValue', true)} /></Field>
+          <div className="two compact-fields">
+            <Field label="نقاط الاستبدال"><NumInput min="1" step="1" value={s.redeemPoints} onChange={set('redeemPoints', true)} /></Field>
+            <Field label="قيمة الخصم عند الاستبدال بالريال"><NumInput min="1" value={s.redeemValue} onChange={set('redeemValue', true)} /></Field>
+          </div>
           <div className="actions" style={{ marginTop: 8 }}>
             <button className="btn btn-gold" type="submit">حفظ جميع الإعدادات</button>
             <button type="button" className="btn btn-danger" onClick={() => confirm('سيتم مسح كل البيانات وإعادة البيانات التجريبية. متأكد؟') && resetAll()}>إعادة ضبط البيانات</button>

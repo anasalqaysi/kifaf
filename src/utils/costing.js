@@ -5,7 +5,7 @@
 export const UNITS = ['جرام', 'كجم', 'مل', 'لتر', 'حبة']
 
 export const roundQty = (n) => Math.round((Number(n) || 0) * 10000) / 10000
-export const roundCost = (n) => Math.round((Number(n) || 0) * 100) / 100
+const roundCost = (n) => Math.round((Number(n) || 0) * 100) / 100
 
 /**
  * يرجع الوحدات المتوافقة مع وحدة المخزون الأساسية

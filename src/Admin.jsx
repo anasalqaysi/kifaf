@@ -17,7 +17,6 @@ import { Inventory } from './admin/Inventory.jsx'
 import { Orders } from './admin/Orders.jsx'
 import { Customers } from './admin/Customers.jsx'
 import { Coupons } from './admin/Coupons.jsx'
-import { Offers } from './admin/Offers.jsx'
 import { Settings } from './admin/Settings.jsx'
 import { DeliveryZonesManager } from './admin/DeliveryZonesManager.jsx'
 
@@ -29,7 +28,6 @@ const NAV = [
   ['delivery-zones', 'نطاقات وخريطة التوصيل', I.map],
   ['customers', 'العملاء', I.users],
   ['coupons', 'الكوبونات', I.tag],
-  ['offers', 'العروض', I.gift],
   ['settings', 'الإعدادات', I.gear],
 ]
 
@@ -319,7 +317,6 @@ export default function Admin() {
           <Route path="delivery-zones" element={<DeliveryZonesManager />} />
           <Route path="customers" element={<Customers />} />
           <Route path="coupons" element={<Coupons />} />
-          <Route path="offers" element={<Offers />} />
           <Route
             path="settings"
             element={<Settings key={`${db.settings?.whatsapp || ''}-${db.paymentSettings?.checkoutMode || ''}-${db.paymentSettings?.iban || ''}-${db.paymentSettings?.updatedAt || ''}`} />}

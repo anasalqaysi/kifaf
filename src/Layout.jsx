@@ -8,6 +8,7 @@ import {
 } from './utils/notifications.js'
 import { isActiveOrder } from './utils/orderStatus.js'
 import { normalizeWhatsappNumber } from './utils/paymentMethods.js'
+import { formatSaudiPhone } from './utils/phoneUtils.js'
 import { DEFAULT_BRANCH_COORDS } from './utils/deliveryZones.js'
 import { CartDrawer } from './components/CartDrawer.jsx'
 import { FloatingActiveOrderBar } from './components/FloatingActiveOrderBar.jsx'
@@ -40,7 +41,7 @@ export function Logo() {
   )
 }
 
-export function FloralBackground() {
+function FloralBackground() {
   return (
     <div className="floral-bg" aria-hidden="true">
       <div className="flower-petal f-bottom-left" />
@@ -116,11 +117,20 @@ export default function Layout() {
     return (isCustomerMatch || isRecentSession || isSavedLocal) && isActiveOrder(o)
   }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
 
-  const rawWa = String(db.settings?.whatsapp || '').trim()
-  const waDigits = normalizeWhatsappNumber(rawWa && rawWa !== '966500000000' ? rawWa : '966559457945', '966559457945')
+  const settings = db.settings || {}
+  const storeName = settings.name || 'كفاف'
+  const rawWa = String(settings.whatsapp || '').trim()
+  const waDigits = normalizeWhatsappNumber(rawWa && rawWa !== '966500000000' ? rawWa : '')
+  const displayPhone = waDigits ? formatSaudiPhone(waDigits) : ''
+  const email = String(settings.email || '').trim()
+  const address = String(settings.address || '').trim()
+  const licenseNo = String(settings.licenseNo || '').trim()
+  const taxNote = String(settings.taxNote || '').trim()
   const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
   const mapUrl = `https://maps.google.com/?q=${branchCoords.lat || DEFAULT_BRANCH_COORDS.lat},${branchCoords.lng || DEFAULT_BRANCH_COORDS.lng}`
-  const tiktokUrl = db.settings?.tiktok || 'https://www.tiktok.com/@kifaf.cafe'
+  const tiktokUrl = String(settings.tiktok || '').trim()
+  const tiktokHandle = tiktokUrl ? (tiktokUrl.match(/@[^/?#]+/)?.[0] || '') : ''
+  const metaParts = [licenseNo, taxNote, `© ${CURRENT_YEAR} ${storeName}`].filter(Boolean)
 
   return (
     <div className="site-wrapper">
@@ -145,41 +155,47 @@ export default function Layout() {
       <footer className="footer kifaf-footer">
         <div className="container footer-content-wrap">
           <div className="footer-icon-row" aria-label="روابط التواصل والموقع">
-            <a
-              href={`https://wa.me/${waDigits}`}
-              target="_blank"
-              rel="noreferrer"
-              className="footer-icon-btn"
-              aria-label="واتساب: 0559457945"
-              title="واتساب: 0559457945"
-            >
-              {I.wa}
-            </a>
-            <a
-              href="mailto:kifaf.cafe@gmail.com"
-              className="footer-icon-btn"
-              aria-label="البريد الإلكتروني: kifaf.cafe@gmail.com"
-              title="kifaf.cafe@gmail.com"
-            >
-              {I.mail}
-            </a>
-            <a
-              href={tiktokUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="footer-icon-btn"
-              aria-label="تيك توك: @kifaf.cafe"
-              title="تيك توك: @kifaf.cafe"
-            >
-              {I.tiktok}
-            </a>
+            {waDigits && (
+              <a
+                href={`https://wa.me/${waDigits}`}
+                target="_blank"
+                rel="noreferrer"
+                className="footer-icon-btn"
+                aria-label={`واتساب: ${displayPhone}`}
+                title={`واتساب: ${displayPhone}`}
+              >
+                {I.wa}
+              </a>
+            )}
+            {email && (
+              <a
+                href={`mailto:${email}`}
+                className="footer-icon-btn"
+                aria-label={`البريد الإلكتروني: ${email}`}
+                title={email}
+              >
+                {I.mail}
+              </a>
+            )}
+            {tiktokUrl && (
+              <a
+                href={tiktokUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="footer-icon-btn"
+                aria-label={tiktokHandle ? `تيك توك: ${tiktokHandle}` : 'تيك توك'}
+                title={tiktokHandle ? `تيك توك: ${tiktokHandle}` : 'تيك توك'}
+              >
+                {I.tiktok}
+              </a>
+            )}
             <a
               href={mapUrl}
               target="_blank"
               rel="noreferrer"
               className="footer-icon-btn"
-              aria-label="الموقع: جازان - حي الشاطئ"
-              title="جازان - حي الشاطئ"
+              aria-label={address ? `الموقع: ${address}` : 'الموقع على الخريطة'}
+              title={address || 'الموقع على الخريطة'}
             >
               {I.pin}
             </a>
@@ -204,13 +220,17 @@ export default function Layout() {
           </div>
 
           <div className="footer-meta-line">
-            <span className="footer-title">كِفاف</span>
-            <span className="footer-dot">•</span>
-            <span className="footer-sub">{db.settings.hours}</span>
+            <span className="footer-title">{storeName}</span>
+            {settings.hours && (
+              <>
+                <span className="footer-dot">•</span>
+                <span className="footer-sub">{settings.hours}</span>
+              </>
+            )}
           </div>
 
           <div className="footer-copy-line">
-            <span className="footer-copy">FL-912154638 • غير خاضع للضريبة • © {CURRENT_YEAR} {db.settings.name}</span>
+            <span className="footer-copy">{metaParts.join(' • ')}</span>
           </div>
         </div>
       </footer>

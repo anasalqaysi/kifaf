@@ -1,20 +1,34 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { LEGAL_POLICIES } from '../components/LegalModals.jsx'
+import { useStore } from '../store.jsx'
+import { getLegalPolicies } from '../utils/legalPolicies.jsx'
+import { formatSaudiPhone } from '../utils/phoneUtils.js'
+import { normalizeWhatsappNumber } from '../utils/paymentMethods.js'
 
 const POLICY_KEYS = ['refund', 'shipping', 'terms', 'privacy']
 
 export function PolicyPage({ policyKey }) {
-  const policy = LEGAL_POLICIES[policyKey]
+  const { db } = useStore()
+  const settings = db.settings || {}
+  const storeName = settings.name || 'كفاف'
+  const policies = getLegalPolicies(settings)
+  const policy = policies[policyKey]
+
+  const waDigits = normalizeWhatsappNumber(settings.whatsapp)
+  const displayPhone = waDigits ? formatSaudiPhone(waDigits) : ''
+  const email = String(settings.email || '').trim()
+  const licenseNo = String(settings.licenseNo || '').trim()
+  const taxNote = String(settings.taxNote || 'غير خاضع لضريبة القيمة المضافة').trim()
+  const address = String(settings.address || '').trim()
 
   useEffect(() => {
     if (!policy) return
     const prevTitle = document.title
-    document.title = `${policy.title} — كِفاف | Kifaf`
+    document.title = `${policy.title} — ${storeName}`
     return () => {
       document.title = prevTitle
     }
-  }, [policy])
+  }, [policy, storeName])
 
   if (!policy) return null
 
@@ -33,7 +47,7 @@ export function PolicyPage({ policyKey }) {
 
       <nav className="policy-page-tabs" aria-label="الانتقال بين السياسات">
         {POLICY_KEYS.map((key) => {
-          const item = LEGAL_POLICIES[key]
+          const item = policies[key]
           return (
             <Link
               key={key}
@@ -56,36 +70,46 @@ export function PolicyPage({ policyKey }) {
         <div className="policy-contact-grid">
           <div>
             <span>الاسم التجاري</span>
-            <strong>كِفاف (Kifaf)</strong>
+            <strong>{storeName}</strong>
           </div>
-          <div>
-            <span>وثيقة العمل الحر</span>
-            <strong dir="ltr">FL-912154638</strong>
-          </div>
-          <div>
-            <span>العنوان</span>
-            <strong>جازان - حي الشاطئ</strong>
-          </div>
-          <div>
-            <span>الحالة الضريبية</span>
-            <strong>غير خاضع لضريبة القيمة المضافة</strong>
-          </div>
-          <div>
-            <span>الجوال / واتساب</span>
-            <strong>
-              <a href="https://wa.me/966559457945" target="_blank" rel="noreferrer" dir="ltr">
-                0559457945
-              </a>
-            </strong>
-          </div>
-          <div>
-            <span>البريد الإلكتروني</span>
-            <strong>
-              <a href="mailto:kifaf.cafe@gmail.com" dir="ltr">
-                kifaf.cafe@gmail.com
-              </a>
-            </strong>
-          </div>
+          {licenseNo && (
+            <div>
+              <span>وثيقة العمل الحر</span>
+              <strong dir="ltr">{licenseNo}</strong>
+            </div>
+          )}
+          {address && (
+            <div>
+              <span>العنوان</span>
+              <strong>{address}</strong>
+            </div>
+          )}
+          {taxNote && (
+            <div>
+              <span>الحالة الضريبية</span>
+              <strong>{taxNote}</strong>
+            </div>
+          )}
+          {waDigits && (
+            <div>
+              <span>الجوال / واتساب</span>
+              <strong>
+                <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" dir="ltr">
+                  {displayPhone}
+                </a>
+              </strong>
+            </div>
+          )}
+          {email && (
+            <div>
+              <span>البريد الإلكتروني</span>
+              <strong>
+                <a href={`mailto:${email}`} dir="ltr">
+                  {email}
+                </a>
+              </strong>
+            </div>
+          )}
         </div>
       </section>
     </div>

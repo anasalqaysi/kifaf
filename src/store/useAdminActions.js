@@ -1,6 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../supabase.js'
-import { hashPassword, isHashedPassword, generateSecureId } from '../utils/cryptoUtils.js'
-import { sendCustomerNotification } from '../utils/notifications.js'
+import { hashPassword, isHashedPassword } from '../utils/cryptoUtils.js'
 import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
 import { ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
@@ -8,7 +7,7 @@ import { normalizeProductAddons } from '../utils/productHelpers.js'
 import { DB_STORAGE_KEY as KEY, seed } from './seed.js'
 import { uid, safeSb, logError } from './helpers.js'
 
-export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
+export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
   // ---------- Generic CRUD for admin ----------
   const crud = (key) => ({
     save: async (item) => {
@@ -57,6 +56,7 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
             recipe_id: item.recipeId || null,
             recipe: item.recipe || [],
             addons: item.addons || [],
+            active: item.active !== false,
             lead_time_hours: Math.max(0, Math.round(Number(item.leadTimeHours) || 0)),
           }))
         } else if (key === 'recipes') {
@@ -149,7 +149,6 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
     preparations: crud('preparations'),
     recipes: crud('recipes'),
     coupons: crud('coupons'),
-    offers: crud('offers'),
     categories: crud('categories'),
     customers: crud('customers'),
   }
@@ -163,8 +162,14 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
           id: 'default',
           name: s.name,
           whatsapp: s.whatsapp,
+          address: s.address || '',
+          email: s.email || '',
+          tiktok: s.tiktok || '',
+          license_no: s.licenseNo || '',
+          tax_note: s.taxNote || '',
           hours: s.hours,
           points_per_riyal: s.pointsPerRiyal,
+          welcome_points: Math.max(0, Math.round(Number(s.welcomePoints) || 0)),
           redeem_points: s.redeemPoints,
           redeem_value: s.redeemValue,
         })
@@ -215,14 +220,6 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
     }
   }
 
-  const saveDeliveryZones = async (zones) => {
-    if (!isAdmin) return
-    const currentSettings = db.deliverySettings || {}
-    patch(() => ({ deliveryZones: zones }))
-    await syncDeliveryConfigToSupabase(zones, currentSettings)
-    notify('تم حفظ نطاقات التوصيل وتحديث الأسعار بنجاح')
-  }
-
   const saveDeliveryZone = async (zone) => {
     if (!isAdmin) return
     const current = Array.isArray(db.deliveryZones) ? db.deliveryZones : []
@@ -271,92 +268,9 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
     }
   }
 
-  const sendAdminNotification = async ({
-    targetType = 'all',
-    customerId = null,
-    customerPhone = null,
-    customerName = null,
-    title,
-    body,
-    url = '/',
-    sendWhatsApp = false,
-  }) => {
-    if (!isAdmin) return null
-    const notifItem = {
-      id: `notif-${Date.now()}-${generateSecureId(6)}`,
-      targetType,
-      customerId,
-      customerPhone,
-      customerName,
-      title,
-      body,
-      url,
-      createdAt: new Date().toISOString(),
-    }
-
-    // 1. حفظ في الذاكرة المحلية فوراً
-    patch((d) => ({
-      notifications: [notifItem, ...(d.notifications || [])].slice(0, 100),
-    }))
-
-    // 2. الحفظ السحابي في جدول customer_notifications المستقل المحمي بـ RLS
-    try {
-      if (isSupabaseConfigured) {
-        safeSb(
-          supabase
-            .from('customer_notifications')
-            .insert({
-              id: notifItem.id,
-              target_type: targetType === 'all' ? 'all' : 'customer',
-              customer_id: targetType === 'all' ? null : customerId,
-              customer_phone: targetType === 'all' ? null : customerPhone,
-              customer_name: targetType === 'all' ? null : customerName,
-              title,
-              body,
-              url,
-              created_at: notifItem.createdAt,
-            })
-        )
-      }
-    } catch (e) {
-      logError('Notification sync error:', e)
-    }
-
-    // إرسال تنبيه في النافذة الحالية للمرسل إذا كان العميل مسجلاً بنفس الحساب
-    if (targetType === 'all' || (user && (user.id === customerId || user.phone === customerPhone))) {
-      sendCustomerNotification({
-        title,
-        body,
-        url,
-      })
-    }
-
-    if (sendWhatsApp && customerPhone) {
-      const cleanPhone = customerPhone.replace(/^0/, '966')
-      const origin = typeof window !== 'undefined' ? window.location.origin : ''
-      const link = url && url !== '/' ? `${origin}${url}` : origin
-      const msg = [
-        `أهلاً بك عميلنا العزيز ${customerName || ''} في مقهى كفاف`,
-        `*${title}*`,
-        body,
-        link ?`${link}` : '',
-      ].filter(Boolean).join('\n\n')
-      window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
-    }
-
-    notify(
-      targetType === 'all'
-        ?'تم إرسال الإشعار العام لجميع العملاء بنجاح'
-        : `تم إرسال الإشعار الخاص للعميل (${customerName || customerPhone}) بنجاح`
-    )
-
-    return notifItem
-  }
-
   const resetAll = () => {
     if (!isAdmin) return
     localStorage.removeItem(KEY)
-    localStorage.removeItem('kifaf.db.v3')
     const fresh = seed()
     setDb(fresh)
   }
@@ -365,12 +279,10 @@ export function useAdminActions({ db, user, isAdmin, setDb, patch, notify }) {
     api,
     saveSettings,
     refreshDeliveryConfig,
-    saveDeliveryZones,
     saveDeliveryZone,
     deleteDeliveryZone,
     saveDeliverySettings,
     savePaymentSettings,
-    sendAdminNotification,
     resetAll,
   }
 }

@@ -1,4 +1,4 @@
-export const DELIVERY_FEE = 10
+const DELIVERY_FEE = 10
 
 export const formatAmount = (amount) => {
   const num = Number(amount)

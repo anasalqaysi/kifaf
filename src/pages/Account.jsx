@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useStore, money, ADMIN_PHONES } from '../store.jsx'
+import { useStore, money } from '../store.jsx'
 import { isSupabaseConfigured } from '../supabase.js'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from '../utils/phoneUtils.js'
 import { I } from '../components/icons.jsx'
 import { isActiveOrder } from '../utils/orderStatus.js'
 import { CustomerOrderCard, ArchivedOrder } from './AccountOrderCards.jsx'
+import { GoogleSignInButton, useOtpCooldown } from '../components/AuthShared.jsx'
+import { logError } from '../store/helpers.js'
 
 export function Account() {
   const {
@@ -24,27 +26,22 @@ export function Account() {
   } = useStore()
   const nav = useNavigate()
   const minPassLen = isSupabaseConfigured ? 6 : 4
+  const welcomePoints = db.settings?.welcomePoints ?? 20
   const pendingPostLoginRedirectRef = useRef(false)
   const [mode, setMode] = useState('login') // 'login' | 'signup' | 'verify-signup' | 'forgot' | 'verify-forgot'
   const [f, setF] = useState({ name: '', phone: '', email: '', pass: '' })
   const [otpCode, setOtpCode] = useState('')
   const [recoveryDisplay, setRecoveryDisplay] = useState('')
-  const [resendCooldown, setResendCooldown] = useState(0)
+  const [resendCooldown, setResendCooldown] = useOtpCooldown()
   const [resetData, setResetData] = useState({ newPass: '', confirmPass: '' })
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
   const [archiveLimit, setArchiveLimit] = useState(8)
 
   useEffect(() => {
-    if (resendCooldown <= 0) return
-    const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000)
-    return () => clearTimeout(timer)
-  }, [resendCooldown])
-
-  useEffect(() => {
     if (!pendingPostLoginRedirectRef.current || !user) return
     pendingPostLoginRedirectRef.current = false
-    if (isAdmin || user.role === 'admin' || (!isSupabaseConfigured && ADMIN_PHONES.includes(user.phone))) {
+    if (isAdmin || user.role === 'admin') {
       nav('/admin')
     } else {
       nav('/')
@@ -152,7 +149,7 @@ export function Account() {
         }, 1800)
       }
     } catch (err) {
-      console.error('Password update error:', err)
+      logError('Password update error:', err)
       setPassErr('حدث خطأ أثناء تحديث كلمة المرور، يرجى المحاولة مرة أخرى')
     } finally {
       setPassLoading(false)
@@ -294,11 +291,10 @@ export function Account() {
 
         <form className="panel form" onSubmit={handleSubmit}>
           {(mode === 'login' || mode === 'signup') && (
-            <button
-              type="button"
-              className="btn btn-ghost"
+            <GoogleSignInButton
               disabled={loading}
               onClick={handleGoogleLogin}
+              label="المتابعة السريعة باستخدام Google"
               style={{
                 width: '100%',
                 justifyContent: 'center',
@@ -307,15 +303,7 @@ export function Account() {
                 background: 'var(--card)',
                 color: 'var(--cream)',
               }}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
-                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z" />
-                <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.3 0 10.6 0 12s.6 3.7 1.6 5.6l3.7-2.8z" />
-                <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 19.9 7.4 23 12 23z" />
-              </svg>
-              <span>المتابعة السريعة باستخدام Google</span>
-            </button>
+            />
           )}
 
           {mode === 'signup' && (
@@ -513,7 +501,7 @@ export function Account() {
               : mode === 'login'
                 ? 'دخول'
                 : mode === 'signup'
-                  ? 'إرسال رمز التحقق للبريد (واكسب 20 نقطة)'
+                  ? `إرسال رمز التحقق للبريد (واكسب ${welcomePoints} نقطة)`
                   : mode === 'verify-signup'
                     ? 'تأكيد الرمز وتفعيل الحساب'
                     : mode === 'forgot'
@@ -529,7 +517,7 @@ export function Account() {
                   style={{ color: 'var(--gold-2)', fontSize: 14 }}
                   onClick={() => { setMode('signup'); setErr('') }}
                 >
-                  ليس لديك حساب؟ سجّل الآن (واكسب 20 نقطة ترحيبية)
+                  ليس لديك حساب؟ سجّل الآن (واكسب {welcomePoints} نقطة ترحيبية)
                 </button>
                 <button
                   type="button"
@@ -604,7 +592,7 @@ export function Account() {
               lineHeight: 1.6,
               color: 'var(--cream)',
             }}>
-              أضف رقم جوالك السعودي أدناه لاستلام <strong>20 نقطة ترحيبية</strong> وتفعيل كسب واستبدال نقاط الولاء على طلباتك.
+              أضف رقم جوالك السعودي أدناه لاستلام <strong>{welcomePoints} نقطة ترحيبية</strong> وتفعيل كسب واستبدال نقاط الولاء على طلباتك.
             </div>
           )}
           <div className="account-progress-copy">باقي <strong>{s.redeemPoints - progress}</strong> نقطة للمكافأة التالية</div>
@@ -632,7 +620,7 @@ export function Account() {
                 {hasVerifiedPhone ? (
                   <span dir="ltr" style={{ fontWeight: 600 }}>{user.phone}</span>
                 ) : (
-                  <span style={{ color: 'var(--gold-2)', fontWeight: 600 }}>مطلوب لتفعيل نقاط الولاء واستلام 20 نقطة ترحيبية</span>
+                  <span style={{ color: 'var(--gold-2)', fontWeight: 600 }}>مطلوب لتفعيل نقاط الولاء واستلام {welcomePoints} نقطة ترحيبية</span>
                 )}
               </p>
             </div>
@@ -698,7 +686,7 @@ export function Account() {
                   ? 'جاري الحفظ...'
                   : hasVerifiedPhone
                     ? 'حفظ رقم الجوال'
-                    : 'حفظ الجوال وتفعيل 20 نقطة ترحيبية'}
+                    : `حفظ الجوال وتفعيل ${welcomePoints} نقطة ترحيبية`}
               </button>
             </form>
           )}

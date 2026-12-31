@@ -9,8 +9,14 @@ create table if not exists public.settings (
   name text not null default 'كفاف | KIFAF',
   tagline text default 'مقهى سحابي مختص',
   whatsapp text default '966559457945',
+  address text default 'جازان - حي الشاطئ',
+  email text default 'kifaf.cafe@gmail.com',
+  tiktok text default 'https://www.tiktok.com/@kifaf.cafe',
+  license_no text default 'FL-912154638',
+  tax_note text default 'غير خاضع لضريبة القيمة المضافة',
   hours text default 'يومياً 6 ص - 12 ص',
   points_per_riyal numeric default 1,
+  welcome_points int not null default 20 check (welcome_points >= 0),
   redeem_points int default 100,
   redeem_value numeric default 10,
   delivery_fee numeric default 10,
@@ -68,6 +74,7 @@ create table if not exists public.products (
   recipe_id text references public.recipes(id) on delete set null,
   recipe jsonb default '[]'::jsonb,
   addons jsonb default '[]'::jsonb,
+  active boolean not null default true,
   created_at timestamptz default now()
 );
 
@@ -193,6 +200,13 @@ begin
       );
   end if;
 end $$;
+alter table public.settings add column if not exists address text default 'جازان - حي الشاطئ';
+alter table public.settings add column if not exists email text default 'kifaf.cafe@gmail.com';
+alter table public.settings add column if not exists tiktok text default 'https://www.tiktok.com/@kifaf.cafe';
+alter table public.settings add column if not exists license_no text default 'FL-912154638';
+alter table public.settings add column if not exists tax_note text default 'غير خاضع لضريبة القيمة المضافة';
+alter table public.settings add column if not exists welcome_points int not null default 20;
+alter table public.products add column if not exists active boolean not null default true;
 alter table public.products add column if not exists images jsonb default '[]'::jsonb;
 alter table public.products add column if not exists recipe_id text references public.recipes(id) on delete set null;
 alter table public.products add column if not exists discount_type text not null default 'none';
@@ -627,7 +641,8 @@ as $$
     end as addons,
     coalesce(p.lead_time_hours, 0) as lead_time_hours,
     p.created_at
-  from public.products p;
+  from public.products p
+  where coalesce(p.active, true) = true;
 $$;
 
 revoke all on function public.get_public_menu_products() from public;
@@ -1399,6 +1414,10 @@ begin
 
     if not found then
       raise exception 'PRODUCT_NOT_FOUND: %', v_item_id;
+    end if;
+
+    if coalesce(v_prod.active, true) = false then
+      raise exception 'PRODUCT_UNAVAILABLE: %', v_prod.name;
     end if;
 
     v_max_lead_hours := greatest(v_max_lead_hours, greatest(0, coalesce(v_prod.lead_time_hours, 0)));

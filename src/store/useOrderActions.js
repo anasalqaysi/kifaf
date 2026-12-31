@@ -18,7 +18,6 @@ import { computeStatusTransition } from '../utils/orderStatusTransition.js'
 import {
   getOrderMaxLeadHours,
   validatePreorderTime,
-  formatPreorderTime,
 } from '../utils/preorder.js'
 import { uid, STATUSES, logError } from './helpers.js'
 
@@ -93,7 +92,6 @@ export function useOrderActions({
     coupon,
     couponDiscount: _couponDiscount,
     usePoints,
-    table,
     paymentMethod = 'whatsapp_pay',
     deliveryFee: customDeliveryFee,
     deliveryLocation = null,
@@ -216,7 +214,6 @@ export function useOrderActions({
       phone,
       type,
       note,
-      table,
       address,
       deliveryLocation,
       deliveryZone: verifiedDeliveryZone,
@@ -306,6 +303,9 @@ export function useOrderActions({
           }
           if (msg.includes('DELIVERY_OUTSIDE_SUPPORTED_ZONES')) {
             throw new Error('نعتذر، موقع التوصيل المحدد خارج نطاقات التوصيل المدعومة حالياً')
+          }
+          if (msg.includes('PRODUCT_UNAVAILABLE')) {
+            throw new Error('عذراً، أحد المنتجات في سلتك لم يعد متاحاً حالياً')
           }
           if (msg.includes('PREORDER_TIME_REQUIRED')) {
             throw new Error('يرجى تحديد موعد الاستلام أو التوصيل للأصناف ذات الطلب المسبق')
@@ -405,34 +405,6 @@ export function useOrderActions({
 
     notify(`تم تحضير ${count} دفعة من ${prep.name} (+${addedAmount} ${prep.yieldUnit}) وخصم المواد الخام بنجاح`)
     return { success: true }
-  }
-
-  const whatsappLink = (o) => {
-    const typeLbl = { pickup: 'استلام من المقهى', delivery: 'توصيل' }[o.type] || 'استلام من المقهى'
-    const lines = [
-      `*طلب جديد #${o.no} — ${db.settings.name}*`,
-      '',
-      ...o.items.map((i) => {
-        const addonText = i.addons?.length ? ` (${i.addons.map((a) => a.name).join('، ')})` : ''
-        return `• ${i.name}${addonText} × ${i.qty} = ${formatAmount(i.price * i.qty)} ريال`
-      }),
-      '',
-      `المجموع: ${formatAmount(o.subtotal)} ريال`,
-      o.discount ? `خصم الكوبون (${o.coupon}): -${formatAmount(o.discount)} ريال` : null,
-      o.pointsDiscount ? `خصم النقاط: -${formatAmount(o.pointsDiscount)} ريال` : null,
-      o.deliveryFee ? `رسوم التوصيل: ${formatAmount(o.deliveryFee)} ريال` : null,
-      `*الإجمالي: ${formatAmount(o.total)} ريال*`,
-      '',
-      `الاسم: ${o.name}`,
-      `الجوال: ${o.phone}`,
-      `نوع الطلب: ${typeLbl}`,
-      o.scheduledFor ? `موعد التسليم (طلب مسبق): ${formatPreorderTime(o.scheduledFor)}` : null,
-      o.type === 'delivery' && o.deliveryZone?.name ? `نطاق التوصيل: ${o.deliveryZone.name}` : null,
-      o.type === 'delivery' && o.address ? `العنوان: ${o.address}` : null,
-      o.type === 'delivery' && o.mapLink ? `الموقع على الخريطة: ${o.mapLink}` : null,
-      o.note ? `ملاحظات: ${o.note}` : null,
-    ].filter((x) => x !== null)
-    return `https://wa.me/${db.settings.whatsapp}?text=${encodeURIComponent(lines.join('\n'))}`
   }
 
   const setOrderStatus = async (id, status) => {
@@ -602,11 +574,9 @@ export function useOrderActions({
   }
 
   return {
-    applyCoupon,
     validateCoupon,
     placeOrder,
     producePreparationBatch,
-    whatsappLink,
     setOrderStatus,
     cancelMyOrder,
   }

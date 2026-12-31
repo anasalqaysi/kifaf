@@ -33,7 +33,6 @@ export async function persistOrder(client, { order, customer }) {
     customer_name: order.name,
     customer_phone: order.phone,
     order_type: order.type,
-    table_number: order.table || null,
     items: order.items,
     subtotal: safeSubtotal,
     discount: safeDiscount,

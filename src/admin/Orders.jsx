@@ -4,6 +4,7 @@ import { playOrderChime, unlockAudio } from '../utils/audio.js'
 import { I } from '../components/icons.jsx'
 import { ResponsiveTable } from '../components/ResponsiveTable.jsx'
 import { formatPreorderTime } from '../utils/preorder.js'
+import { DEFAULT_BRANCH_COORDS } from '../utils/deliveryZones.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -11,12 +12,12 @@ import {
 } from '../utils/paymentMethods.js'
 import { fmt, Modal, Field, Head } from './AdminShared.jsx'
 
-function getOrderStatusWhatsAppUrl(order, targetStatus) {
+function getOrderStatusWhatsAppUrl(order, targetStatus, storeName = 'كفاف') {
   if (!order || !order.phone) return '#'
   const cleanPhone = String(order.phone).replace(/\D/g, '').replace(/^0/, '966')
   const status = targetStatus || order.status || 'قيد التحضير'
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kifaf.app'
-  const orderUrl = `${origin}/order/${order.id}`
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const orderUrl = origin ? `${origin}/order/${order.id}` : ''
 
   let statusMsg = ''
 
@@ -25,7 +26,7 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
       statusMsg = 'يقوم الباريستا بتحضير وتجهيز قهوتك الآن بكل عناية وإتقان.'
       break
     case 'جاهز للاستلام':
-      statusMsg = 'قهوتك اللذيذة جاهزة للاستلام الآن من فرع مقهى كفاف! تفضل بالزيارة.'
+      statusMsg = `قهوتك اللذيذة جاهزة للاستلام الآن من ${storeName}! تفضل بالزيارة.`
       break
     case 'خرج للتوصيل':
       statusMsg = 'طلبك في الطريق إليك الآن مع كابتن التوصيل.'
@@ -41,7 +42,7 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
   }
 
   const lines = [
-    `أهلاً بك عميلنا العزيز ${order.name || ''} في مقهى كفاف`,
+    `أهلاً بك عميلنا العزيز ${order.name || ''} في ${storeName}`,
     '',
     `*تحديث حالة الطلب #${order.no}*`,
     `الحالة الحالية: *${status}*`,
@@ -53,10 +54,10 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
     order.scheduledFor ? `*موعد التسليم (طلب مسبق):* ${formatPreorderTime(order.scheduledFor)}` : null,
     order.type === 'delivery' && order.address ?`*العنوان:* ${order.address}` : null,
     '',
-    `*رابط تتبع ومتابعة الطلب مباشرة:*`,
-    orderUrl,
+    orderUrl ? `*رابط تتبع ومتابعة الطلب مباشرة:*` : null,
+    orderUrl || null,
     '',
-    'نسعد بخدمتك دائماً في مقهى كفاف',
+    `نسعد بخدمتك دائماً في ${storeName}`,
   ].filter(Boolean)
 
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(lines.join('\n'))}`
@@ -64,6 +65,8 @@ function getOrderStatusWhatsAppUrl(order, targetStatus) {
 
 export function Orders() {
   const { db, setOrderStatus, notify } = useStore()
+  const storeName = db.settings?.name || 'كفاف'
+  const branchCoords = db.deliverySettings?.branchCoords || DEFAULT_BRANCH_COORDS
   const [f, setF] = useState('الكل')
   const [linkModalOrder, setLinkModalOrder] = useState(null)
   const [customPaymentLink, setCustomPaymentLink] = useState('')
@@ -97,7 +100,7 @@ export function Orders() {
       tab?.close()
       return
     }
-    if (tab) tab.location.href = getOrderStatusWhatsAppUrl(order, status)
+    if (tab) tab.location.href = getOrderStatusWhatsAppUrl(order, status, storeName)
     else notify('تم حفظ الحالة. افتح رسالة واتساب من زر إشعار الحالة')
   }
 
@@ -207,7 +210,7 @@ export function Orders() {
                                 ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`
                                 : o.address
                                 ? `https://maps.google.com/?q=${encodeURIComponent(o.address)}`
-                                : 'https://maps.google.com/?q=16.9555,42.5445')
+                                : `https://maps.google.com/?q=${branchCoords.lat},${branchCoords.lng}`)
                             }
                             target="_blank"
                             rel="noreferrer"
@@ -280,7 +283,7 @@ export function Orders() {
                               className="btn btn-wa btn-sm"
                               target="_blank"
                               rel="noreferrer"
-                              href={getOrderStatusWhatsAppUrl(o, 'قيد التحضير')}
+                              href={getOrderStatusWhatsAppUrl(o, 'قيد التحضير', storeName)}
                               onClick={(e) => changeStatusWithWhatsApp(e, o, 'قيد التحضير')}
                               title="بدء التحضير وإرسال إشعار فوري عبر واتساب"
                               style={{ padding: '6px 8px' }}
@@ -305,7 +308,7 @@ export function Orders() {
                               className="btn btn-wa btn-sm"
                               target="_blank"
                               rel="noreferrer"
-                              href={getOrderStatusWhatsAppUrl(o, o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام')}
+                              href={getOrderStatusWhatsAppUrl(o, o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام', storeName)}
                               onClick={(e) => {
                                 const next = o.type === 'delivery' ? 'خرج للتوصيل' : 'جاهز للاستلام'
                                 changeStatusWithWhatsApp(e, o, next)
@@ -343,7 +346,7 @@ export function Orders() {
                               className="btn btn-wa btn-sm"
                               target="_blank"
                               rel="noreferrer"
-                              href={getOrderStatusWhatsAppUrl(o, 'مكتمل')}
+                              href={getOrderStatusWhatsAppUrl(o, 'مكتمل', storeName)}
                               onClick={(e) => changeStatusWithWhatsApp(e, o, 'مكتمل')}
                               title="تسليم الطلب وإرسال رسالة شكر عبر واتساب"
                               style={{ padding: '6px 8px' }}
@@ -432,7 +435,7 @@ export function Orders() {
                           className="btn btn-wa btn-sm"
                           target="_blank"
                           rel="noreferrer"
-                          href={getOrderStatusWhatsAppUrl(o, o.status)}
+                          href={getOrderStatusWhatsAppUrl(o, o.status, storeName)}
                           title={`إرسال إشعار حالة الطلب (${o.status}) للعميل عبر واتساب`}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, padding: '6px 12px', fontSize: 12 }}
                         >

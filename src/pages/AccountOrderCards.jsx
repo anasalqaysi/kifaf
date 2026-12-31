@@ -4,6 +4,7 @@ import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
 import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import { formatPreorderTime } from '../utils/preorder.js'
+import { getOrderSteps, getOrderStepIndex } from '../utils/orderStatus.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -35,17 +36,8 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
     }
   }
 
-  const steps = [
-    { key: 'جديد', label: 'تم الاستلام', icon: I.clock },
-    { key: 'قيد التحضير', label: 'جاري التحضير', icon: I.cup },
-    { key: isDelivery ?'خرج للتوصيل' : 'جاهز للاستلام', label: isDelivery ?'خرج للتوصيل' : 'جاهز للاستلام', icon: isDelivery ? I.truck : I.bag },
-    { key: 'مكتمل', label: 'تم التسليم', icon: I.check },
-  ]
-
-  let stepIdx = 0
-  if (o.status === 'قيد التحضير') stepIdx = 1
-  else if (o.status === 'جاهز للاستلام' || o.status === 'خرج للتوصيل' || o.status === 'جاهز') stepIdx = 2
-  else if (o.status === 'مكتمل') stepIdx = 3
+  const steps = getOrderSteps(isDelivery)
+  const stepIdx = getOrderStepIndex(o.status)
 
   const dateStr = o.createdAt
     ? new Date(o.createdAt).toLocaleDateString('ar-SA-u-nu-latn', {
@@ -192,7 +184,7 @@ export function CustomerOrderCard({ o, whatsappNumber }) {
                       boxShadow: isCurrent ? '0 0 0 4px rgba(214,167,106,0.25)' : 'none',
                     }}
                   >
-                    {st.icon}
+                    {I[st.iconKey]}
                   </div>
                   <span
                     style={{

@@ -4,7 +4,8 @@ import { useStore, money } from '../store.jsx'
 import { I } from '../components/icons.jsx'
 import { DEFAULT_BRANCH_COORDS, formatPickupLocationName } from '../utils/deliveryZones.js'
 import { formatPreorderTime } from '../utils/preorder.js'
-import { isActiveOrder } from '../utils/orderStatus.js'
+import { isActiveOrder, getOrderSteps, getOrderStepIndex } from '../utils/orderStatus.js'
+import { formatSaudiPhone } from '../utils/phoneUtils.js'
 import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
@@ -75,29 +76,8 @@ export function OrderTracking() {
   const isCancelled = o.status === 'ملغي'
   const needsPaymentCoord = !isCancelled && isManualCoordinationPayment(o.paymentMethod) && o.status === 'جديد'
 
-  const steps = [
-    {
-      key: 'جديد',
-      label: 'تم استلام الطلب',
-      desc: needsPaymentCoord
-        ? 'استلمنا طلبك — بانتظار تنسيق الدفع عبر واتساب لبدء التحضير'
-        : 'استلمنا طلبك وبانتظار بدء التجهيز',
-      icon: I.clock,
-    },
-    { key: 'قيد التحضير', label: 'جاري التحضير', desc: 'الباريستا يجهز مشروباتك وحلاك بعناية', icon: I.cup },
-    {
-      key: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      label: isDelivery ? 'خرج للتوصيل' : 'جاهز للاستلام',
-      desc: isDelivery ?'كابتن التوصيل في طريقه إليك الآن' : 'طلبك جاهز ولذيذ، تفضل باستلامه',
-      icon: isDelivery ? I.truck : I.bag,
-    },
-    { key: 'مكتمل', label: 'تم التسليم', desc: 'بالعافية عليك! تم إكمال الطلب بنجاح', icon: I.check },
-  ]
-
-  let activeIdx = 0
-  if (o.status === 'قيد التحضير') activeIdx = 1
-  else if (o.status === 'جاهز للاستلام' || o.status === 'خرج للتوصيل' || o.status === 'جاهز') activeIdx = 2
-  else if (o.status === 'مكتمل') activeIdx = 3
+  const steps = getOrderSteps(isDelivery, { needsPaymentCoord, includeDesc: true })
+  const activeIdx = getOrderStepIndex(o.status)
 
   const progressPercent = isCancelled ? 0 : Math.round((activeIdx / (steps.length - 1)) * 100)
 
@@ -106,8 +86,9 @@ export function OrderTracking() {
     delivery: 'توصيل للموقع',
   }
 
-  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp, '966559457945')
-  const waSupportText = encodeURIComponent(`مرحباً كفاف، استفسر بخصوص طلبي #${o.no}`)
+  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp)
+  const displayCafePhone = cafeWaPhone ? formatSaudiPhone(cafeWaPhone) : ''
+  const waSupportText = encodeURIComponent(`مرحباً ${db.settings?.name || 'كفاف'}، استفسر بخصوص طلبي #${o.no}`)
   const customerPaymentWaUrl = buildCustomerPaymentWhatsAppUrl({
     order: o,
     cafeWhatsapp: cafeWaPhone,
@@ -238,7 +219,7 @@ export function OrderTracking() {
                     className={`stepper-node ${isPassed ? 'passed' : ''} ${isCurrent ? 'current' : ''}`}
                   >
                     <div className="stepper-node-circle">
-                      {isPassed ? I.check : s.icon}
+                      {isPassed ? I.check : I[s.iconKey]}
                     </div>
                     <div className="stepper-node-label">{s.label}</div>
                     <div className="stepper-node-desc">{s.desc}</div>
@@ -319,14 +300,16 @@ export function OrderTracking() {
                 <span className="info-label">موقع الاستلام:</span>
                 <strong className="info-value">{formatPickupLocationName(branchCoords.name)}</strong>
               </div>
-              <div className="location-info-row">
-                <span className="info-label">ساعات العمل:</span>
-                <span className="info-value opening-hours">{db.settings?.hours || 'يومياً 6:00 ص - 2:00 ص'}</span>
-              </div>
-              {db.settings?.phone && (
+              {db.settings?.hours && (
+                <div className="location-info-row">
+                  <span className="info-label">ساعات العمل:</span>
+                  <span className="info-value opening-hours">{db.settings.hours}</span>
+                </div>
+              )}
+              {displayCafePhone && (
                 <div className="location-info-row">
                   <span className="info-label">رقم التواصل:</span>
-                  <span className="info-value" dir="ltr">{db.settings.phone}</span>
+                  <span className="info-value" dir="ltr">{displayCafePhone}</span>
                 </div>
               )}
             </div>
@@ -362,10 +345,10 @@ export function OrderTracking() {
               </div>
             </div>
 
-            {isOwner && (
+            {isOwner && (o.mapLink || o.deliveryLocation) && (
               <div className="location-showcase-footer">
                 <a
-                  href={o.mapLink || (o.deliveryLocation ? `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}` : `https://maps.google.com/?q=16.9555,42.5445`)}
+                  href={o.mapLink || `https://maps.google.com/?q=${o.deliveryLocation.lat},${o.deliveryLocation.lng}`}
                   target="_blank"
                   rel="noreferrer"
                   className="btn btn-ghost"
@@ -453,15 +436,17 @@ export function OrderTracking() {
 
           {/* أزرار الإجراءات السريعة */}
           <div className="order-actions-row">
-            <a
-              href={`https://wa.me/${cafeWaPhone}?text=${waSupportText}`}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-wa btn-sm"
-              style={{ flex: 1, justifyContent: 'center' }}
-            >
-              {I.wa} مساعدة بشأن الطلب
-            </a>
+            {cafeWaPhone && (
+              <a
+                href={`https://wa.me/${cafeWaPhone}?text=${waSupportText}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-wa btn-sm"
+                style={{ flex: 1, justifyContent: 'center' }}
+              >
+                {I.wa} مساعدة بشأن الطلب
+              </a>
+            )}
             <Link to="/account" className="btn btn-ghost btn-sm" style={{ flex: 1, justifyContent: 'center' }}>
               طلباتي وحسابي
             </Link>
