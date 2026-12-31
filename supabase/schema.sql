@@ -8,11 +8,11 @@ create table if not exists public.settings (
   id text primary key default 'default',
   name text not null default 'كفاف | KIFAF',
   tagline text default 'مقهى سحابي مختص',
-  whatsapp text default '966559457945',
+  whatsapp text default '',
   address text default 'جازان - حي الشاطئ',
-  email text default 'kifaf.cafe@gmail.com',
-  tiktok text default 'https://www.tiktok.com/@kifaf.cafe',
-  license_no text default 'FL-912154638',
+  email text default '',
+  tiktok text default '',
+  license_no text default '',
   tax_note text default 'غير خاضع لضريبة القيمة المضافة',
   hours text default 'يومياً 6 ص - 12 ص',
   points_per_riyal numeric default 1,
@@ -202,9 +202,9 @@ begin
   end if;
 end $$;
 alter table public.settings add column if not exists address text default 'جازان - حي الشاطئ';
-alter table public.settings add column if not exists email text default 'kifaf.cafe@gmail.com';
-alter table public.settings add column if not exists tiktok text default 'https://www.tiktok.com/@kifaf.cafe';
-alter table public.settings add column if not exists license_no text default 'FL-912154638';
+alter table public.settings add column if not exists email text default '';
+alter table public.settings add column if not exists tiktok text default '';
+alter table public.settings add column if not exists license_no text default '';
 alter table public.settings add column if not exists tax_note text default 'غير خاضع لضريبة القيمة المضافة';
 alter table public.settings add column if not exists welcome_points int not null default 20;
 alter table public.settings add column if not exists checkout_mode text not null default 'direct';

@@ -6,10 +6,10 @@ export const DB_STORAGE_KEY = 'kifaf.db.v5'
 export const seed = () => ({
   settings: {
     name: 'كفاف',
-    whatsapp: '966559457945',
-    email: 'kifaf.cafe@gmail.com',
-    tiktok: 'https://www.tiktok.com/@kifaf.cafe',
-    licenseNo: 'FL-912154638',
+    whatsapp: '',
+    email: '',
+    tiktok: '',
+    licenseNo: '',
     taxNote: 'غير خاضع لضريبة القيمة المضافة',
     pointsPerRiyal: 1,
     welcomePoints: 20,

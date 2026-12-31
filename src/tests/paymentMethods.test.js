@@ -77,9 +77,9 @@ test('builds admin WhatsApp bank transfer and payment link URLs with order detai
 test('builds customer WhatsApp payment request URL reflecting chosen preference', () => {
   const customerUrl = buildCustomerPaymentWhatsAppUrl({
     order: sampleOrder,
-    cafeWhatsapp: '0502039414',
+    cafeWhatsapp: '0551234567',
   })
-  assert.ok(customerUrl.startsWith('https://wa.me/966502039414?text='))
+  assert.ok(customerUrl.startsWith('https://wa.me/966551234567?text='))
   const decoded = decodeURIComponent(customerUrl.split('text=')[1])
   assert.ok(decoded.includes('#1042'))
   assert.ok(decoded.includes('الحساب البنكي'))

@@ -23,9 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 .env
+.env.local
 .env.*
 !.env.example
 output/
+tmp/
+.vercel
+coverage/
+Thumbs.db
 server-db.json
 /*.png
 !public/*.png
