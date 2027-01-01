@@ -7,7 +7,7 @@ import {
   sendCustomerNotification,
 } from './utils/notifications.js'
 import { isActiveOrder } from './utils/orderStatus.js'
-import { normalizeWhatsappNumber } from './utils/paymentMethods.js'
+import { sanitizeStoreWhatsapp } from './utils/paymentMethods.js'
 import { formatSaudiPhone } from './utils/phoneUtils.js'
 import { DEFAULT_BRANCH_COORDS } from './utils/deliveryZones.js'
 import { CartDrawer } from './components/CartDrawer.jsx'
@@ -129,8 +129,7 @@ export default function Layout() {
 
   const settings = db.settings || {}
   const storeName = settings.name || 'كفاف'
-  const rawWa = String(settings.whatsapp || '').trim()
-  const waDigits = normalizeWhatsappNumber(rawWa && rawWa !== '966500000000' ? rawWa : '')
+  const waDigits = sanitizeStoreWhatsapp(settings.whatsapp)
   const displayPhone = waDigits ? formatSaudiPhone(waDigits) : ''
   const email = String(settings.email || '').trim()
   const address = String(settings.address || '').trim()

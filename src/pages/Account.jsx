@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useStore, money } from '../store.jsx'
 import { isSupabaseConfigured } from '../supabase.js'
 import { isValidSaudiPhone, formatSaudiPhone, normalizeDigits } from '../utils/phoneUtils.js'
+import { sanitizeStoreWhatsapp } from '../utils/paymentMethods.js'
 import { I } from '../components/icons.jsx'
 import { isActiveOrder } from '../utils/orderStatus.js'
 import { CustomerOrderCard, ArchivedOrder } from './AccountOrderCards.jsx'
@@ -765,7 +766,7 @@ export function Account() {
           ) : (
             <ul className="account-active-orders">
               {activeOrders.map((o) => (
-                <CustomerOrderCard key={o.id} o={o} whatsappNumber={s.whatsapp} />
+                <CustomerOrderCard key={o.id} o={o} whatsappNumber={sanitizeStoreWhatsapp(s.whatsapp)} />
               ))}
             </ul>
           )}

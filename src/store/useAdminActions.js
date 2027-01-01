@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../supabase.js'
 import { hashPassword, isHashedPassword } from '../utils/cryptoUtils.js'
-import { DEFAULT_PAYMENT_SETTINGS } from '../utils/paymentMethods.js'
+import { DEFAULT_PAYMENT_SETTINGS, sanitizeStoreWhatsapp } from '../utils/paymentMethods.js'
 import { ingredientUnitCost, roundQty } from '../utils/costing.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
 import { normalizeProductAddons } from '../utils/productHelpers.js'
@@ -212,13 +212,14 @@ export function useAdminActions({ db, isAdmin, setDb, patch, notify }) {
   const saveSettings = async (s) => {
     if (!isAdmin) return false
     const prevSettings = db.settings
-    patch((d) => ({ settings: { ...d.settings, ...s } }))
+    const cleanWhatsapp = sanitizeStoreWhatsapp(s.whatsapp)
+    patch((d) => ({ settings: { ...d.settings, ...s, whatsapp: cleanWhatsapp } }))
     if (isSupabaseConfigured && supabase) {
       try {
         const { error } = await supabase.from('settings').upsert({
           id: 'default',
           name: s.name,
-          whatsapp: s.whatsapp,
+          whatsapp: cleanWhatsapp,
           address: s.address || '',
           email: s.email || '',
           tiktok: s.tiktok || '',

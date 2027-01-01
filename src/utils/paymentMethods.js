@@ -88,6 +88,16 @@ export function normalizeWhatsappNumber(phone, fallback = '') {
   return digits
 }
 
+const PLACEHOLDER_WHATSAPP_DIGITS = new Set(['966500000000'])
+
+export function sanitizeStoreWhatsapp(phone) {
+  const digits = normalizeWhatsappNumber(phone)
+  if (!digits || PLACEHOLDER_WHATSAPP_DIGITS.has(digits) || /^96650{8}$/.test(digits)) {
+    return ''
+  }
+  return digits
+}
+
 function buildOrderItemsSummary(order) {
   if (!Array.isArray(order?.items) || order.items.length === 0) return null
   return order.items.map((item) => `${item.name} × ${item.qty}`).join('، ')

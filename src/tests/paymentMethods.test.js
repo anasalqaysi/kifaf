@@ -4,6 +4,7 @@ import {
   isManualCoordinationPayment,
   getPaymentMethodLabel,
   normalizeWhatsappNumber,
+  sanitizeStoreWhatsapp,
   buildAdminPaymentWhatsAppUrl,
   buildCustomerPaymentWhatsAppUrl,
   authorizeGatewayPayment,
@@ -44,6 +45,15 @@ test('normalizes Saudi phone numbers into international WhatsApp digits', () => 
   assert.equal(normalizeWhatsappNumber('0551234567'), '966551234567')
   assert.equal(normalizeWhatsappNumber('+966 55 123 4567'), '966551234567')
   assert.equal(normalizeWhatsappNumber('551234567'), '966551234567')
+})
+
+test('sanitizeStoreWhatsapp filters placeholder dummy numbers and normalizes valid ones', () => {
+  assert.equal(sanitizeStoreWhatsapp('0500000000'), '')
+  assert.equal(sanitizeStoreWhatsapp('966500000000'), '')
+  assert.equal(sanitizeStoreWhatsapp('+966 50 000 0000'), '')
+  assert.equal(sanitizeStoreWhatsapp('500000000'), '')
+  assert.equal(sanitizeStoreWhatsapp('0551234567'), '966551234567')
+  assert.equal(sanitizeStoreWhatsapp('+966 55 123 4567'), '966551234567')
 })
 
 test('builds admin WhatsApp bank transfer and payment link URLs with order details', () => {

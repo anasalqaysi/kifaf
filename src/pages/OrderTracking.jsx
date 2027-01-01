@@ -10,7 +10,7 @@ import {
   getPaymentMethodLabel,
   isManualCoordinationPayment,
   buildCustomerPaymentWhatsAppUrl,
-  normalizeWhatsappNumber,
+  sanitizeStoreWhatsapp,
 } from '../utils/paymentMethods.js'
 
 /* ---------------- صفحة تتبع الطلب المباشرة (Live Order Tracking) ---------------- */
@@ -86,7 +86,7 @@ export function OrderTracking() {
     delivery: 'توصيل للموقع',
   }
 
-  const cafeWaPhone = normalizeWhatsappNumber(db.settings?.whatsapp)
+  const cafeWaPhone = sanitizeStoreWhatsapp(db.settings?.whatsapp)
   const displayCafePhone = cafeWaPhone ? formatSaudiPhone(cafeWaPhone) : ''
   const waSupportText = encodeURIComponent(`مرحباً ${db.settings?.name || 'كفاف'}، استفسر بخصوص طلبي #${o.no}`)
   const customerPaymentWaUrl = buildCustomerPaymentWhatsAppUrl({

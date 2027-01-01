@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useStore } from '../store.jsx'
 import { getLegalPolicies } from '../utils/legalPolicies.jsx'
 import { formatSaudiPhone } from '../utils/phoneUtils.js'
-import { normalizeWhatsappNumber } from '../utils/paymentMethods.js'
+import { sanitizeStoreWhatsapp } from '../utils/paymentMethods.js'
 
 const POLICY_KEYS = ['refund', 'shipping', 'terms', 'privacy']
 
@@ -14,7 +14,7 @@ export function PolicyPage({ policyKey }) {
   const policies = getLegalPolicies(settings)
   const policy = policies[policyKey]
 
-  const waDigits = normalizeWhatsappNumber(settings.whatsapp)
+  const waDigits = sanitizeStoreWhatsapp(settings.whatsapp)
   const displayPhone = waDigits ? formatSaudiPhone(waDigits) : ''
   const email = String(settings.email || '').trim()
   const licenseNo = String(settings.licenseNo || '').trim()

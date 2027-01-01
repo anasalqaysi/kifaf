@@ -125,7 +125,7 @@ export default function Checkout({ total, subtotal, couponDiscount, pointsDiscou
               <p className="checkout-payment-note">
                 {method === 'cash'
                   ? (delivery ? 'يُدفع المبلغ نقدًا أو بالشبكة عند استلام الطلب من المندوب.' : 'يُدفع المبلغ نقدًا أو بالشبكة عند الاستلام.')
-                  : 'نتواصل معك عبر واتساب لتزويدك ببيانات التحويل البنكي أو رابط الدفع الآمن. لا يجمع المتجر أي بيانات بطاقات بنكية مباشرة، وسيتم تفعيل Apple Pay والبطاقات حصراً عبر نموذج بوابة الدفع الرسمية عند استكمال الربط.'}
+                  : 'نتواصل معك عبر واتساب لتزويدك ببيانات التحويل البنكي أو رابط الدفع الآمن لإتمام طلبك.'}
               </p>
             </section>
             {error && <div className="checkout-error" id="checkout-error" role="alert">{error}</div>}

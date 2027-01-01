@@ -46,7 +46,7 @@ export function Settings() {
           <h3>بيانات المقهى ونظام الولاء</h3>
           <div className="two compact-fields">
             <Field label="اسم المقهى"><input value={s.name} onChange={set('name')} /></Field>
-            <Field label="رقم واتساب (بصيغة دولية بدون +)"><input value={s.whatsapp} onChange={set('whatsapp')} dir="ltr" /></Field>
+            <Field label="رقم واتساب"><input value={s.whatsapp} onChange={set('whatsapp')} placeholder="055XXXXXXX أو 96655XXXXXXX" dir="ltr" /></Field>
           </div>
           <Field label="العنوان"><input value={s.address || ''} onChange={set('address')} /></Field>
           <div className="two compact-fields">

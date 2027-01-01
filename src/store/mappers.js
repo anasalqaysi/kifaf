@@ -1,6 +1,7 @@
 import { parseOrderNotes } from '../utils/orderNotes.js'
 import { normalizeProductImages } from '../utils/imageUpload.js'
 import { normalizeProductAddons } from '../utils/productHelpers.js'
+import { sanitizeStoreWhatsapp } from '../utils/paymentMethods.js'
 
 export function mapDbOrder(row) {
   if (!row) return null
@@ -160,10 +161,9 @@ export function mapDbCoupon(row) {
 
 export function mapDbSettings(row) {
   if (!row) return null
-  const rawWa = String(row.whatsapp || '').trim()
   return {
     name: row.name || 'كفاف',
-    whatsapp: rawWa && rawWa !== '966500000000' ? rawWa : '',
+    whatsapp: sanitizeStoreWhatsapp(row.whatsapp),
     address: row.address || '',
     email: row.email || '',
     tiktok: row.tiktok || '',
